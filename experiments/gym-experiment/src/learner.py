@@ -329,6 +329,9 @@ class Learner:
             "active_context": self.active_context,
             "attendance_clock": self._att_clock,
             "episode_valve_hits": self.episode_valve_hits,
+            # OD-4: surface the journal's inexact-NG-rollback counter so
+            # auditors can see whether approximate rollbacks occurred.
+            "approx_ng_rollbacks": self.journal.approx_ng_rollbacks,
         }
         return d
 

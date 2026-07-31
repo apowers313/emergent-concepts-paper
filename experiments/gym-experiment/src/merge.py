@@ -190,6 +190,99 @@ def _floor_sigma2(ontology: Ontology, ftype: str,
     return best
 
 
+def _pool_ng_group(ngs: list[Any]) -> Any:
+    """Conjugate NG pooling of one delta channel across a rival group:
+    sufficient-statistic sums with the parallel-axis correction, then
+    the beta floor -- the IC-P2 convention of prediction._pool_by_type,
+    reused verbatim so merge and prediction pool identically (PR-2).
+    beta0 (= 2*sigma_f^2, the delta birth beta) is recovered from the
+    floor invariant beta/alpha >= beta0 with equality at birth and at
+    the floor (MM-15 analogue: apply_merge has no Background handle):
+    min beta/alpha over the group, exact whenever any member is fresh
+    or floored, otherwise a conservative overestimate."""
+    ed = _edges()
+    ngs = [n for n in ngs if n.kappa and n.kappa > 0 and n.alpha > 0]
+    if not ngs:
+        return None
+    if len(ngs) == 1:
+        return ngs[0]
+    beta0 = min(n.beta / n.alpha for n in ngs)
+    kap = sum(n.kappa for n in ngs)
+    mu = sum(n.kappa * n.mu for n in ngs) / kap
+    alpha = 0.5 + kap / 2.0
+    ss = sum(max(0.0, 2.0 * (n.beta - beta0)) for n in ngs)
+    ss += sum(n.kappa * (n.mu - mu) ** 2 for n in ngs)
+    beta = max(beta0 + 0.5 * ss, alpha * beta0)
+    return ed.NGSummary(mu=mu, kappa=kap, alpha=alpha, beta=beta)
+
+
+def _pool_transforms(surv: Concept, absd: Concept) -> None:
+    """MM-16 transform pooling at merge, post-IG-4b (fixes OD-5).
+
+    Rival discriminators in the dict key ((ctx, "speed"), (ctx,
+    "speed#2"), ...) are per-concept allocation order and carry NO
+    cross-concept identity, so copying the absorbed concept's
+    transforms by key silently identifies unrelated rivals and leaves
+    duplicates. Instead, group both concepts' transforms by (context,
+    Transform.transform_type) -- the semantic unit MM-16's "shared
+    transform" denotes, and the unit InstanceRecord.transform_outcomes
+    itself is keyed by. A group present in only one concept moves over
+    unchanged (rival structure preserved). A group present in BOTH is
+    pooled into a single transform: presence a and b add with one
+    innate Beta(1,1) retained (MM-16), delta channels pool conjugately
+    (_pool_ng_group). Collapsing a shared group is the only
+    threshold-free pooling (any rival-to-rival matching rule would be a
+    tuned similarity test); rivals re-emerge via spec 5.1 on the next
+    misprediction, paying with fresh evidence (PR-2)."""
+    ed = _edges()
+    transform_cls = None
+    # groups[(ctx, ttype)] = [(origin, transform), ...] in stable order.
+    groups: dict[tuple[int, str], list[tuple[str, Any]]] = {}
+    order: list[tuple[int, str]] = []
+    for origin, concept in (("surv", surv), ("absd", absd)):
+        for key in sorted(concept.transforms):
+            t = concept.transforms[key]
+            if transform_cls is None:
+                transform_cls = type(t)
+            g = (key[0], t.transform_type)
+            if g not in groups:
+                groups[g] = []
+                order.append(g)
+            groups[g].append((origin, t))
+    merged: dict[tuple[int, str], Any] = {}
+    for g in order:
+        ctx, ttype = g
+        ts = [t for (_o, t) in groups[g]]
+        origins = {o for (o, _t) in groups[g]}
+        if origins != {"surv", "absd"}:
+            pooled_list = ts  # one-sided group: keep rivals as they are
+        else:
+            a = 1.0 + sum(t.presence.a - 1.0 for t in ts)
+            b = 1.0 + sum(t.presence.b - 1.0 for t in ts)
+            channels: dict[str, Any] = {}
+            for ch in sorted({c for t in ts for c in t.channels}):
+                ng = _pool_ng_group([t.channels[ch] for t in ts
+                                     if ch in t.channels])
+                if ng is not None:
+                    channels[ch] = ng
+            pooled = transform_cls(
+                transform_type=ttype,
+                presence=ed.BetaCount(a, b),
+                channels=channels,
+                last_used_tick=max(t.last_used_tick for t in ts))
+            pooled_list = [pooled]
+        # Re-key with the acquisition convention: bare type, then #2...
+        for t in pooled_list:
+            key = (ctx, ttype)
+            n = 1
+            while key in merged:
+                n += 1
+                key = (ctx, "%s#%d" % (ttype, n))
+            merged[key] = t
+    surv.transforms = merged
+    absd.transforms = {}
+
+
 def apply_merge(ontology: Ontology, survivor_id: int, absorbed_id: int,
                 journal: Journal, tick: int) -> MergeEvent:
     """Merge mechanics (spec 8.3): Beta counts add per shared edge
@@ -199,8 +292,10 @@ def apply_merge(ontology: Ontology, survivor_id: int, absorbed_id: int,
     stores union (FIFO cap, IC-7); the absorbed node becomes an ALIAS;
     ledger re-accounting via merge_reaccount (spawn reclassified
     non-novel, N1~ restored); the merge is stamped as the survivor's
-    action-provenance tag (E8, MM-17). lam/theta_m/eta on the returned
-    event are filled by the caller (near_spawn_test)."""
+    action-provenance tag (E8, MM-17). Transforms pool per (context,
+    semantic type) via _pool_transforms (MM-16 post-IG-4b; OD-5 fix,
+    PR-2). lam/theta_m/eta on the returned event are filled by the
+    caller (near_spawn_test)."""
     ed = _edges()
     survivor_id = ontology.resolve(survivor_id)
     absorbed_id = ontology.resolve(absorbed_id)
@@ -232,16 +327,7 @@ def apply_merge(ontology: Ontology, survivor_id: int, absorbed_id: int,
                     ng.update(x, sigma)
                 edge_s.ng = ng
 
-    for key, tr_a in absd.transforms.items():
-        tr_s = surv.transforms.get(key)
-        if tr_s is None:
-            surv.transforms[key] = tr_a
-            continue
-        tr_s.presence.a += tr_a.presence.a - 1.0
-        tr_s.presence.b += tr_a.presence.b - 1.0
-        for ch, ng_a in tr_a.channels.items():
-            if ch not in tr_s.channels:
-                tr_s.channels[ch] = ng_a
+    _pool_transforms(surv, absd)
 
     for pair, w in absd.pair_wealth.items():
         surv.pair_wealth[pair] = surv.pair_wealth.get(pair, 0.0) + w

@@ -207,7 +207,14 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
 
     events_path = os.path.join(run_dir, "events.jsonl")
     truth_path = os.path.join(run_dir, "truth.jsonl")
-    with open(events_path, "w") as ef, open(truth_path, "w") as tf:
+    # Prep pass: wall-clock per 1000-tick window -> timing.jsonl, so
+    # auditors can see throughput trends without instrumenting reruns.
+    timing_path = os.path.join(run_dir, "timing.jsonl")
+    window = 1000
+    win_start = time.time()
+    done = 0
+    with open(events_path, "w") as ef, open(truth_path, "w") as tf, \
+            open(timing_path, "w") as gf:
         for _ in range(config.ticks):
             learner_scene, truth_toks = strip_and_shuffle(scene, rng)
             out = learner.tick(learner_scene)
@@ -222,6 +229,19 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
             # IC-3: one gym step per learner tick; the learner's action
             # (habit rule, IC-8; None for action-free gyms) drives it.
             scene = gym.step(out.action)
+            done += 1
+            if done % window == 0 or done == config.ticks:
+                now = time.time()
+                n = window if done % window == 0 else done % window
+                gf.write(json.dumps({
+                    "window_end_tick": done,
+                    "window_ticks": n,
+                    "seconds": round(now - win_start, 3),
+                    "ticks_per_sec": round(n / max(now - win_start, 1e-9),
+                                           2),
+                }) + "\n")
+                gf.flush()
+                win_start = now
         if pending is not None:
             # IC-23: the loop's final gym.step exists solely to supply
             # the last tick's true_next; the learner never ticks on it.
