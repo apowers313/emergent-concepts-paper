@@ -1200,5 +1200,41 @@ IG-G. SAME-TYPE TRANSFORM RIVALS COEXIST UNDER DISCRIMINATED KEYS.
   count: the spec arbitrates rivals with smoothed criteriality and
   forgetting, and a cap would be a tuned constant. [D from spec 5.1/7.1]
   CONSEQUENCE for auditors: merge.apply_merge copies transforms by key,
-  so a merge can leave the survivor holding both operands' rivals rather
+  so a merge can leave the survivor holding both rivals rather
   than pooling counts per MM-16 (integration-log.md OD-5).
+  [RESOLVED by the prep pass: see PR-1..PR-3 below.]
+
+## Prep pass (prep engineer, 2026-07-31)
+
+PR-1. MERGE TRANSFORM GROUPING UNIT (OD-5 fix). Post-IG-4b, dict keys
+  carry per-concept rival discriminators ("speed", "speed#2", ...) whose
+  numbering is allocation order with NO cross-concept identity, so
+  key-wise copying at merge silently identifies unrelated rivals.
+  CHOICE: apply_merge groups both operands' transforms by (context,
+  Transform.transform_type) -- the semantic unit MM-16's "shared
+  transform" denotes and the unit InstanceRecord.transform_outcomes is
+  keyed by. Groups present in only ONE operand transfer unchanged
+  (rival structure preserved); groups present in BOTH are pooled ([D]
+  from MM-16's "shared transform presences pool the same way").
+
+PR-2. RIVAL COLLAPSE WITHIN A SHARED GROUP. MM-16 pools per shared
+  edge, but a shared group can hold several rivals per side and no
+  rival-to-rival correspondence exists across concepts; any similarity-
+  based rival pairing would be a tuned matching rule the theory does
+  not define. CHOICE: a shared group collapses to ONE pooled transform:
+  presence a and b add with one innate Beta(1,1) retained (MM-16);
+  delta channels pool by exact conjugate sufficient-statistic sums with
+  the parallel-axis correction and beta floor -- the IC-P2 pooled-L3
+  convention reused verbatim (merge and prediction pool identically);
+  beta0 recovered from the floor invariant min(beta/alpha) over the
+  group (MM-15 analogue: no Background handle). transform_type keeps
+  the semantic type; last_used_tick = max over the group. Rivals
+  re-emerge via spec 5.1 on the next misprediction, paying with fresh
+  evidence. [C] on the collapse (the only threshold-free option), [D]
+  on the pooling algebra.
+
+PR-3. OD-4 SURFACING AND TIMING FILE (reporting only). learner_state in
+  ontology.json carries approx_ng_rollbacks (Journal counter, IC-20c);
+  harness.py writes timing.jsonl (window_end_tick, window_ticks,
+  seconds, ticks_per_sec per 1000-tick window). Neither feeds back into
+  any learner decision. [C]

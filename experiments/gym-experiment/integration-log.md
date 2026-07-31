@@ -265,3 +265,53 @@ OD-5. merge.apply_merge copies the absorbed concept's transforms by dict
 - tmp_monitor_probe.py   are the monitor / rollup / merge paths live?
 All three are harness-side (they import gyms) and exist only to attribute
 symptoms; none is imported by src/.
+
+--------------------------------------------------------------------------
+## 6. Prep pass (prep engineer, 2026-07-31)
+--------------------------------------------------------------------------
+
+Two open defects closed; both 800-tick smokes re-run end-to-end.
+
+FIX OD-4 (src/learner.py dump_ontology): ontology.json's learner_state
+now carries approx_ng_rollbacks read from Journal.approx_ng_rollbacks.
+Verified in both prep smoke dumps (value 0 in both -- no inexact NG
+rollback occurred at smoke scale). Dump-only change; no learner decision
+touched.
+
+FIX OD-5 (src/merge.py _pool_transforms, called by apply_merge):
+transforms are no longer copied by dict key. Both operands' transforms
+are grouped by (context, Transform.transform_type) -- the semantic unit
+MM-16's "shared transform" denotes. One-sided groups move over unchanged
+(rival structure preserved); groups present in BOTH concepts are pooled
+into a single transform: presence a and b add with one innate Beta(1,1)
+retained (MM-16), delta channels pool by exact conjugate sufficient-
+statistic sums (the IC-P2 convention, reused verbatim). Choices recorded
+as PR-1..PR-3 in implementation-choices.md. Unit sanity test:
+tmp_prep_pooltest.py (all assertions pass). NOTE: merge count is 0 in
+both smokes, so the fixed path is not exercised by the smoke metrics;
+first merge-heavy run should still be audited here per OD-5's note.
+
+ALSO: harness.py now writes timing.jsonl (wall-clock seconds and
+ticks_per_sec per 1000-tick window) into every run dir, so throughput
+trends are auditable without instrumented reruns. Reporting only.
+
+Smoke status (seed 1, 800 ticks, same commands as Section 1):
+
+  run            before (smoke)          after (smoke-prep)
+  objectworld    139 concepts, 5 ctx     139 concepts, 5 ctx
+  gridcreatures  14 concepts, 1 ctx      14 concepts, 1 ctx
+
+Both prep smokes ran end-to-end: PASS (harness + analysis completed; all
+five verdict detectors produced the same verdict lines as before the
+fixes). gridcreatures metrics.jsonl is byte-identical. objectworld
+differs ONLY in last-ulp float noise on logged runner_up_score values
+(216 event lines, e.g. -0.2468270538386168 vs ...61592) and, downstream
+of a few resulting harness-side tie-breaks, the analysis-only tracking
+diagnostic (continuity 0.9636 -> 0.9630, swaps 121 -> 124). Cause is
+summation-order nondeterminism under Python string-hash randomization,
+pre-existing and unrelated to the fixes: no match winner, count, purity,
+ARI, prediction number, or verdict changed. Materially unchanged.
+
+Timing probes (3000 ticks, seed 9, run ids ow-timing-3k-s9 /
+gc-timing-3k-s9): see those run dirs' timing.jsonl for per-window
+ticks_per_sec.
