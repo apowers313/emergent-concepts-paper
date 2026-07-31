@@ -1,0 +1,1027 @@
+"""analysis: offline metrics (arch 3.3-3.4, 4.3; I4 baselines; IC-2).
+
+Joins events.jsonl with truth.jsonl, computes windowed (1000-tick,
+IC-17) and cumulative metrics, computes BOTH I4 baseline comparators,
+prints the arch 3.4 failure-mode verdict lines, and writes
+runs/<run-id>/metrics.jsonl plus runs/<run-id>/report.md.
+
+Never imports learner modules: it reads only the run artifacts.
+
+CLI:  python3 -m src.analysis <run_dir>
+
+ASCII only. Python 3.10, numpy only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+from typing import Any, Optional
+
+import numpy as np
+
+WINDOW = 1000          # metrics window in ticks (IC-17, mission brief)
+KMEANS_RESTARTS = 5    # IC-31 ([C], reporting infrastructure only)
+KMEANS_MAX_ITER = 100  # IC-31
+
+
+# =========================================================================
+# Loading and small math helpers
+# =========================================================================
+
+
+def _load_jsonl(path: str) -> list[dict]:
+    out = []
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                out.append(json.loads(line))
+    return out
+
+
+def _load_run(run_dir: str) -> tuple[dict, list[dict], list[dict]]:
+    with open(os.path.join(run_dir, "config.json")) as f:
+        config = json.load(f)
+    events = _load_jsonl(os.path.join(run_dir, "events.jsonl"))
+    truth = _load_jsonl(os.path.join(run_dir, "truth.jsonl"))
+    return config, events, truth
+
+
+def _registry_maps(config: dict) -> tuple[dict[str, float], dict[str, float],
+                                          dict[str, Optional[float]]]:
+    """Channel -> sigma_f, R_f, quantization_step over extractors AND
+    relations (config.json carries both per IC-25)."""
+    sigma: dict[str, float] = {}
+    r_f: dict[str, float] = {}
+    quant: dict[str, Optional[float]] = {}
+    for spec in config.get("extractors", []) + config.get("relations", []):
+        sigma[spec["name"]] = float(spec["sigma_f"])
+        r_f[spec["name"]] = float(spec["hi"]) - float(spec["lo"])
+        quant[spec["name"]] = spec.get("quantization_step")
+    return sigma, r_f, quant
+
+
+def _student_t_logpdf(x: float, loc: float, scale: float, df: float) -> float:
+    """Student-t log-density (spec 1.1 predictive form)."""
+    z = (x - loc) / scale
+    return (math.lgamma((df + 1.0) / 2.0) - math.lgamma(df / 2.0)
+            - 0.5 * math.log(df * math.pi * scale * scale)
+            - (df + 1.0) / 2.0 * math.log(1.0 + z * z / df))
+
+
+def _persistence_confirm(delta: float, sigma_f: float,
+                         r_f: float) -> bool:
+    """IC-2 confirm rule with the persistence transform in its founded
+    state (IC-29): delta birth row NG(0, 1, 1, 2*sigma_f^2) -> Student-t
+    df = 2, scale = 2*sigma_f (spec 5.2 birth table row 4, ledger);
+    confirm iff its log-density beats the delta background Uniform(2*R_f).
+    """
+    return (_student_t_logpdf(delta, 0.0, 2.0 * sigma_f, 2.0)
+            > -math.log(2.0 * r_f))
+
+
+def _safe_div(a: float, b: float) -> Optional[float]:
+    return a / b if b else None
+
+
+# =========================================================================
+# Contingency, purity, adjusted Rand index (arch 3.3)
+# =========================================================================
+
+
+def _contingency(pairs: list[tuple[Any, Any]]) -> np.ndarray:
+    """pairs (cluster, class) -> counts table."""
+    rows = sorted({p[0] for p in pairs}, key=str)
+    cols = sorted({p[1] for p in pairs}, key=str)
+    ri = {r: i for i, r in enumerate(rows)}
+    ci = {c: i for i, c in enumerate(cols)}
+    table = np.zeros((len(rows), len(cols)), dtype=np.int64)
+    for a, b in pairs:
+        table[ri[a], ci[b]] += 1
+    return table
+
+
+def _purity(table: np.ndarray) -> tuple[Optional[float], Optional[float]]:
+    """(purity, inverse purity). Purity maps each cluster to its majority
+    class; inverse purity maps each class to its majority cluster --
+    BOTH reported to catch collapse/explosion (arch 3.3)."""
+    n = int(table.sum())
+    if n == 0:
+        return None, None
+    return (float(table.max(axis=1).sum()) / n,
+            float(table.max(axis=0).sum()) / n)
+
+
+def _ari(table: np.ndarray) -> Optional[float]:
+    """Standard adjusted Rand index from a contingency table (arch 3.3,
+    numpy only). Degenerate denominator -> 1.0 (identical trivial
+    partitions), the standard convention (IC-32)."""
+    n = float(table.sum())
+    if n == 0:
+        return None
+
+    def comb2(x: np.ndarray | float) -> Any:
+        return x * (x - 1.0) / 2.0
+
+    a = table.sum(axis=1).astype(float)
+    b = table.sum(axis=0).astype(float)
+    index = float(comb2(table.astype(float)).sum())
+    ra = float(comb2(a).sum())
+    rb = float(comb2(b).sum())
+    total = comb2(n)
+    expected = ra * rb / total if total > 0 else 0.0
+    maxi = 0.5 * (ra + rb)
+    denom = maxi - expected
+    if denom == 0.0:
+        return 1.0
+    return (index - expected) / denom
+
+
+def _cluster_stats(pairs: list[tuple[Any, Any]]) -> dict:
+    """purity / inverse purity / ARI / top-cluster share for a set of
+    (cluster_id, class_label) pairs (arch 3.3 treatment)."""
+    if not pairs:
+        return {"n": 0, "purity": None, "inverse_purity": None,
+                "ari": None, "n_clusters": 0, "n_classes": 0,
+                "top_cluster_share": None}
+    table = _contingency(pairs)
+    purity, inverse = _purity(table)
+    return {
+        "n": int(table.sum()),
+        "purity": purity,
+        "inverse_purity": inverse,
+        "ari": _ari(table),
+        "n_clusters": int(table.shape[0]),
+        "n_classes": int(table.shape[1]),
+        "top_cluster_share": float(table.sum(axis=1).max() / table.sum()),
+    }
+
+
+# =========================================================================
+# Alias resolution (arch 3.3: aliases resolved to survivors first)
+# =========================================================================
+
+
+def _alias_resolver(events: list[dict]):
+    """Union of all merge events' absorbed -> survivor pointers, followed
+    to the final survivor."""
+    parent: dict[int, int] = {}
+    for ev in events:
+        if ev["ev"] == "merge":
+            parent[ev["absorbed_id"]] = ev["survivor_id"]
+
+    def resolve(cid: int) -> int:
+        seen = set()
+        while cid in parent and cid not in seen:
+            seen.add(cid)
+            cid = parent[cid]
+        return cid
+
+    return resolve
+
+
+# =========================================================================
+# I4(a): appearance-only clustering baseline (arch 3.3)
+# =========================================================================
+
+
+def _truth_samples(truth: list[dict]) -> tuple[np.ndarray, list[str],
+                                               list[str]]:
+    """Per-token noiseless static feature vectors (arch 3.3): channels =
+    those present in every token's true dict (IC-31); returns
+    (X raw values, kinds per sample, channel names)."""
+    channels: Optional[set[str]] = None
+    for line in truth:
+        for tok in line["tokens"]:
+            keys = set(tok["true"].keys())
+            channels = keys if channels is None else channels & keys
+    if not channels:
+        return np.zeros((0, 0)), [], []
+    names = sorted(channels)
+    rows, kinds = [], []
+    for line in truth:
+        for tok in line["tokens"]:
+            rows.append([tok["true"][c] for c in names])
+            kinds.append(tok["kind"])
+    return np.asarray(rows, dtype=float), kinds, names
+
+
+def _kmeans(x: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:
+    """Seeded k-means (k-means++ init, Lloyd, best of KMEANS_RESTARTS by
+    inertia; IC-31). Returns labels."""
+    n = x.shape[0]
+    best_labels, best_inertia = None, None
+    for _ in range(KMEANS_RESTARTS):
+        # k-means++ init
+        centers = [x[rng.integers(n)]]
+        for _ in range(1, k):
+            d2 = np.min(
+                [((x - c) ** 2).sum(axis=1) for c in centers], axis=0)
+            total = d2.sum()
+            if total <= 0:
+                centers.append(x[rng.integers(n)])
+                continue
+            centers.append(x[rng.choice(n, p=d2 / total)])
+        c = np.asarray(centers)
+        labels = None
+        for _it in range(KMEANS_MAX_ITER):
+            d2 = ((x ** 2).sum(axis=1)[:, None]
+                  - 2.0 * x @ c.T + (c ** 2).sum(axis=1)[None, :])
+            new_labels = d2.argmin(axis=1)
+            if labels is not None and (new_labels == labels).all():
+                break
+            labels = new_labels
+            for j in range(k):
+                mask = labels == j
+                if mask.any():
+                    c[j] = x[mask].mean(axis=0)
+                else:
+                    c[j] = x[rng.integers(n)]  # reseed empty cluster
+        inertia = float(
+            ((x - c[labels]) ** 2).sum())
+        if best_inertia is None or inertia < best_inertia:
+            best_inertia, best_labels = inertia, labels.copy()
+    return best_labels
+
+
+def appearance_only_baseline(run_dir: str) -> dict:
+    """I4(a): k-means (k = true kind count, seeded from the run config)
+    and nearest-centroid clustering over noiseless static feature
+    vectors from truth.jsonl; purity/ARI with the same treatment as the
+    learner's, plus between-kind channel separations in sigma_f units
+    (arch 3.3, critic O3/C3)."""
+    config = _load_run_config(run_dir)
+    truth = _load_jsonl(os.path.join(run_dir, "truth.jsonl"))
+
+    sigma, _, _ = _registry_maps(config)
+    x_raw, kinds, names = _truth_samples(truth)
+    if x_raw.shape[0] == 0 or x_raw.shape[1] == 0:
+        return {"error": "no common noiseless channels in truth.jsonl"}
+
+    # sigma_f-unit scaling: endowment-derived, not tuned (IC-31).
+    scales = np.asarray([sigma.get(c, 1.0) or 1.0 for c in names])
+    x = x_raw / scales
+
+    kind_list = sorted(set(kinds))
+    k = len(kind_list)
+    rng = np.random.default_rng(config["harness_seed"])
+
+    km_labels = _kmeans(x, k, rng)
+    km_stats = _cluster_stats(list(zip(km_labels.tolist(), kinds)))
+
+    # Nearest-centroid: per-kind mean centroids (supervised appearance
+    # classifier ceiling), same purity/ARI treatment.
+    centroids = np.asarray(
+        [x[np.asarray(kinds) == kd].mean(axis=0) for kd in kind_list])
+    d2 = ((x ** 2).sum(axis=1)[:, None] - 2.0 * x @ centroids.T
+          + (centroids ** 2).sum(axis=1)[None, :])
+    nc_labels = d2.argmin(axis=1)
+    nc_stats = _cluster_stats(list(zip(nc_labels.tolist(), kinds)))
+
+    # Between-kind channel separations in sigma_f units (min over pairs).
+    separations = {}
+    kind_means = {kd: x[np.asarray(kinds) == kd].mean(axis=0)
+                  for kd in kind_list}
+    for ci, cname in enumerate(names):
+        gaps = [abs(kind_means[a][ci] - kind_means[b][ci])
+                for i, a in enumerate(kind_list)
+                for b in kind_list[i + 1:]]
+        separations[cname] = {
+            "min_pair_sep_sigma": float(min(gaps)) if gaps else None,
+            "mean_pair_sep_sigma": (float(np.mean(gaps)) if gaps else None),
+        }
+
+    return {"true_kind_count": k, "channels": names,
+            "kmeans": km_stats, "nearest_centroid": nc_stats,
+            "channel_separations_sigma": separations,
+            "n_samples": int(x.shape[0])}
+
+
+def _load_run_config(run_dir: str) -> dict:
+    with open(os.path.join(run_dir, "config.json")) as f:
+        return json.load(f)
+
+
+# =========================================================================
+# I4(b): per-channel persistence baseline (arch 3.3)
+# =========================================================================
+
+
+def persistence_baseline(run_dir: str) -> dict:
+    """I4(b): replay L6 (identity deltas) against truth true/true_next
+    per channel under the single IC-2 confirm rule (IC-29 predictive);
+    success rates PER CHANNEL and per kind class; MOVING channel = any
+    nonzero noiseless delta ever (IC-30, threshold-free). Objects gone at
+    tick+1 count as correctly-expired (IC-18), reported separately."""
+    config = _load_run_config(run_dir)
+    truth = _load_jsonl(os.path.join(run_dir, "truth.jsonl"))
+    sigma, r_f, quant = _registry_maps(config)
+
+    ticks = int(config.get("ticks", len(truth)))
+    final_lo = ticks - max(ticks // 4, 1)
+
+    per_channel: dict[str, dict] = {}
+    per_kind: dict[str, dict] = {}
+    n_expired = 0
+    n_scored_tokens = 0
+    for line in truth:
+        final = line["tick"] >= final_lo
+        for tok in line["tokens"]:
+            if tok["true_next"] is None:
+                n_expired += 1
+                continue
+            n_scored_tokens += 1
+            for cname, cur in tok["true"].items():
+                if cname not in tok["true_next"] or cname not in sigma:
+                    continue
+                delta = tok["true_next"][cname] - cur
+                ok = _persistence_confirm(delta, sigma[cname], r_f[cname])
+                ch = per_channel.setdefault(cname, {
+                    "n": 0, "confirmed": 0, "n_final": 0,
+                    "confirmed_final": 0, "moving": False,
+                    "quantization_step": quant.get(cname)})
+                ch["n"] += 1
+                ch["confirmed"] += int(ok)
+                if final:
+                    ch["n_final"] += 1
+                    ch["confirmed_final"] += int(ok)
+                if delta != 0.0:
+                    ch["moving"] = True
+                kd = per_kind.setdefault(tok["kind"],
+                                         {"n": 0, "confirmed": 0})
+                kd["n"] += 1
+                kd["confirmed"] += int(ok)
+
+    for ch in per_channel.values():
+        ch["success"] = _safe_div(ch["confirmed"], ch["n"])
+        ch["success_final_quarter"] = _safe_div(ch["confirmed_final"],
+                                                ch["n_final"])
+    for kd in per_kind.values():
+        kd["success"] = _safe_div(kd["confirmed"], kd["n"])
+
+    return {
+        "per_channel": per_channel,
+        "per_kind": per_kind,
+        "expired_fraction": _safe_div(
+            n_expired, n_expired + n_scored_tokens),
+        "moving_channels": sorted(
+            c for c, v in per_channel.items() if v["moving"]),
+    }
+
+
+# =========================================================================
+# Event digestion
+# =========================================================================
+
+
+def _truth_index(truth: list[dict]):
+    by_tick = {line["tick"]: line for line in truth}
+    tok = {}
+    for line in truth:
+        for t in line["tokens"]:
+            tok[(line["tick"], t["idx"])] = t
+    return by_tick, tok
+
+
+def _join_matches(events: list[dict], truth: list[dict],
+                  resolve) -> list[dict]:
+    """match_committed joined with truth on (tick, token_idx)
+    (arch 3.3); concept ids alias-resolved to survivors."""
+    _, tok_truth = _truth_index(truth)
+    out = []
+    for ev in events:
+        if ev["ev"] != "match_committed":
+            continue
+        key = (ev["tick"], ev["token_idx"])
+        t = tok_truth.get(key)
+        if t is None:
+            continue
+        out.append({
+            "tick": ev["tick"], "token_idx": ev["token_idx"],
+            "chain_id": ev["chain_id"],
+            "concept_id": resolve(ev["concept_id"]),
+            "n_candidates_scored": ev.get("n_candidates_scored", 0),
+            "via_fast_path": ev.get("via_fast_path", False),
+            "object_id": t["object_id"], "kind": t["kind"],
+        })
+    return out
+
+
+def _context_rows(events: list[dict], truth: list[dict]) -> list[dict]:
+    """One row per tick with a context_matched event: matched id, truth
+    label, and the G4 transition flag (context_label differs from the
+    previous tick's label; IC-28). Transition ticks are excluded from the
+    headline rate and scored separately."""
+    by_tick, _ = _truth_index(truth)
+    labels = {t: line["context_label"] for t, line in by_tick.items()}
+    last_by_tick: dict[int, dict] = {}
+    for ev in events:
+        if ev["ev"] == "context_matched":
+            last_by_tick[ev["tick"]] = ev  # last event of the tick wins
+    rows = []
+    for tick in sorted(last_by_tick):
+        if tick not in labels:
+            continue
+        prev_label = labels.get(tick - 1)
+        rows.append({
+            "tick": tick,
+            "context_id": last_by_tick[tick]["context_id"],
+            "label": labels[tick],
+            "n_candidates_scored":
+                last_by_tick[tick].get("n_candidates_scored", 0),
+            "transition": (prev_label is not None
+                           and prev_label != labels[tick]),
+        })
+    return rows
+
+
+def _context_rate(rows: list[dict]) -> dict:
+    """Purity-treatment context matching rate (arch 3.3): map each
+    matched context to its majority ground-truth label over the headline
+    (non-transition) set; rate = fraction correct under that map.
+    Transition ticks scored separately with the same map (IC-28)."""
+    headline = [r for r in rows if not r["transition"]]
+    transition = [r for r in rows if r["transition"]]
+    if not headline:
+        return {"n": 0, "rate": None, "ari": None,
+                "n_transition": len(transition), "transition_rate": None}
+    pairs = [(r["context_id"], r["label"]) for r in headline]
+    table = _contingency(pairs)
+    stats = _cluster_stats(pairs)
+    # majority map for the separate transition-tick score
+    ctx_ids = sorted({p[0] for p in pairs}, key=str)
+    lab_ids = sorted({p[1] for p in pairs}, key=str)
+    majority = {ctx_ids[i]: lab_ids[int(table[i].argmax())]
+                for i in range(len(ctx_ids))}
+    tr_ok = [r for r in transition
+             if majority.get(r["context_id"]) == r["label"]]
+    return {"n": len(headline), "rate": stats["purity"],
+            "ari": stats["ari"], "n_contexts": stats["n_clusters"],
+            "n_transition": len(transition),
+            "transition_rate": _safe_div(len(tr_ok), len(transition))}
+
+
+def _prediction_rows(events: list[dict], sigma: dict[str, float]
+                     ) -> list[dict]:
+    """Pair prediction_resolved channels with the chain's open
+    prediction_emitted (latest emitted per chain, IC-33) to recover rung
+    and predicted delta; one row per resolved channel."""
+    open_pred: dict[int, dict] = {}
+    rows = []
+    for ev in events:
+        if ev["ev"] == "prediction_emitted":
+            open_pred[ev["chain_id"]] = ev
+        elif ev["ev"] == "prediction_resolved":
+            em = open_pred.pop(ev["chain_id"], None)
+            pred_by_type = {}
+            if em is not None:
+                pred_by_type = {c["type"]: c for c in em["channels"]}
+            for ch in ev["channels"]:
+                pred = pred_by_type.get(ch["type"])
+                row = {
+                    "tick": ev["tick"], "chain_id": ev["chain_id"],
+                    "type": ch["type"], "status": ch["status"],
+                    "observed_delta": ch.get("observed_delta"),
+                    "llr_vs_background": ch.get("llr_vs_background"),
+                    "rung": em["rung"] if em else "unknown",
+                    "predicted_delta": (pred["predicted_delta"]
+                                        if pred else None),
+                }
+                # Secondary noise-floor diagnostic (IC-2): reported only.
+                if (row["status"] != "expired"
+                        and row["observed_delta"] is not None
+                        and row["predicted_delta"] is not None
+                        and ch["type"] in sigma):
+                    err = abs(row["observed_delta"]
+                              - row["predicted_delta"])
+                    row["within_noise_floor"] = bool(
+                        err <= 2.0 * math.sqrt(2.0) * sigma[ch["type"]])
+                rows.append(row)
+    return rows
+
+
+def _prediction_agg(rows: list[dict]) -> dict:
+    """Success = confirmed / (confirmed + failed) over NON-expired
+    channels (IC-18); expired reported separately (arch 3.3)."""
+    scored = [r for r in rows if r["status"] != "expired"]
+    n_conf = sum(1 for r in scored if r["status"] == "confirmed")
+    n_exp = len(rows) - len(scored)
+    nf = [r for r in scored if "within_noise_floor" in r]
+    out = {
+        "n_scored": len(scored),
+        "n_expired": n_exp,
+        "success": _safe_div(n_conf, len(scored)),
+        "failure": _safe_div(len(scored) - n_conf, len(scored)),
+        "expired_fraction": _safe_div(n_exp, len(rows)),
+        "within_noise_floor": _safe_div(
+            sum(1 for r in nf if r["within_noise_floor"]), len(nf)),
+    }
+    for key in ("rung", "type"):
+        agg: dict[str, dict] = {}
+        for r in scored:
+            a = agg.setdefault(str(r[key]), {"n": 0, "confirmed": 0})
+            a["n"] += 1
+            a["confirmed"] += int(r["status"] == "confirmed")
+        out["by_" + key] = {
+            k: {"n": v["n"], "success": _safe_div(v["confirmed"], v["n"])}
+            for k, v in sorted(agg.items())}
+    return out
+
+
+# =========================================================================
+# Tracking metrics (arch 4.3)
+# =========================================================================
+
+
+def _tracking_metrics(matches: list[dict], truth: list[dict],
+                      n_windows: int) -> dict:
+    """Continuity accuracy, chain purity, swap counts (arch 4.3)."""
+    present: dict[int, set] = {}
+    for line in truth:
+        present[line["tick"]] = {t["object_id"] for t in line["tokens"]}
+
+    by_tick: dict[int, dict[int, str]] = {}
+    for m in matches:
+        by_tick.setdefault(m["tick"], {})[m["chain_id"]] = m["object_id"]
+
+    cont_num = [0] * n_windows
+    cont_den = [0] * n_windows
+    swaps = [0] * n_windows
+    chain_counts: dict[int, dict[str, int]] = {}
+    prev: dict[int, str] = {}
+    prev_tick = None
+    for tick in sorted(by_tick):
+        cur = by_tick[tick]
+        w = min(tick // WINDOW, n_windows - 1)
+        for chain, obj in cur.items():
+            chain_counts.setdefault(chain, {}).setdefault(obj, 0)
+            chain_counts[chain][obj] += 1
+            if prev_tick == tick - 1 and chain in prev:
+                cont_den[w] += 1
+                if prev[chain] == obj:
+                    cont_num[w] += 1
+                elif (prev[chain] in present.get(tick, set())
+                      and obj in present.get(tick - 1, set())):
+                    swaps[w] += 1  # genuine swap, not exit/entry
+        prev, prev_tick = cur, tick
+
+    total_bind = sum(sum(c.values()) for c in chain_counts.values())
+    maj = sum(max(c.values()) for c in chain_counts.values())
+    return {
+        "continuity_accuracy": _safe_div(sum(cont_num), sum(cont_den)),
+        "continuity_by_window": [
+            _safe_div(cont_num[w], cont_den[w]) for w in range(n_windows)],
+        "chain_purity": _safe_div(maj, total_bind),
+        "swap_count_by_window": swaps,
+        "n_chains": len(chain_counts),
+    }
+
+
+# =========================================================================
+# The main offline pass
+# =========================================================================
+
+
+def analyze_run(run_dir: str) -> dict:
+    """Windowed + cumulative metrics (arch 3.3), tracking (arch 4.3),
+    both I4 baselines, and the arch 3.4 failure-mode verdict lines;
+    writes metrics.jsonl and report.md into run_dir."""
+    config, events, truth = _load_run(run_dir)
+    sigma, _, quant = _registry_maps(config)
+    ticks = int(config.get("ticks", (truth[-1]["tick"] + 1) if truth else 0))
+    n_windows = max((ticks + WINDOW - 1) // WINDOW, 1)
+
+    resolve = _alias_resolver(events)
+    matches = _join_matches(events, truth, resolve)
+    ctx_rows = _context_rows(events, truth)
+    pred_rows = _prediction_rows(events, sigma)
+
+    counts_by_window: list[dict[str, int]] = [
+        {} for _ in range(n_windows)]
+    counted = ("novelty_won", "context_acquired", "monitor_fired",
+               "rearbitration", "bifurcation", "merge", "split",
+               "rollup_fired", "context_monitor_fired", "edge_acquired",
+               "transform_acquired")
+    last_summary_by_window: list[Optional[dict]] = [None] * n_windows
+    for ev in events:
+        w = min(ev.get("tick", 0) // WINDOW, n_windows - 1)
+        if ev["ev"] in counted:
+            counts_by_window[w][ev["ev"]] = (
+                counts_by_window[w].get(ev["ev"], 0) + 1)
+        elif ev["ev"] == "tick_summary":
+            last_summary_by_window[w] = ev
+
+    # Per-window metric lines
+    window_lines = []
+    for w in range(n_windows):
+        lo, hi = w * WINDOW, min((w + 1) * WINDOW, ticks)
+        wm = [m for m in matches if lo <= m["tick"] < hi]
+        wc = [r for r in ctx_rows if lo <= r["tick"] < hi]
+        wp = [r for r in pred_rows if lo <= r["tick"] < hi]
+        cands = [m["n_candidates_scored"] for m in wm]
+        c = counts_by_window[w]
+        summ = last_summary_by_window[w] or {}
+        # IC-27: total concept creation = novelty spawns + bifurcations
+        # + splits (all three mint concept nodes).
+        line = {
+            "window": w, "tick_lo": lo, "tick_hi": hi,
+            "concept_creation": (c.get("novelty_won", 0)
+                                 + c.get("bifurcation", 0)
+                                 + c.get("split", 0)),
+            "novelty_won": c.get("novelty_won", 0),
+            "context_creation": c.get("context_acquired", 0),
+            "n_concepts": summ.get("n_concepts"),
+            "n_contexts": summ.get("n_contexts"),
+            "p_new": summ.get("p_new"),
+            "matching": _cluster_stats(
+                [(m["concept_id"], m["kind"]) for m in wm]),
+            "context_matching": _context_rate(wc),
+            "prediction": _prediction_agg(wp),
+            "monitor_fired": c.get("monitor_fired", 0),
+            "context_monitor_fired": c.get("context_monitor_fired", 0),
+            "rearbitration": c.get("rearbitration", 0),
+            "bifurcation": c.get("bifurcation", 0),
+            "merge": c.get("merge", 0),
+            "split": c.get("split", 0),
+            "rollup_fired": c.get("rollup_fired", 0),
+            "edge_acquired": c.get("edge_acquired", 0),
+            "transform_acquired": c.get("transform_acquired", 0),
+            "mean_candidates_scored": (float(np.mean(cands))
+                                       if cands else None),
+            "max_candidates_scored": (int(np.max(cands))
+                                      if cands else None),
+        }
+        window_lines.append(line)
+
+    # Cumulative
+    tracking = _tracking_metrics(matches, truth, n_windows)
+    matching_cum = _cluster_stats(
+        [(m["concept_id"], m["kind"]) for m in matches])
+    context_cum = _context_rate(ctx_rows)
+    prediction_cum = _prediction_agg(pred_rows)
+    final_lo = ticks - max(ticks // 4, 1)
+    prediction_final = _prediction_agg(
+        [r for r in pred_rows if r["tick"] >= final_lo])
+    first_q_hi = max(ticks // 4, 1)
+    prediction_first = _prediction_agg(
+        [r for r in pred_rows if r["tick"] < first_q_hi])
+
+    # Late context re-match rate (arch 3.4 UNUSABILITY): fraction of
+    # last-quarter matched ticks whose context was matched before.
+    seen: set = set()
+    late_rematch_n = late_rematch_ok = 0
+    for r in ctx_rows:
+        if r["tick"] >= final_lo:
+            late_rematch_n += 1
+            late_rematch_ok += int(r["context_id"] in seen)
+        seen.add(r["context_id"])
+    late_rematch = _safe_div(late_rematch_ok, late_rematch_n)
+
+    baselines = {
+        "appearance_only": appearance_only_baseline(run_dir),
+        "persistence": persistence_baseline(run_dir),
+    }
+
+    true_kinds = sorted({m["kind"] for m in matches} | {
+        t["kind"] for line in truth for t in line["tokens"]})
+    cumulative = {
+        "window": "cumulative",
+        "ticks": ticks,
+        "true_kind_count": len(true_kinds),
+        "final_n_concepts": next(
+            (s["n_concepts"] for s in reversed(last_summary_by_window)
+             if s), None),
+        "final_n_contexts": next(
+            (s["n_contexts"] for s in reversed(last_summary_by_window)
+             if s), None),
+        "matching": matching_cum,
+        "context_matching": context_cum,
+        "prediction": prediction_cum,
+        "prediction_final_quarter": prediction_final,
+        "prediction_first_quarter": prediction_first,
+        "late_context_rematch_rate": late_rematch,
+        "tracking": tracking,
+        "counts": {k: sum(c.get(k, 0) for c in counts_by_window)
+                   for k in counted},
+        "quantization_waivers": sorted(
+            c for c, q in quant.items()
+            if q is not None and sigma.get(c) is not None
+            and q > sigma[c]),
+        "baselines": baselines,
+    }
+
+    verdicts = _verdicts(window_lines, cumulative, n_windows)
+    cumulative["verdicts"] = verdicts
+
+    with open(os.path.join(run_dir, "metrics.jsonl"), "w") as f:
+        for line in window_lines:
+            f.write(json.dumps(line) + "\n")
+        f.write(json.dumps(cumulative) + "\n")
+
+    report = _report(config, window_lines, cumulative, verdicts)
+    with open(os.path.join(run_dir, "report.md"), "w") as f:
+        f.write(report)
+
+    for v in verdicts:
+        print(v)
+    return cumulative
+
+
+# =========================================================================
+# Failure-mode verdict lines (arch 3.4; conventions in IC-32)
+# =========================================================================
+
+
+def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
+    lines = []
+    kinds = cum["true_kind_count"]
+    m = cum["matching"]
+    q1 = max(n_windows // 4, 1)
+
+    # COLLAPSE
+    if m["n"] == 0:
+        lines.append("COLLAPSE: INSUFFICIENT DATA (no committed matches)")
+    else:
+        share = m["top_cluster_share"]
+        inv_low = (m["inverse_purity"] is not None
+                   and m["purity"] is not None
+                   and m["inverse_purity"] < 0.5 * m["purity"])
+        hit = (share is not None and share > 0.8 and kinds >= 3) or inv_low
+        lines.append(
+            "COLLAPSE: {} (top concept share {}, purity {}, "
+            "inverse purity {}, true kinds {})".format(
+                "FAIL" if hit else "OK", _fmt(share),
+                _fmt(m["purity"]), _fmt(m["inverse_purity"]), kinds))
+
+    # EXPLOSION
+    n_concepts = cum["final_n_concepts"]
+    first_rate = float(np.mean(
+        [w["concept_creation"] for w in windows[:q1]])) if windows else 0.0
+    last_rate = windows[-1]["concept_creation"] if windows else 0
+    if n_concepts is None:
+        lines.append("EXPLOSION: INSUFFICIENT DATA (no tick_summary)")
+    else:
+        hit = (kinds > 0 and n_concepts > 5 * kinds
+               and last_rate >= first_rate)
+        lines.append(
+            "EXPLOSION: {} (final concepts {} vs true kinds {}; creation "
+            "rate last window {} vs first-quarter mean {})".format(
+                "FAIL" if hit else "OK", n_concepts, kinds,
+                last_rate, _fmt(first_rate)))
+
+    # PREDICTION FAILURE (vs per-channel persistence baseline on MOVING
+    # channels, arch 3.4 / I4)
+    base = cum["baselines"]["persistence"]["per_channel"]
+    moving = cum["baselines"]["persistence"]["moving_channels"]
+    pf = cum["prediction_final_quarter"]["by_type"]
+    p1 = cum["prediction_first_quarter"]["success"]
+    pfin = cum["prediction_final_quarter"]["success"]
+    if cum["prediction_final_quarter"]["n_scored"] == 0:
+        lines.append("PREDICTION FAILURE: INSUFFICIENT DATA "
+                     "(no resolved predictions in final quarter)")
+    else:
+        below = []
+        for c in moving:
+            b = base[c].get("success_final_quarter")
+            if b is None:
+                b = base[c].get("success")
+            lc = pf.get(c, {}).get("success")
+            if lc is not None and b is not None and lc < b:
+                below.append(c)
+        majority_below = (len(moving) > 0
+                          and len(below) > len(moving) / 2.0)
+        not_improving = (p1 is not None and pfin is not None
+                         and pfin <= p1 and len(below) > 0)
+        hit = majority_below or not_improving
+        lines.append(
+            "PREDICTION FAILURE: {} (below persistence baseline on "
+            "{}/{} moving channels {}; final-quarter success {} vs "
+            "first-quarter {})".format(
+                "FAIL" if hit else "OK", len(below), len(moving),
+                below, _fmt(pfin), _fmt(p1)))
+
+    # UNUSABILITY (trend clauses need >= 2 windows to mean anything)
+    reasons = []
+    fires = [w["monitor_fired"] for w in windows]
+    if (len(fires) >= 2 and fires[-1] > 0
+            and fires[-1] >= np.mean(fires[:q1])):
+        reasons.append("monitor fire rate not falling ({} last window "
+                       "vs {} first-quarter mean)".format(
+                           fires[-1], _fmt(float(np.mean(fires[:q1])))))
+    costs = [w["mean_candidates_scored"] for w in windows
+             if w["mean_candidates_scored"] is not None]
+    if len(costs) >= 2 and costs[0] and costs[-1] > 2.0 * np.mean(
+            costs[:max(len(costs) // 4, 1)]):
+        reasons.append("mean candidates scored growing ({} -> {})".format(
+            _fmt(costs[0]), _fmt(costs[-1])))
+    lr = cum["late_context_rematch_rate"]
+    if lr is not None and lr < 0.05:
+        reasons.append("late context re-match rate ~0 ({})".format(
+            _fmt(lr)))
+    lines.append("UNUSABILITY: {}{}".format(
+        "FAIL" if reasons else "OK",
+        " (" + "; ".join(reasons) + ")" if reasons else
+        " (monitor fires falling or zero; matching cost stable; "
+        "contexts re-match)"))
+
+    # BASELINE NOT BEATEN (I4). ARI is the deciding matching statistic
+    # (purity alone is gameable, arch 3.3); prediction compares
+    # final-quarter success on moving channels vs the baseline (IC-32).
+    km = cum["baselines"]["appearance_only"].get("kmeans", {})
+    reasons = []
+    if (m["ari"] is not None and km.get("ari") is not None
+            and m["ari"] <= km["ari"]):
+        reasons.append("cumulative ARI {} <= appearance k-means ARI {}"
+                       .format(_fmt(m["ari"]), _fmt(km["ari"])))
+    if moving and cum["prediction_final_quarter"]["n_scored"] > 0:
+        bn = sum(base[c]["n_final"] for c in moving)
+        bc = sum(base[c]["confirmed_final"] for c in moving)
+        bsucc = _safe_div(bc, bn)
+        ln = sum(pf[c]["n"] for c in moving if c in pf)
+        lc = sum(round(pf[c]["success"] * pf[c]["n"])
+                 for c in moving if c in pf and pf[c]["success"] is not None)
+        lsucc = _safe_div(lc, ln)
+        if (lsucc is not None and bsucc is not None and lsucc <= bsucc):
+            reasons.append(
+                "final-quarter prediction success {} <= persistence "
+                "baseline {} on moving channels".format(
+                    _fmt(lsucc), _fmt(bsucc)))
+    lines.append("BASELINE NOT BEATEN: {}{}".format(
+        "FAIL" if reasons else "OK",
+        " (" + "; ".join(reasons) + ")" if reasons else ""))
+    return lines
+
+
+def _fmt(x: Any) -> str:
+    if x is None:
+        return "n/a"
+    if isinstance(x, float):
+        return "{:.3f}".format(x)
+    return str(x)
+
+
+# =========================================================================
+# report.md
+# =========================================================================
+
+
+def _report(config: dict, windows: list[dict], cum: dict,
+            verdicts: list[str]) -> str:
+    m = cum["matching"]
+    c = cum["context_matching"]
+    p = cum["prediction"]
+    pf = cum["prediction_final_quarter"]
+    tr = cum["tracking"]
+    base_a = cum["baselines"]["appearance_only"]
+    base_p = cum["baselines"]["persistence"]
+
+    out = []
+    out.append("# Run report: {}".format(config.get("gym_name", "?")))
+    out.append("")
+    out.append("gym seed {}, harness seed {}, ticks {}, stage tag "
+               "'{}'.".format(config.get("gym_seed"),
+                              config.get("harness_seed"),
+                              cum["ticks"], config.get("stage_tag", "")))
+    out.append("Metrics window = {} ticks (IC-17). Confirm rule = IC-2; "
+               "persistence-baseline predictive per IC-29; G4 "
+               "transition-tick exclusion per IC-28.".format(WINDOW))
+    out.append("")
+    out.append("## Failure-mode verdicts (arch 3.4)")
+    out.append("")
+    for v in verdicts:
+        out.append("- " + v)
+    out.append("")
+
+    out.append("## Cumulative matching (vs ground-truth kinds)")
+    out.append("")
+    out.append("| metric | learner | appearance k-means | "
+               "nearest-centroid |")
+    out.append("|---|---|---|---|")
+    km = base_a.get("kmeans", {})
+    nc = base_a.get("nearest_centroid", {})
+    for key in ("purity", "inverse_purity", "ari"):
+        out.append("| {} | {} | {} | {} |".format(
+            key, _fmt(m.get(key)), _fmt(km.get(key)), _fmt(nc.get(key))))
+    out.append("| n matched / samples | {} | {} | {} |".format(
+        m.get("n"), base_a.get("n_samples"), base_a.get("n_samples")))
+    out.append("| clusters used | {} | {} | {} |".format(
+        m.get("n_clusters"), base_a.get("true_kind_count"),
+        base_a.get("true_kind_count")))
+    out.append("")
+    seps = base_a.get("channel_separations_sigma", {})
+    if seps:
+        out.append("Between-kind channel separations (sigma_f units, "
+                   "min/mean over kind pairs): "
+                   + "; ".join("{} {}/{}".format(
+                       k, _fmt(v["min_pair_sep_sigma"]),
+                       _fmt(v["mean_pair_sep_sigma"]))
+                       for k, v in sorted(seps.items())))
+        out.append("")
+
+    out.append("## Context matching (G4 headline excludes transition "
+               "ticks)")
+    out.append("")
+    out.append("- headline rate: {} over {} ticks ({} contexts, ARI {})"
+               .format(_fmt(c.get("rate")), c.get("n"),
+                       c.get("n_contexts"), _fmt(c.get("ari"))))
+    out.append("- transition ticks (scored separately): {} over {}"
+               .format(_fmt(c.get("transition_rate")),
+                       c.get("n_transition")))
+    out.append("- late context re-match rate: {}".format(
+        _fmt(cum["late_context_rematch_rate"])))
+    out.append("")
+
+    out.append("## Prediction (IC-2 confirm; expired excluded per IC-18)")
+    out.append("")
+    out.append("- cumulative success {} over {} scored channels "
+               "(expired fraction {}; within-noise-floor diagnostic {})"
+               .format(_fmt(p.get("success")), p.get("n_scored"),
+                       _fmt(p.get("expired_fraction")),
+                       _fmt(p.get("within_noise_floor"))))
+    out.append("- final-quarter success {} over {} scored channels"
+               .format(_fmt(pf.get("success")), pf.get("n_scored")))
+    out.append("")
+    out.append("| channel | learner (final qtr) | persistence baseline "
+               "(final qtr) | moving | quantization waiver |")
+    out.append("|---|---|---|---|---|")
+    for ch, b in sorted(base_p["per_channel"].items()):
+        lc = pf.get("by_type", {}).get(ch, {})
+        out.append("| {} | {} | {} | {} | {} |".format(
+            ch, _fmt(lc.get("success")),
+            _fmt(b.get("success_final_quarter")),
+            "yes" if b["moving"] else "no",
+            b["quantization_step"] if b["quantization_step"]
+            is not None else "-"))
+    out.append("")
+    if p.get("by_rung"):
+        out.append("Per rung (cumulative): " + "; ".join(
+            "{} {} (n={})".format(r, _fmt(v["success"]), v["n"])
+            for r, v in sorted(p["by_rung"].items())))
+        out.append("")
+    if base_p.get("per_kind"):
+        out.append("Persistence baseline per kind: " + "; ".join(
+            "{} {}".format(k, _fmt(v["success"]))
+            for k, v in sorted(base_p["per_kind"].items())))
+        out.append("")
+
+    out.append("## Tracking (arch 4.3)")
+    out.append("")
+    out.append("- continuity accuracy {}; chain purity {}; chains {}; "
+               "swaps by window {}".format(
+                   _fmt(tr["continuity_accuracy"]),
+                   _fmt(tr["chain_purity"]), tr["n_chains"],
+                   tr["swap_count_by_window"]))
+    out.append("")
+
+    out.append("## Structure counts (cumulative)")
+    out.append("")
+    out.append("- " + "; ".join("{} {}".format(k, v)
+                                for k, v in sorted(cum["counts"].items())))
+    out.append("- quantization waivers: {}".format(
+        cum["quantization_waivers"] or "none"))
+    out.append("")
+
+    out.append("## Per-window trend")
+    out.append("")
+    out.append("| w | ticks | new concepts | new contexts | n_concepts | "
+               "n_contexts | purity | ARI | ctx rate | pred success | "
+               "monitor fires | merges | mean cand | max cand |")
+    out.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for w in windows:
+        out.append(
+            "| {} | {}-{} | {} | {} | {} | {} | {} | {} | {} | {} | {} "
+            "| {} | {} |".format(
+                w["window"], w["tick_lo"], w["tick_hi"],
+                w["concept_creation"], w["context_creation"],
+                _fmt(w["n_concepts"]), _fmt(w["n_contexts"]),
+                _fmt(w["matching"]["purity"]), _fmt(w["matching"]["ari"]),
+                _fmt(w["context_matching"]["rate"]),
+                _fmt(w["prediction"]["success"]),
+                w["monitor_fired"], w["merge"],
+                _fmt(w["mean_candidates_scored"]),
+                _fmt(w["max_candidates_scored"])))
+    out.append("")
+    return "\n".join(out)
+
+
+# =========================================================================
+# CLI
+# =========================================================================
+
+
+def main(argv: Optional[list[str]] = None) -> dict:
+    parser = argparse.ArgumentParser(
+        description="Offline metrics for a gym-experiment run "
+                    "(arch analysis.py).")
+    parser.add_argument("run_dir", help="runs/<run-id> directory")
+    args = parser.parse_args(argv)
+    result = analyze_run(args.run_dir)
+    print(os.path.join(args.run_dir, "report.md"))
+    return result
+
+
+if __name__ == "__main__":
+    main()

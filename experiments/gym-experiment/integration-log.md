@@ -1,0 +1,267 @@
+# Integration Log
+
+2026-07-31, integrator. Record of every nontrivial fix applied while
+wiring the parallel-built modules into two end-to-end smoke runs, plus
+the defects that remain open. Fix ids IG-n; the ones that changed learner
+behaviour are also summarised in implementation-choices.md.
+
+--------------------------------------------------------------------------
+## 0. Firewall verification (arch 6, "ground-truth isolation is
+   structural")
+--------------------------------------------------------------------------
+
+- No file in src/ other than harness.py, analysis.py and gym_api.py
+  imports src.gyms.*, src.harness or src.analysis. Verified by grep over
+  every import statement in the learner modules.
+- No learner module references GymScene, ObjectObs, object_id, kind,
+  context_label, occlusion_level or true_state. The only `.kind`
+  occurrences in learner code are Interpretation.kind (track / concept /
+  novelty), not the ground-truth kind label.
+- learner.py does not import harness.py.
+- Every .py file under src/ and src/gyms/ is pure ASCII (byte scan).
+- Determinism: two runs of `--gym gridcreatures --ticks 300 --seed 3`
+  produce byte-identical events.jsonl, truth.jsonl and ontology.json.
+
+## Self-tests
+
+- src/edges.py     29/29 spec golden anchors pass (re-verified after the
+                   IG-1 edit).
+- src/background.py 21/21 checks pass.
+- src/gyms/objectworld.py, src/gyms/gridcreatures.py: smoke __main__ runs
+  clean; gridcreatures asserts its own determinism.
+- graph, journal, matching, scene, contexts, acquisition, prediction,
+  monitors, merge, learner, gym_api carry no __main__ self-test; each was
+  verified to import cleanly and is exercised by the smoke runs.
+
+--------------------------------------------------------------------------
+## 1. Fixes applied
+--------------------------------------------------------------------------
+
+IG-0. MISSING GYM FACTORIES (crash: `gym module 'objectworld' must expose
+  make_gym()`). Neither gym exposed the IC-22 discovery factory. Added
+  `make_gym(total_ticks)` to both gyms and gave harness.build_gym a
+  total_ticks argument fed from --ticks, because ObjectWorld's OW-2
+  late-novelty gate is defined against the run length. GridCreatures
+  accepts and ignores it (uniform factory signature).
+  Files: src/gyms/objectworld.py, src/gyms/gridcreatures.py,
+  src/harness.py.
+
+IG-1. STUB CONJUGATE CLASSES REACHING RUNTIME (crash: `unsupported
+  operand type(s) for -: 'NoneType' and 'float'` in matching._w_id).
+  prediction.py imported BetaCount / NGSummary from interfaces.py, whose
+  method bodies are `...` stubs returning None (IC-P8's duck-call
+  fallback covers prediction's own calls, but the Transform objects it
+  builds escape into matching.py's w_id, which calls logpdf directly).
+  Switched prediction.py to import the concrete classes from edges.py --
+  the canonical implementation of the identical declared formulas, and
+  what IC-P8 says it prefers at runtime anyway. The private fallback in
+  prediction.py is now dead code, kept as written.
+  File: src/prediction.py.
+
+IG-1b. w_e SATURATION (crash: `math domain error` in
+  edges.provenance_update). The provenance odds update is a logistic map;
+  after roughly 36 nats of accumulated evidence w_e reaches exactly 1.0
+  in float64 and log(1 - w_e) is a domain error. w_e is now held one
+  float64 ulp inside the open interval (_W_FLOOR/_W_CEIL = 2**-53 and
+  1 - 2**-53). This is float hygiene, not a threshold: the spec's own
+  finiteness argument for O_e assumes w_e < 1 strictly, and the clamp is
+  the smallest representable displacement. Golden anchors unaffected
+  (29/29 still pass).
+  File: src/edges.py.
+
+IG-2. ESCAPE-LOCUS PAYLOAD SCHEMA MISMATCH (crash: `too many values to
+  unpack` in acquisition.escape_locus). learner.py writes the LC-5
+  payload shape; acquisition.py reads the IC-20c shape. They disagree on
+  three keys:
+    features       LC-5 {ftype: value}     vs IC-20c [(ftype, value)]
+    deltas         LC-5 {ftype: delta} + sibling {ftype: Transform}
+                   vs IC-20c one dict carrying transform_type/context_id
+    rungs          LC-5 "missing_rungs" {cid: [rung]}
+                   vs IC-20c "count_rungs" [(cid, k)]
+  Added acquisition._normalize, a pure re-shaping accepted at the top of
+  escape_locus: both shapes now mean exactly the same acquisitions.
+  Transform loci become one locus per failed channel with
+  transform_type = the channel name, which is MM-7's already-declared
+  convention (an outcome key names both the transform type and its delta
+  channel) and the only typing either author supplied. Tier 2 now
+  iterates a list of transform loci instead of reading a single one.
+  Recorded as IC-20h in implementation-choices.md.
+  File: src/acquisition.py.
+
+IG-3. TRUTH/EVENT TICK JOIN OFF BY ONE (silent; corrupted every headline
+  metric). The learner's tick counter is 1-based (`self._tick_no += 1`
+  then use); GymScene.tick is 0-based. truth.jsonl was stamped with the
+  gym's number, so analysis.py joined every learner event against the
+  PREVIOUS tick's tokens. Effect before the fix vs after, same run:
+      objectworld purity 0.459 -> 0.958, tracking continuity 0.144 -> 0.961
+      gridcreatures ARI   0.188 -> 0.662
+  The harness now stamps each truth line with the tick number the learner
+  put on that tick's events (read from the mandatory tick_summary /
+  first event), and keeps the gym's own number in a new "gym_tick" field.
+  Reading the join key from the events rather than assuming an offset
+  means the harness cannot drift from the learner's private clock again.
+  File: src/harness.py (_learner_tick, _pending_truth).
+
+IG-4a. NOVELTY VERDICTS INVISIBLE TO THE CONTEXT LAYER (silent). When
+  novelty won a token argmax, learner._acquire_novelty created the
+  concept but left Verdict.interpretation.concept_id = None, although
+  IC-20c states the verdict must be patched with the born concept id
+  ("the acquired structure IS the winning hypothesis"). Consequences:
+  _multiplicities() skipped every newborn, so acquire_context built an
+  EMPTY context on any tick whose roster was fresh, and the empty context
+  could not re-match on the next tick, so a second context was born
+  immediately. ObjectWorld acquired contexts in adjacent pairs -- ticks
+  (1,2), (112,113), (185,186), ... -- 16 contexts for 8 episodes.
+  After the patch: 5-8 contexts, one per episode, no pairs, and the
+  context monitor starts receiving membership evidence.
+  File: src/learner.py.
+
+IG-4b. SAME-TYPE TRANSFORM RIVALS COULD NOT COEXIST (spec violation).
+  acquisition.acquire_transform stored the new transform at
+  concept.transforms[(context_id, transform_type)], overwriting whatever
+  was there -- including the incumbent it had just debited one line
+  earlier. Spec 5.1 requires the opposite ("it takes the b += 1 debit AND
+  the observed transform is acquired ALONGSIDE"), and spec 7.1's
+  selection rule is an argmax over smoothed criteriality WITHIN a type,
+  which is vacuous if a type can only ever hold one transform. The
+  audited cure in 5.1 ("a debited incumbent at (10,2) -> 0.83 still
+  outranks a fresh rival at 2/3") was unreachable.
+  Fix: rivals get discriminated dict keys ((ctx, "speed"), (ctx,
+  "speed#2"), ...) while Transform.transform_type keeps the semantic
+  type that 7.1 groups by. The contract's key type (tuple[int, str]) is
+  unchanged. Consumers that were matching on the key's string were
+  switched to Transform.transform_type: prediction._pool_by_type,
+  monitors._transform_ratio, monitors' reassign-replay lookup.
+  Effect (same seeds): gridcreatures final-quarter prediction success
+  0.720 -> 0.945 (PREDICTION FAILURE verdict flipped to OK), L1 rung
+  success 0.787 -> 0.924; objectworld L2 success 0.922 -> 0.947.
+  Files: src/acquisition.py, src/prediction.py, src/monitors.py.
+
+--------------------------------------------------------------------------
+## 2. Smoke-run status (800 ticks, seed 1, after all fixes)
+--------------------------------------------------------------------------
+
+Both runs complete end-to-end; analysis.py writes metrics.jsonl and
+report.md for both. No NaN or infinity anywhere in either metrics file.
+Runtime: objectworld 16 s, gridcreatures 7 s.
+
+runs/ow-smoke (objectworld, 10 ground-truth kinds)
+  concepts 139 (138 novelty_won + 1 bifurcation), contexts 5
+  match_committed 5064, edge_acquired 3419 (feature/relation/rung all
+    nonzero), transform_acquired 453
+  purity 0.956, inverse purity 0.303, ARI 0.289 (k-means baseline 0.194)
+  tracking continuity 0.964, chain purity 0.956
+  context match rate 0.886, ARI 0.526
+  prediction 5202 emitted / 5194 resolved; success 0.965 over 12k scored
+    channels, expired 3806; rungs L1 1629 / L2 57 / L6 11187
+  monitor_fired 1, rearbitration 1, bifurcation 1,
+    context_monitor_fired 3
+  verdicts: COLLAPSE FAIL, EXPLOSION FAIL, PREDICTION OK, USABILITY OK,
+    BASELINE BEATEN
+
+runs/gc-smoke (gridcreatures, 6 ground-truth kinds)
+  concepts 14, contexts 1
+  match_committed 3985, edge_acquired 319, transform_acquired 191
+  purity 0.917, inverse purity 0.826, ARI 0.683 (k-means baseline 0.714)
+  tracking continuity 0.429, chain purity 0.545
+  context match rate 0.726, ARI 0.0 (one context)
+  prediction 4000 emitted / 3995 resolved; success 0.936, expired 2273;
+    rungs L1 2390 / L6 608
+  monitor_fired 1, rearbitration 1, bifurcation 1, merge 2
+  verdicts: COLLAPSE OK, EXPLOSION OK, PREDICTION OK, USABILITY OK,
+    BASELINE NOT BEATEN (ARI just under k-means)
+
+--------------------------------------------------------------------------
+## 3. Categories at zero, and why (checked, not assumed)
+--------------------------------------------------------------------------
+
+Every one of these was probed with a live instrument
+(tmp_monitor_probe.py) rather than inferred from the event counts, so
+"zero" here means "the path runs and does not trigger", never "the path
+is unwired".
+
+- rollup_fired = 0, split = 0 (both gyms). ConceptRollup.accrue is called
+  at every chain death; W_C moves (objectworld range 0 .. -22.8,
+  gridcreatures 0 .. -12.1). The rollup increment is
+  log[(1-p_new) + p_new*e^{W_end}] and every observed chain terminal
+  wealth is strongly negative (-10 to -42), so W_C only decreases and
+  never reaches log(1/alpha_s0) = 6.91. Split is reachable only through a
+  rollup firing. Behaving as specified; identity is simply never in doubt
+  at this scale.
+- merge = 0 (objectworld). merge.near_spawn_test ran 29 times by tick 400
+  and lambda_split_vs_pooled 81 times; no pair passed the theta_m - eta
+  test. Live, just never accepting.
+- context_monitor_fired = 0 (gridcreatures). The gym never leaves its
+  single context, so the tenure never resets, and IC-11's per-tenure
+  deduplication exhausts the evidence set after the first arrivals /
+  departures: the context wealth freezes at -0.36 from tick 200 onward.
+  Declared behaviour of IC-11, not a wiring fault, but auditors should
+  know the context monitor is effectively inert in a single-context run.
+- Prediction rungs L3, L4, L5 = 0 in both runs. Declared: L4 is
+  structurally empty until reification (IC-13); L5 reads
+  background.world_delta_stats, which the Background contract does not
+  declare, so the rung is always empty (IC-P3); L3 is reachable only when
+  no context is committed, which after tick 1 never happens (IC-P3).
+
+--------------------------------------------------------------------------
+## 4. Open defects and caveats (NOT fixed)
+--------------------------------------------------------------------------
+
+OD-1. OBJECTWORLD CONCEPT COUNT (139 for 10 kinds). This is the mission's
+  EXPLOSION detector firing, and it is NOT an implementation defect as
+  far as I can determine: purity is 0.956, only 8 of 97 used concepts are
+  singletons, and the largest 20 carry 100-320 bindings each. The
+  fragmentation is per-INDIVIDUAL, not per-observation: 27 concepts whose
+  majority kind is drifter, 18 pebble, 15 darter -- and ObjectWorld draws
+  per-individual trait values (hue, size, texture) at spawn, so
+  individuals of one kind are genuinely separated in feature space. With
+  reification and abstraction staged out (IC-14, IC-13) the learner has
+  no machinery that could hoist per-individual concepts into a kind, so
+  "one concept per individual" may be the correct behaviour of the
+  architecture as built rather than a failure of it. This is an
+  ADVERSARIAL-AUDIT question, not an integration bug: whoever judges the
+  EXPLOSION verdict must decide whether "true kind count" is the right
+  denominator for an ontology with no abstraction tier.
+
+OD-2. GRIDCREATURES TRACKING CONTINUITY 0.43. Decomposed against ground
+  truth: 43% correct, 53% SAME-KIND swaps, 9% cross-kind swaps. The
+  same-kind swaps are the graceful degradation arch 4.3 predicts (the gym
+  attends up to 5 objects and 59% of its tokens are interchangeable
+  fuzzits, whose channels are lattice-quantised per GC-1). Cross-kind
+  swaps, the ones that matter for the monitors, are rare. Objectworld,
+  whose objects are individuated, tracks at 0.964. Not a defect, but the
+  gridcreatures tracking number must not be read as a tracking failure.
+
+OD-3. GRIDCREATURES ACQUIRES EXACTLY ONE CONTEXT for four ground-truth
+  situation labels (day / dusk / night / dawn), so context ARI is 0.
+  The context argmax is live (799 context_matched events, nu_K scored on
+  every tick), but the incumbent's margin over nu_K averages +211 nats
+  and never drops below +0.25, so a second context can never be born.
+  ObjectWorld does spawn contexts (5 for 8 episodes), so the path works;
+  the gridcreatures result is a real architectural observation about the
+  magnitude of the accumulated context evidence term versus the novelty
+  prior. Flagged for the refinement/audit agents, deliberately not
+  "fixed" -- any fix here would be a tuned counterweight.
+
+OD-4. JOURNAL NG ROLLBACK APPROXIMATION (IC-20c of the graph/journal
+  heading) is exercised in these runs; Journal.approx_ng_rollbacks is not
+  currently surfaced in the run artifacts. A future harness change should
+  dump it into ontology.json's learner_state so auditors can see whether
+  inexact rollbacks ever occurred.
+
+OD-5. merge.apply_merge copies the absorbed concept's transforms by dict
+  key. After IG-4b two concepts can hold different rival keys for the
+  same semantic type, so a merge can leave the survivor holding both
+  rivals rather than pooling their counts. Correct by spec 7.1's argmax
+  (rivals are allowed to coexist), but it is not the count pooling MM-16
+  describes. Left as is; noted so a merge-heavy run is audited here first.
+
+--------------------------------------------------------------------------
+## 5. Diagnostic scripts left in place
+--------------------------------------------------------------------------
+
+- tmp_track_probe.py     is w_id discriminative? (per-interpretation)
+- tmp_track_probe2.py    verdict-kind breakdown with ground truth attached
+- tmp_monitor_probe.py   are the monitor / rollup / merge paths live?
+All three are harness-side (they import gyms) and exist only to attribute
+symptoms; none is imported by src/.

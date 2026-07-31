@@ -1,0 +1,1204 @@
+# Implementation Choices (spec-forced, not silently decided)
+
+2026-07-31, software architect. Each entry: what the spec leaves open, the
+choice made for this experiment, and why. Classifications mirror the spec
+ledger: [D] derived, [C] convention, [F] free operating characteristic.
+Auditors should treat any run result that hinges on one of these as
+attributable to the CHOICE, not to the architecture, until varied.
+
+IC-1. ENCOUNTER / EPISODE BOUNDARY (spec Section 13 declares this open;
+  R4 dedup, the journal commit horizon, and the rollup stopping time all
+  consume it).
+  CHOICE: encounter = the lifetime of a track (chain), ending when the
+  chain is unbound for more than G = 1 consecutive snapshot (G = 1 is the
+  minimal gap bridging consistent with "inhibition-of-return gaps"; [C]).
+  Episode = the tenure of the committed context; the journal commits when
+  the context-level argmax commits a context switch at snapshot close.
+  Safety valve: if no context switch occurs for 500 ticks the episode
+  commits anyway ([F], pure bookkeeping bound so journals cannot grow
+  unboundedly in a static gym; logged when it triggers so auditors can
+  see whether it ever mattered).
+
+IC-2. PREDICTION CONFIRM/FAIL RULE (spec 7.3 says "when the outcome
+  confirms ... when it fails" but never defines confirmation; the mission
+  brief demands a noise-floor-derived, non-tuned definition).
+  CHOICE: per channel, the outcome CONFIRMS iff the used transform's
+  Student-t predictive assigns the observed delta a higher log-density
+  than the delta background (Uniform over 2*R_f) does -- i.e. the same
+  LLR-vs-background semantics every other decision in the spec uses,
+  threshold-free [D by analogy]. The prediction_success_rate metric uses
+  this rule. A secondary diagnostic |observed - predicted| <=
+  2*sqrt(2)*sigma_f (two delta-noise-floors; a delta is a difference of
+  two readings, variance 2*sigma_f^2) is logged alongside for
+  interpretability but drives nothing.
+  CENTRALIZATION (critic I5): this is the SINGLE verification rule for
+  the whole experiment. Gyms MUST NOT define verification tolerances or
+  confirm rules of their own (gym_api.py states this as contract text;
+  GridCreatures' gym-local 3-sigma rule is deleted per G3). Channels
+  where a gym's quantization violates Delta_f <= sigma_f must be
+  declared machine-readably via the quantization_step field on
+  ExtractorSpec/RelationSpec (None = compliant), and analysis.py reports
+  prediction success per channel so waived channels are auditable and
+  cannot silently dominate the global prediction verdict.
+
+IC-3. TICK / SNAPSHOT / SALIENCE CADENCE. The spec's tick is salience-
+  cadence, and a snapshot is a window of ticks; gyms are discrete-step.
+  CHOICE: one gym step = one tick = one snapshot (the window closes every
+  tick). Simplest mapping; the within-snapshot incremental machinery
+  still runs (tokens are inserted in arrival order within the tick).
+  Consequence: episodic edges are written at gym-step cadence.
+  BINDING RULING (critic I1): this contract binds ALL gyms. The spec
+  Section 2 loop binds one token per tick and closes the snapshot over
+  a window of ticks; under IC-3 that loop is COMPRESSED -- all of a
+  snapshot's tokens arrive in one gym step, and within-snapshot arrival
+  (saliency) order is emulated by the harness's seeded shuffle (IC-4).
+  Gym proposals written against any other cadence (ObjectWorld as
+  proposed, with slots and snapshot_end flags) must be conformed to
+  this contract (modification O1) before implementation.
+
+IC-4. ATTENTION AND SALIENCY ORDER. The spec inherits attention (m_att ~
+  4-8, saliency order) from machinery outside its scope.
+  CHOICE: the gym performs attention (returns <= 8 objects); saliency
+  order = the harness's shuffled token order (uniform random per tick,
+  seeded). No learner-side saliency, no inhibition of return, no
+  introspective channel. This also removes positional identity leakage.
+
+IC-5. RETRIEVAL INDEX = REFERENCE FULL SCAN. Spec 3.4's index is exact:
+  it "changes WHO is examined, provably never WHAT wins". A full scan
+  over all concepts is therefore decision-identical by construction.
+  CHOICE: implement the full scan as the reference matcher; log
+  n_candidates_scored as the matching-cost metric (it will read N; the
+  MEANINGFUL cost trend for the usability metric is then concept count
+  itself, plus fast-path hit rate). The positive-set index is an
+  optional stage-6 addition, validated against the full scan on sampled
+  ticks. Sublinearity claims are NOT under test in this experiment;
+  ontology stability and predictive success are.
+
+IC-6. TRACK-CONTINUATION CHANNELS (spec 3.1 defines w_id "over motion/
+  displacement types" without naming which types those are; the learner
+  has no privileged notion of position).
+  CHOICE: w_id sums over ALL value-carrying feature types present in
+  both the token and the track's last observation, scoring each observed
+  delta under the track's asserted transform for that type (persistence
+  if none) vs the delta background. Type-agnostic and uses only declared
+  machinery.
+
+IC-7. FREE OPERATING CHARACTERISTICS ([F] in the spec ledger, values
+  declared here):
+  - alpha_s0 = 1e-3 (boundary 6.91 nats), the spec demo value; same
+    constant for identity monitors (per chain), context monitor (per
+    tenure), rollup (per firing).
+  - rho_ret = 0.99 (n_max = 100, Delta_max = 3.92 nats), matching the
+    spec's worked anchors so golden tests carry over. Decay clock = the
+    global attendance-event clock per the spec.
+  - v0 = 1.0 in gym valence units; gyms that emit no valence give v = 0
+    everywhere, so the valence terms are identically log(1) = 0 and v0
+    is inert in those runs.
+  - Instance-retention horizon: retained instance records per concept
+    capped at the most recent 64 with reservoir-free FIFO ([F],
+    bookkeeping bound; governs merge-test evidence and journal rollback
+    scope; logged if a rollback ever truncates).
+
+IC-8. INTENTION / HABIT-RECOVERY MACHINERY (spec 7.4) IS OUT OF SCOPE.
+  The experiment's gyms are prediction environments without goal
+  pressure; Option Generation, intentions, plan monitors, and vigilance
+  contexts are not implemented. Habit transition structure (context ->
+  action -> context successor edges and P_trans with escape mass) IS
+  implemented because context matching's transition term needs it.
+  Action selection, where a gym has actions, is the spec's habit rule
+  (strongest sculpted transition; uniform-random over action_space when
+  no transition structure exists yet -- [C], the zero-knowledge choice).
+
+IC-9. CATEGORICAL FEATURES. The spec's Dirichlet machinery is a declared
+  TODO; categorical features currently ride on NG machinery (spec 13).
+  CHOICE: gyms emit only continuous-valued features (categorical world
+  properties are encoded by the gym's extractors as continuous values
+  with noise, e.g. hue). No Dirichlet edges are implemented.
+
+IC-10. RELATION MEASUREMENTS AND SAME-TICK AVAILABILITY. Spec 2.4 says
+  relation terms are "linearized against already-interpreted anchor
+  tokens in saliency order".
+  CHOICE: relations between tokens i and j contribute to whichever token
+  is inserted LATER (scored against the earlier, provisionally
+  interpreted anchor); at snapshot close the repair sweeps rescore under
+  final assignments. Relation edges live on contexts (pooled for
+  same-concept pairs) per spec 4.3; no concept-level relation edges are
+  created in this experiment beyond what the escape-locus EDGE rung
+  writes into the committed context.
+
+IC-11. CONTEXT MONITOR EVIDENCE GRANULARITY. Spec 4.2 names "member
+  arrivals/departures and relation resolutions at snapshot cadence,
+  per-tenure deduplicated".
+  CHOICE: one increment per (member concept, arrival|departure) pair and
+  per relation-type surprise per tenure, scored with the Section 4
+  membership/relation LLR terms. Deduplication key = (event kind, type)
+  per tenure, the direct analog of R4.
+
+IC-12. HUNGARIAN ASSIGNMENT AT m_att <= 8 is implemented as exact
+  brute-force over permutations (8! = 40320 worst case, fine in numpy/
+  pure python at snapshot cadence) rather than an O(n^3) implementation.
+  Decision-identical; simpler to audit.
+
+IC-13. INHERITANCE RUNG L4. No abstraction/parent structure exists until
+  reification is implemented (IC-14), so L4 is structurally empty and
+  the ladder falls L3 -> L5. This is spec-consistent (trigger is graph
+  emptiness) but means L4 is untested in early runs; noted so auditors
+  do not read "L4 never fired" as a defect.
+
+IC-14. REIFICATION (spec 8.4) IS STAGED LAST AND OPTIONAL. Pair-wealth
+  accumulators are maintained from stage 4 (cheap, and the merge/split
+  machinery reads the same records), but hoisting only activates in
+  stage 6 if runs show the correlation-weight tier alone is insufficient
+  (e.g. persistent double-counting symptoms). If activated, its effect
+  is isolated by ablation seeds. Rationale: the mission's failure modes
+  are testable without stratification at experiment scale (N of order
+  10^1-10^2 concepts), and each omitted mechanism is one fewer bug
+  source in the fidelity audit.
+
+IC-15. NEW-CONCEPT CONTEXT RELATIONSHIP EDGES AT BIRTH (birth table row
+  5 writes "context-relationship edges into the committed context"), but
+  at token-verdict time (snapshot close step d) the context argmax (step
+  e) has not yet run.
+  CHOICE: concept birth writes feature edges and the instance edge
+  immediately; its membership rung and relation ValueEdges into the
+  context are written in the same snapshot-close pass right after the
+  context verdict (same tick, ordered steps d then e per spec Section
+  2). Journaled as one acquisition event.
+
+IC-16. LEDGER DECAY EVENTS. Spec E4: masses decay "per attendance event
+  on the global attendance clock".
+  CHOICE: multiplicative decay by rho_ret applied to n~, N1~, a~ once
+  per global attendance event (i.e. per first-binding-per-encounter),
+  implemented lazily via exponent bookkeeping (store last-event-stamp,
+  apply rho_ret^delta on read). Exact, O(1), no drift.
+
+IC-17. RUN-LEVEL PSEUDO-CONSTANT: metrics window = 1000 ticks (mission
+  brief); redundant-spawn reporting horizon H = 2000 ticks ([C],
+  reporting only, per the spec's engineering-conventions list).
+
+## src/gyms/gridcreatures.py (gym implementer, 2026-07-31)
+
+GC-1. QUANTIZATION WAIVERS (G2, machine-readable per I5). Channels whose
+  underlying value set is coarser than the declared sigma_f, declared via
+  quantization_step on the registry specs: speed 1.0 (unit-lattice moves,
+  values {0, 1, sqrt(2)}), dist 1.0 and ddist 1.0 (lattice-derived),
+  limbs 2.0 (kind constants {0, 2, 4, 6}), tint 0.5 (two zones {0.25,
+  0.75}), head_x/head_y 0.71 (worst-case adjacent-cell bearing gap;
+  spacing densifies with range). hue/size/elong/texture/light are
+  compliant (None). Rationale: deliberate stress on the spec's declared
+  categorical/Dirichlet gap; analysis.py reports per channel so waived
+  channels cannot dominate verdicts. Also: hue's registry sigma_f is the
+  DAY floor (0.02); night observations carry 0.04 noise and p_occ 0.50
+  (proposal 3.1 stress), not a registry change.
+
+GC-2. VALENCE (G7): ticks with a CATCH event carry valence = -1.0 (one
+  v0 unit, [C]); all other ticks 0.0. All other v-terms input is zero.
+
+GC-3. G4 MARKERS AS EVENTS. The truth schema has one context_label slot,
+  so the G4 scoring exclusions ride as harness-only WorldEvents:
+  PHASE_TRANSITION on dusk/dawn ramp ticks, MIXED_ZONE when the attended
+  set spans both zones. analysis.py excludes marked ticks from headline
+  context_matching_rate and scores them separately ([C], schema fit).
+
+GC-4. SUBLABELS IN object_id. ObjectObs has no sublabel field; morph
+  sublabels (fuzzit-light/-dark) ride in the object_id prefix
+  ("fuzzit-light#3") while kind stays "fuzzit". Harness-only ([C]).
+
+GC-5. MOVEMENT RESOLUTION DETAILS the proposal leaves open ([C] each):
+  sequential moves in fixed kind order (Warden, Snapper, Skit, Fuzzit,
+  then Burrower last as the added kind), within kind by spawn order;
+  occupancy checked against current positions as moves apply; ALL objects
+  (creatures, grass, rocks) block movement, except a Snapper landing on a
+  Fuzzit (catch); a Snapper's move onto a Skit's cell is blocked (stays),
+  which realizes "skits are never caught" under sequential order;
+  snapper greedy-step ties are uniform among tied steps (as fuzzit/skit);
+  a fuzzit eats the NEAREST adjacent tuft (tie by index); respawned
+  fuzzits and freshly spawned objects do not act on their spawn tick.
+
+GC-6. STATIC OBJECTS OFF THE PATROL RING. Rocks and grass never occupy
+  warden-ring cells (rejection at placement), preserving the Warden
+  determinism ceiling (P5); creatures may transit the ring ([C]).
+
+GC-7. LINEAGE AND IDS. Catch: caught fuzzit's id is destroyed; the
+  replacement keeps the individual's traits under a NEW id, recorded in
+  GymScene.lineage {old: new} (IC-18 audit). Eaten grass is NOT lineage:
+  the 20-ticks-later tuft is a new individual with resampled traits.
+
+GC-8. OCCLUSION_LEVEL := fraction of the token's occlusion-eligible
+  channels dropped by occlusion draws this tick; speed absent for lack
+  of previous-tick attendance does not count as occlusion ([C]).
+
+GC-9. SALIENCY EVENT SET: the proposal's ate/was-caught/respawned list
+  extended to GRASS_SPAWN and BURROWER_ARRIVAL objects (spawn-like,
+  event term 1.0) so appearances yank attention symmetrically ([C]).
+
+GC-10. RNG STREAMS: five named child generators from reset(seed) via
+  default_rng([seed, k]) -- init/traits, policy, occlusion, sensor
+  noise, saliency. Mid-run placements (respawns, grass, burrower) draw
+  cells from the policy stream; traits always from the init stream.
+
+IC-18. INSTANCE-END SEMANTICS (critic I3; the spec's Section 13 leaves
+  the encounter end open and 7.3 assumes an observation always arrives
+  to resolve an open prediction).
+  When a chain dies (unbound for more than G = 1 consecutive snapshot,
+  IC-1) with predictions still open:
+  - OPEN PREDICTIONS EXPIRE: every open predicted channel is emitted as
+    prediction_resolved with status = "expired" (observed_delta and
+    llr_vs_background null). Expired channels are EXCLUDED from
+    prediction_success_rate and prediction_failure_rate and reported
+    separately as an expired fraction. Rationale [C]: no observation
+    ever arrived to score, and the learner cannot distinguish occlusion
+    from destruction at the disappearance tick; counting expiry as
+    failure would import a tuned penalty the theory does not define.
+  - MONITOR TERMINAL WEALTH: no synthetic monitor evidence is added for
+    the disappearance itself; W_end is the chain's wealth after its
+    last resolved evidence event, taken at chain death. The concept
+    rollup (spec 6.5) and terminal-wealth commit gating (spec 6.3)
+    consume that W_end unchanged.
+  - HARNESS-SIDE SCORING (P7/P9/P10-style scenarios): using truth.jsonl
+    events and lineage, predictions emitted at tick t for an object
+    destroyed at t+1 are scored as correctly-expired, not failed;
+    identity-change events (lineage old -> new, e.g. egg -> hatchling)
+    are audited through monitor_fired / rearbitration events on the
+    chain spanning the change, never through prediction accounting.
+
+## src/gyms/objectworld.py (gym implementer, 2026-07-31)
+
+All entries below are WORLD parameters or gym-side realizations, never
+learner constants. The proposal (proposals/gym-objectworld.md) was
+revised first, applying critic modifications O1-O5; these entries record
+the residual choices the revised proposal and the interfaces contract
+still left open.
+
+OW-1. VALENCE DECISION (critic O5). CHOICE: wired, not declared dead.
+  GymScene.valence = -1.0 on any tick carrying a CATCH event (observer
+  stakes on predation), 0.0 otherwise ([C]; the magnitude -1.0 equals
+  v0 = 1.0 from IC-7, so log(1 + |v|/v0) = log 2 on catch ticks -- the
+  v-dependent terms (novelty boost, monitor boundary lowering) execute
+  on real nonzero inputs in pond episodes). No other event carries
+  valence; all v-terms outside pond CATCH ticks see v = 0.
+
+OW-2. LATE-NOVELTY GATE REALIZATION (critic O4). The critic suggested
+  an episode-count gate; the gym cannot know the harness's episode
+  schedule in advance, so the gate is expressed in ticks. CHOICE:
+  ObjectWorldGym(total_ticks) takes the run's target tick count at
+  construction; episodes STARTING at tick >= ceil(0.6 * total_ticks)
+  may draw spinners (S0 roster 0-2), earlier episodes draw 0 ([C];
+  decision-equivalent to an episode gate, and the harness records
+  total_ticks in config.json so the gate tick is auditable).
+
+OW-3. SCENE_CUT REALIZATION. The proposal's scene_cut flag became a
+  harness-only WorldEvent "SCENE_CUT" in GymScene.events, emitted on
+  the first tick of each episode (including tick 0) ([C]; GymScene has
+  no boolean episode field, and the learner must not receive an episode
+  boundary signal -- its boundary is the committed context switch,
+  IC-1).
+
+OW-4. CONTACT-EVENT SET FOR HARDNESS. The proposal names contact
+  producers loosely. CHOICE: hardness presence is gated on the object
+  appearing in a {BOUNCE, CATCH, GRAZE, CONTACT} event this tick ([C];
+  REDART, HATCH, MELT, SPAWN, SCENE_CUT are not contacts).
+
+OW-5. HARDNESS BIRTH DRAWS FOR UNSPECIFIED KINDS. The proposal's kind
+  table gives hardness only for boulder/pebble/bush/grazer (and mimic
+  = grazer per O2), but any kind can carry a hardness reading after a
+  contact. CHOICE ([C], world constants): darter N(.30,.05), drifter
+  N(.15,.04), chaser N(.45,.05), glower N(.35,.05), spinner N(.85,.03),
+  egg N(.60,.05), hatchling N(.30,.05), frostling N(.55,.05). Mimic
+  uses grazer's N(.40,.05) exactly (appearance-twin requirement).
+
+OW-6. POSITION-PAIR DROPOUT. The proposal drops "pos_x/pos_y ... with
+  prob 0.2 * occl_i". CHOICE: one joint dropout draw for the pair (a
+  position measurement is naturally both coordinates, and the speed
+  buffer needs a full position) ([C]). All other channels are dropped
+  independently at prob occl_i; the derived channels (orient_cos/sin,
+  heading_cos/sin) are additionally gated on their governing channel
+  (elong, speed) being emitted this tick, per the proposal's "present
+  iff" rules, then dropped independently.
+
+OW-7. SPEED/HEADING BUFFER SEMANTICS. CHOICE: the extractor buffer
+  holds each attended object's TRUE position on ticks where pos was
+  emitted; speed is present iff pos was emitted this tick AND the
+  buffer holds the object at exactly tick-1 AND true displacement >=
+  3 * sigma_pos = 0.15; emitted value = true displacement + noise
+  (spec-conformant value = true + N(0, sigma_f); the buffer is cleared
+  at scene cuts) ([C]).
+
+OW-8. DEGENERATE BEARINGS. Wall clamping can leave two objects at the
+  identical point (e.g. wind-piled pebbles in a corner); rel_bearing is
+  undefined there and is omitted for that pair that tick, while
+  rel_dist (0 + noise) still emits ([C]; ~2-3% of pairs in storm
+  episodes, honest physics of the clamp).
+
+OW-9. QUANTIZATION DECLARATION (I5). All 16 extractor channels and all
+  5 relation channels are continuous with additive Gaussian noise at
+  the declared sigma_f; every quantization_step is None (no waivers of
+  Delta_f <= sigma_f anywhere in this gym).
+
+OW-10. CROSS-OBJECT DYNAMICS ORDERING. All cross-object queries
+  (nearest bush/chaser/darter, graze radius, pebble-boulder contact)
+  read start-of-tick positions (prev_pos frozen before any update), so
+  within-tick update order cannot affect the physics; only CATCH is
+  checked on post-move positions, per the proposal's step order ([C]).
+
+## learner.py (tick-loop wiring)
+
+2026-07-31, learner implementer. Contract-forced choices (LC-n), all [C]
+unless noted; no new constants were introduced.
+
+LC-1. LAZY SIBLING IMPORTS. Sibling learner modules are imported inside
+  Learner.__init__, not at module top level, so `import src.learner`
+  stands alone while modules are built in parallel. interfaces.py (the
+  contract, stdlib-only) is the only top-level import. Semantics are
+  unchanged once all modules exist.
+
+LC-2. RESOLUTION AFTER BINDING. Spec 2 lists prediction resolution
+  (step 5) before snapshot close (step 6), but under IC-3's compressed
+  cadence the observation that resolves a track's open prediction is
+  only identified by the snapshot-close binding. Resolution therefore
+  runs immediately after close_snapshot, same tick, before verdict
+  sculpts. Content of the computation is unchanged.
+
+LC-3. ESCAPE LOCUS AFTER THE CONTEXT VERDICT. escape_locus's signature
+  carries no context id, but transform and membership/relation births
+  need the committed context (IC-15). The single escape_locus call
+  therefore runs right after the context argmax (spec order d then e is
+  preserved for CONCEPT births, which happen at verdict time via
+  acquire_concept). The committed context travels in the unexplained
+  dict (LC-5).
+
+LC-4. LEDGER OWNERSHIP. learner.py owns ALL AttendanceLedger calls:
+  on_created after every acquire_concept / acquire_context /
+  bifurcation / trial split spawn, and on_first_binding (+ the paired
+  journal.record_ledger_event) on first binding per encounter and per
+  context-tenure start. acquisition.py and monitors.py must NOT call
+  the ledger, or events double-count. Coordination statement for
+  co-implementers.
+
+LC-5. SHAPE OF THE `unexplained` ARGUMENT (typed Any in the contract).
+  Per-token entries: token_idx -> {chain_id, concept_id,
+  features: {ftype: value|None} (present types with no edge on the
+  matched concept), deltas: {ftype: observed_delta} (failed predicted
+  channels), mispredicting: {ftype: Transform|None}}. One scene-level
+  entry keyed -1: {context_id, missing_rungs: {concept_id: [rungs]},
+  relations: [((ca, cb, name), value)]} for count-rung and
+  relation-edge births.
+
+LC-6. ACTION SELECTION IS DETERMINISTIC LEARNER-SIDE. The learner
+  returns the habit action (largest successor presence count a out of
+  the committed context, ties broken by sorted key order) or None when
+  no transition structure exists. IC-8's zero-knowledge uniform-random
+  choice must live in the harness: the learner holds no RNG (arch
+  preamble) and never receives action_space.
+
+LC-7. CHAIN-ID ALLOCATION. Verdict.chain_id is authoritative only for
+  kind == "track" (via Interpretation.track_id); for "concept" and
+  "novelty" verdicts the learner allocates fresh chain ids (SceneLayer
+  cannot know the chain counter). New tracks join the pool after the
+  current snapshot's binding.
+
+LC-8. CHALLENGER LEDGER MASSES. IdentityMonitor wants commit-time
+  ledger masses; AttendanceLedger exposes no raw-mass accessor, so
+  masses are derived as exp(prior_weight(C)) -- proportional to
+  (a~_C + 1), the ledger's own tempered mass ([D] from the declared
+  prior form, spec 3.1).
+
+LC-9. ROLLUP FIRING MECHANICS. After RollupFired: W_C resets to 0
+  (boundary alpha_s0 spent per firing, spec 6.5), and the retrospective
+  split test is realized with public machinery only: a trial concept is
+  seeded from the concept's most recent retained record
+  (instance-record seeding, spec 1.3), judged by
+  lambda_split_vs_pooled + merge_verdict; SPLIT keeps it (provenance =
+  split, counterpart, tick; SplitEvent emitted), otherwise it is
+  absorbed back via apply_merge -- which EMITS a MergeEvent, so
+  trial-spawn absorptions appear in merge counts (auditors: pair
+  rollup_fired with an immediately following merge/split to separate
+  trials from duplicate-concept merges).
+
+LC-10. CONFIRMATION-LEDGER CADENCE. background.confirm_edge_type(f, ok)
+  is called at an edge's FIRST re-test only: when a committed match
+  touches an edge still at its birth state (a, b) = (2, 1), confirmed
+  iff the type is present. One confirmation event per one-shot edge,
+  the direct reading of E3's "confirmation rate of one-shot edges".
+
+LC-11. SCENE-LEVEL JOURNAL CHAIN ID -1. Context-owned sculpts (count
+  ladders, pooled relations, significance) and context-tenure ledger
+  events are journaled under sentinel chain_id -1: they belong to the
+  scene/tenure, not to any one chain, and must never be rolled back by
+  a chain reassignment. rollback_chain(-1) is never called.
+
+LC-12. THIN GLUE FORMULAS (all direct instances of declared spec
+  forms, no new constants):
+  - Identity-monitor per-binding evidence: null_ll = the committed
+    edge's present_gain / absent_term (spec 3.1 terms via edges.py),
+    alternative = {"background": 0.0} (the novelty LLR is identically 0
+    by construction, spec 0.1); rivals and shadow are the monitor's own
+    internal mixture. Absence evidence only for active (w_e >= 1/2)
+    edges. Transform-outcome evidence is fed by prediction.resolve, not
+    here (no double count).
+  - Context-monitor membership surprise: log(alt/null) with null =
+    rung-1 criteriality of the member ladder (q_C when no ladder), alt
+    = the concept's snapshot background q_C; relation surprise:
+    log P0(value) - log St(value) under the pooled edge (IC-11).
+  - Provenance odds for w_e: log(crit/q_f) + log St(x)/P0(x) on the
+    pre-update edge state (E3 "ratios matching already computes").
+  - Pooled relation edge key: (min(ca, cb), max(ca, cb), name) --
+    same-concept pooling falls out when ca == cb.
+  - Significance ValueEdge noise floor: v0, the declared valence unit
+    (IC-7); zero-valence gyms sculpt no significance.
+  - Episodic successor edges sculpt positive occurrences only
+    ((prev_action, new_ctx).observe(True) each snapshot, self-loops
+    included under IC-3); the escape mass in P_trans is contexts.py's.
+
+LC-13. EVENT CALLBACK. TickOutput.events is the event channel; if the
+  harness sets the public attribute learner.on_event (callable), each
+  event is also passed to it as emitted. __init__'s contract signature
+  is unchanged.
+
+LC-14. NON-CONTRACT WEALTH ACCESSORS. ContextMonitorFired.W is read via
+  getattr(monitor, "W", 0.0) because ContextMonitor declares no wealth
+  accessor; IdentityMonitor's current wealth (event W and the
+  decreasing-wealth serial order) uses terminal_wealth(), which by its
+  own definition is the wealth after the last resolved evidence event.
+
+LC-15. UNBOUND/DEATH BOOKKEEPING. learner.py increments
+  Track.unbound_snapshots for tracks unbound at snapshot close and
+  resets it on binding; SceneLayer.dead_tracks only reads it. A track
+  unbound for one snapshot (G = 1 bridging) that rebinds resolves its
+  still-open prediction against the rebind observation (a 2-tick
+  delta); no synthetic resolution is invented for the gap tick.
+
+LC-16. MONITOR REFRESH ON FIRING. After any identity-monitor firing
+  (retain included) the chain gets a fresh IdentityMonitor on its
+  (possibly new) commitment: firing spends the boundary and the
+  committed null changes at re-commit (spec 6.1/6.3). Same for context
+  tenure via reset_tenure. Bifurcation winners get on_created (LC-4)
+  because a new concept entered the population.
+
+## matching.py / scene.py (matcher-scene implementer)
+
+M-1. PER-TICK STATE PLUMBING VIA PRIVATE SETTERS. The binding
+  signatures (interfaces.py Sections 9-10) give Matcher.__init__ only
+  (ontology, background) and interpretations() no context or config
+  argument, but spec 3.1's priming, count-ladder, and relation terms
+  need the active context, and the novelty valence term needs v0.
+  CHOICE: private setters the learner calls (Matcher._set_active_context
+  per tick, Matcher._set_v0 at build; SceneLayer._set_track_gap,
+  SceneLayer._set_rescorer). Private helpers are sanctioned by the
+  contract header; no public signature changed. [C]
+
+M-2. RELATION TERMS AT TOKEN LEVEL. Spec 3.1 charges "sum over anchored
+  tokens h of w_rel(g,h)"; spec 4.3 puts relation ValueEdges on
+  contexts. CHOICE: the caller passes the relations involving the
+  current token; the anchor endpoint is whichever endpoint appears in
+  the anchored list (IC-10: relations contribute to the later-inserted
+  token); relations whose other endpoint is not yet anchored, or with
+  no active pooled edge in the ACTIVE context, contribute 0 (open-world
+  semantics: unexplained extras are free). Edge key lookup tries both
+  (C,D,type) orders. Expected-but-ABSENT relation penalties are
+  context-level work (contexts.py per spec 4.1), not per-token.
+  Relation present gains carry weight 1.0 (the 3.2 token weight pass is
+  over feature types; no relation-pair counters are declared). [C]
+
+M-3. PRIMING TERM OPERANDS. Spec 3.1's fast-path priming is
+  log(crit(K->C)/q_C); with 4.3 count ladders the membership edge is
+  the ladder. CHOICE: crit(K->C) = rung-1 criteriality of C's member
+  ladder in the active context; q_C from the per-concept snapshot
+  background; no ladder in the active context -> no priming term (the
+  fast path would not have proposed C from it anyway). [D by ladder
+  generalization: a 1-rung ladder is exactly the tex membership edge]
+
+M-4. PERSISTENCE PREDICTIVE FOR w_id (IC-6 leaves the "persistence if
+  none" density unstated). CHOICE: the delta birth row founded on the
+  identity delta, NG(0, 1, 1, 2*sigma_f^2) -> Student-t df 2 centered
+  at 0 with one-shot delta scale (birth table row 4 with d = 0). No new
+  constants. [D by reuse of the birth table]
+
+S-1. GREEDY INSERTION + RE-BID (spec 2 step 4 names one
+  successive-shortest-augmenting-path step; the decision packet allows
+  greedy binding + repair). CHOICE: greedy claim in arrival order; on a
+  track-capacity conflict the token with the larger margin over its
+  best alternative keeps the track and the loser re-enters bidding
+  (guard-capped). Provisional only -- drives within-snapshot priming
+  and relation anchoring; the snapshot-close assignment is exact
+  regardless, so any greedy suboptimality cannot reach verdicts. [C]
+
+S-2. EXACT CLOSE + REPAIR REALIZATION. Snapshot-close binding is exact
+  dynamic programming over used-track subsets -- decision-identical to
+  IC-12's brute-force permutation search (track terms are linear, spec
+  2.6a) and cheap at m_att <= 8. ICM + 2-swap repair sweeps (capped at
+  m_att sweeps per spec 2.6b) rescore under the true quadratic
+  objective only through the private rescore hook the learner supplies
+  (relation terms at final anchors, IC-10); without the hook weights
+  are linear and repair is a verified no-op on the DP optimum. [C]
+
+S-3. TRACK BOOKKEEPING OWNERSHIP. close_snapshot maintains
+  unbound_snapshots (0 when bound, +1 when unbound) and allocates fresh
+  chain ids from a SceneLayer counter, bumped past every live track's
+  chain_id at close so ids never collide regardless of who created the
+  Track objects. Updating last_features / last_tick_seen /
+  asserted_transforms stays with the learner (SceneLayer never sees
+  token features). [C, pure bookkeeping]
+
+## prediction.py (module entries IC-P1..IC-P9; 2026-07-31)
+
+IC-P1. SELECT() SIGNATURE VS "NON-EXCLUSIVE TYPES ALL FIRE" (spec 7.1
+  says all transform types fire; the interfaces.py contract has select()
+  return a single Transform).
+  CHOICE: the private ladder (_select_full) returns the full per-type
+  winner set and emit() asserts ALL of it (one channel set per type,
+  disjoint-channel collisions resolved toward the higher-ranked winner,
+  deterministic); select() returns the top-ranked winner by (crit, a+b,
+  recency) purely to satisfy the contract signature [C]. L2 is the
+  exception BY SPEC TEXT: "the single transform with the highest
+  context-weighted smoothed criteriality is asserted" -- L2 returns
+  exactly one transform, no per-type set.
+
+IC-P2. PERSISTENCE PREDICTIVE AND POOLED-L3 CONSTRUCTION (spec 7.2
+  names the rungs but not their predictive densities).
+  - L6 persistence: a synthetic Transform "PERSIST", one channel per
+    value-carrying feature of the track's last observation, each priced
+    by the delta birth row NG (0, 1, 1, 2*sigma_f^2) -- the same
+    zero-knowledge one-datum construction the birth table uses, so
+    df = 2 and predictive scale = 2*sigma_f [D by analogy with the
+    ledger's novelty delta prior]. Persistence is structural and never
+    sculpted (spec 7.2).
+  - L3 pool: per type, presence = single innate (1,1) + summed observed
+    counts (raw summing would double-count the innate prior) [C]; delta
+    channels pooled by exact conjugate sufficient-statistic sums
+    (kappa-weighted mean, parallel-axis sum-of-squares recovered as
+    SS_i = 2*(beta_i - beta0) clamped at 0 because stored betas may have
+    been floored, then the beta floor) [D: exact under kappa0 = 0 up to
+    prior flooring]. Pooled/world-prior/persistence synthetics are
+    NEVER sculpted at resolution -- there is no persistent locus; only
+    stored transforms receive the 7.3 credit/debit.
+
+IC-P3. LADDER STRUCTURE DETAILS.
+  - L1 "most-refined context first" is inert: this build has no context
+    refinement lineage, so the exact (C, K) key is the only consultable
+    context (analog of IC-13; auditors should not read "refinement
+    never used" as a defect).
+  - When NO context is committed (context_id None), L1 and L2 are
+    skipped and the ladder enters at L3: L2's "other contexts K'" is
+    relative to a current K, and without one the concept-marginal pool
+    is the structurally right rung [C]. Consequence: L3 is reachable
+    exactly when no context is committed (with a committed context,
+    L1+L2 jointly exhaust every stored transform).
+  - L4 returns empty per IC-13.
+  - L5 reads the sculpted world-marginal delta statistics from a duck
+    attribute background.world_delta_stats (dict: channel type ->
+    NG-like); the Background contract in interfaces.py does not declare
+    it, so absence or emptiness = rung structurally empty -> L6. L5
+    channels are restricted to the track's value-carrying features.
+
+IC-P4. L2 CONTEXT-MATCH WEIGHTS (spec 7.2: "the SAME context-match
+  likelihood used in Section 4"; Predictor.select/emit receive no scene).
+  CHOICE: learner.py passes the most recent context argmax's per-context
+  log-scores through the private hook Predictor._note_context_scores;
+  L2 weights = softmax over the consulted contexts' recorded scores,
+  normalized over consulted contexts per spec. A consulted context with
+  no recorded score weighs 0; if NONE were scored (e.g. before the
+  first context argmax), weights are uniform over consulted contexts
+  [C: degenerate-information fallback, no new similarity machinery].
+
+IC-P5. UNRESOLVABLE CHANNEL AT RESOLUTION (spec 7.3 assumes the
+  observation carries the predicted channel; occlusion can drop it while
+  the chain stays alive).
+  CHOICE: a predicted channel whose delta cannot be formed (feature
+  absent or valueless at emission or at resolution) resolves with
+  status = "expired" (observed_delta and llr null) -- the IC-18
+  rationale extended: no observation arrived to score, and counting it
+  either way would import an undeclared penalty. No sculpt, no monitor
+  increment for that channel.
+
+IC-P6. ASSERTED-TRANSFORM KEYING AND BOOKKEEPING. Track.
+  asserted_transforms is keyed by DELTA CHANNEL type (feature type),
+  mapping to the Transform asserting that channel -- the shape IC-6's
+  w_id consumer reads ("the track's asserted transform for that type").
+  last_used_tick (the 7.1 recency tie-break) is stamped on stored
+  transforms at emission. resolve() clears track.open_prediction; NG
+  sculpt happens on confirm only, presence debit b += 1 on fail
+  (spec 7.3 verbatim).
+
+IC-P7. JOURNAL HOOK. interfaces.py gives Predictor.__init__ only
+  (ontology, background); the sculpt journal (spec 7.3a) is attached
+  via the private hook Predictor._set_journal by learner.py. When
+  attached, every presence/NG sculpt is recorded with its invertible
+  pre-state (spec E7); when absent (stage-4 pass-through), updates
+  apply directly and the returned pre-states are simply unrecorded.
+
+IC-P8. DUCK-CALL-WITH-EXACT-FALLBACK. prediction.py calls the conjugate
+  methods (crit, logpdf, predictive_scale2, observe, update) on the
+  objects it is handed (edges.py's implementations at runtime). For
+  structures it constructs itself (persistence, pooled, world-prior
+  wrappers use interfaces.NGSummary whose method bodies are stubs), a
+  returned None triggers a private fallback implementing the IDENTICAL
+  declared formulas (spec 1.1 Student-t; 8.1 verbatim tex update + beta
+  floor). No new math; stage-1 golden anchors remain the authority on
+  edges.py. PredictionEmitted.context_id uses sentinel -1 when no
+  context is committed (the dataclass field is a non-optional int) [C].
+
+IC-P9. SPEC 7.4 SURFACE. Per IC-8, intentions/Option Generation/plan
+  monitors are out of scope; the habit transition structure and its
+  next-context term live in contexts.py (successor edges) and action
+  selection in learner.py. prediction.py therefore exposes NO habit or
+  goal machinery -- spec 7.4 Case D: with no active goal the machinery
+  costs nothing and changes nothing.
+
+## edges.py / background.py (stage 1 implementer, 2026-07-31)
+
+IC-19. RHO_RET AS A MODULE CONSTANT IN edges.py. The binding signature
+  NGSummary.decay_toward_founding(sigma_f, steps) carries no rho_ret
+  parameter, so edges.py holds RHO_RET = 0.99 as a module-level constant
+  (the IC-7 [F] value). Changing rho_ret for a run means changing this
+  constant; it is not plumbed through LearnerConfig for the decay path.
+
+IC-20. DECAY CONTRACTION FORM. Spec 8.2 gives decay's TARGET (kappa -> 1,
+  alpha -> 1, beta -> alpha*sigma_f^2, presence -> founding, mu
+  unchanged) and the per-event retention factor rho_ret, but not the
+  functional form of the approach. CHOICE: geometric contraction of each
+  hyperparameter's excess over its manifold value, x' = target +
+  rho_ret**steps * (x - target), applied lazily on touch; targets act as
+  floors (values at or below target are never pulled up); the beta floor
+  is re-enforced after contraction (with a shared factor, beta at floor
+  stays exactly at floor, so this is belt-and-braces). [C]: any
+  monotone contraction with the same target satisfies 8.2's stability
+  argument ("only decay's TARGET matters"); this is the minimal one and
+  matches the IC-16 lazy exponent bookkeeping style.
+
+IC-21. PRESENCE DECAY HELPER BEYOND THE CONTRACT. interfaces.py declares
+  only the NG half of 8.2's decay. edges.py adds one public helper,
+  decay_presence_toward_founding(counts, steps, founding_a=2, founding_b
+  =1), for the "presence counts -> the founding state" half; callers
+  whose founding state is innate (1,1) + retained-instance tally (spec
+  ledger) pass it explicitly. Recorded because it is a public name not
+  in interfaces.py.
+
+IC-22. KAPPA = 0 PREDICTIVE IS AN ERROR, NOT A NUMBER.
+  predictive_scale2/logpdf raise ValueError at kappa <= 0: the spec
+  prices the novelty value hypothesis by the base measure (novelty
+  likelihood identically 0), so any Student-t evaluation of the
+  kappa0 = 0 prior is a caller bug and is made loud rather than silent.
+
+IC-23. ANCHOR TOLERANCES IN THE edges.py SELF-TEST. Exact-form anchors
+  (-0.378, -0.182, -3.81, +4.67, +3.08, +2.79, marbles ladder) are
+  checked at 0.01 (or 0.001 where the spec gives 3 decimals); the two
+  composite totals (+10.77, +3.70) and the -5.5 pollution figure are
+  checked at 0.05 because the spec states their operating points only
+  approximately (R_f/sigma_f "~= 19" / "~= 33"); at exactly 19 and 33
+  the exact machinery gives +10.79 and +3.73. The discrepancy is the
+  spec's rounding of its stated operating point, not a formula
+  difference.
+
+IC-24. BASE DUPLICATION LADDER SCULPT RULE AND RUNG 1 (spec 4.3 defines
+  the global ladder only as "sculpted on every snapshot"). CHOICE:
+  per snapshot, for each distinct present concept with multiplicity k:
+  rungs 1..k credited (a += 1), rung k+1 debited (b += 1) ONLY if it
+  already exists (open-world, mirroring the context-ladder rule); rungs
+  are auto-created up to k at the innate Beta(1,1). Rung 1's absent
+  side ("concept not present at all") cannot be observed per concept
+  without an O(N) loop, so it is lazily differenced: q_dup(1) =
+  (1 + presence_events) / (2 + opportunities), where opportunities
+  accumulates the number of KNOWN concepts (those ever seen in a
+  snapshot) at each snapshot close. Unsculpted rungs report the innate
+  1/2. [C]; auditors should attribute any count-ladder result that
+  hinges on the rung-1 denominator to this choice.
+
+IC-25. PAIR COUNTERS OVER DISTINCT CO-PRESENT TYPES. spec E2 mentions
+  self-pairs "for same-type bursts", but a bound FeatureGroup reaches
+  Background.sculpt_token as a set of present type names (FeatureMap is
+  one entry per type), so within-group multiplicity is not observable.
+  CHOICE: B_fg counts unordered pairs of DISTINCT co-present types; no
+  self-pair row. Delta-type co-change counters (E2 "one level up") are
+  not separately implemented; if a caller passes delta type names to
+  sculpt_token they ride the same tables. Delta channels' noise floor
+  sqrt(2)*sigma_f is computed by callers from sigma_f() per spec 8.1;
+  Background exposes log_p0_delta for the Uniform(2*R_f) base measure.
+
+## graph.py / journal.py (node containers, ledger, journal)
+
+IC-19. LEDGER MECHANICS LEFT OPEN BY SPEC E4 (graph.py AttendanceLedger).
+  (a) Z = sum(a~_C + 1) is computed by summation on read, not maintained
+      incrementally ([C], decision-identical; O(N) at experiment scale
+      N ~ 10^1-10^2; the spec's incremental form is an engineering
+      convention).
+  (b) The concept and context ledgers of one Ontology share a single
+      global attendance clock ([C], the literal reading of E4's "global
+      attendance clock"; either ledger's attendance event decays both).
+  (c) Attendance-event order: the clock advances (one rho_ret decay
+      step for all masses, lazily) BEFORE the event's own increments,
+      so every mass is sum of rho^age over its events ([C], the
+      standard decayed-count convention).
+  (d) on_created mints N1~ mass and registers the structure but does
+      NOT advance the clock; the founding binding arrives as an
+      ordinary on_first_binding attendance event, giving the freshly
+      acquired structure a~ = 1 = the plasticity floor ([D] by the
+      8.2 argument "the acquisition event carried exactly one
+      attendance of evidence").
+  (e) Per-context singleton mass N1~_X: a structure's N1 mass is
+      attributed to the context of its FIRST binding and removed from
+      there on second attendance ([C]; E4 declares per-context ledgers
+      without saying where creation mass lives -- creation time has no
+      context yet under IC-15 ordering).
+  (f) merge_reaccount reading of "N1~ restored" (E4/8.3): the absorbed
+      spawn's still-held singleton mass is removed (restoring N1~ to
+      its pre-spawn value), its a~/att mass transfers to the survivor,
+      the absorbed leaves Z; if the transferred attendance gives the
+      survivor att >= 2, the survivor's own N1~ mass is removed too
+      (the spawn's founding binding was a re-attendance of the
+      survivor's kind) ([C] reading, recorded so auditors can attribute
+      any ledger anomaly here).
+
+IC-20. JOURNAL SEMANTICS FORCED BY THE BINDING SIGNATURES (journal.py).
+  (a) Live-update model: sculpts are applied in place by their owners;
+      the journal stores (pre, post) snapshots. Commit = forget the
+      overlays; rollback = restore pre-states; committed_view =
+      earliest journaled pre-state per edge across ALL chains (the
+      spec 6.1 committed-state mask). Matches arch journal.py's
+      "keeping overlays in the journal until commit".
+  (b) edge_key convention (record_edge's edge_key: Any): the mutated
+      state object itself, or a tuple whose last element is that
+      object and whose leading elements are a hashable descriptor.
+      Update kind is discriminated mechanically by pre_state shape
+      (2-tuple Beta, 4-tuple NG, float w_e).
+  (c) Rollback exactness: exact whenever a rolled-back entry is the
+      most recent update on its edge; under within-episode interleaving
+      by different chains on ONE edge, Beta count deltas and w_e odds
+      factors are inverted exactly (they commute), while NG mu/beta are
+      inverted by delta subtraction -- a first-order approximation
+      counted in Journal.approx_ng_rollbacks and reportable by the
+      harness ([C]; exact inversion of interleaved non-commutative NG
+      updates would require replay state the binding signatures do not
+      carry).
+  (d) commit_episode gating granularity: the contract's gating dict
+      (chain_id -> bool) forces WHOLE-CHAIN instance-only commit for
+      gated chains inside the journal; the spec 6.3 shadow-favored-
+      channel granularity is achievable by the caller (monitors.py
+      knows the channels) via selective rollback_chain before commit.
+      Recorded so auditors can attribute over-rollback here, not to
+      the architecture.
+  (e) Extra read-only accessors beyond the interfaces contract:
+      pending_ledger_events, created_structures, shadow_signs. Needed
+      because the contract's -> None mutation signatures leave no
+      channel for the caller to learn what to apply to the ledger at
+      commit (E4's deferred ledger events) or which spawned structures
+      re-arbitration cleanup must delete; the journal holds no
+      ontology/ledger handles (kept dumb by design). Purely additive;
+      no contract signature changed.
+
+IC-21. GRAPH MODULE IMPORT FALLBACK (graph.py). graph.py prefers the
+  functional conjugate classes from edges.py for its dataclass defaults
+  and falls back to the interfaces.py stubs if edges.py is not yet
+  built ([C], build-order robustness only; at integration edges.py
+  exists and the fallback is dead code).
+
+## Harness / analysis module (src/harness.py, src/analysis.py)
+
+IC-22. GYM DISCOVERY CONVENTION (harness.py). The contract defines the
+  Gym protocol but not how the CLI finds a gym. CHOICE: each
+  src/gyms/<name>.py must expose a module-level make_gym() -> Gym
+  factory; the CLI imports src.gyms.<name> and calls it ([C], plumbing
+  only).
+
+IC-23. FINAL-TICK true_next (harness.py). truth.jsonl's true_next is
+  one-tick-lagged (I2), which leaves the last tick's value undefined.
+  CHOICE: the run loop's final gym.step(action) output is used SOLELY
+  to fill the last tick's true_next; the learner never ticks on it, so
+  every truth line has a resolvable true_next (or null per IC-18).
+  Total gym steps = ticks (reset scene + ticks steps, last one
+  harness-only). [C], bookkeeping.
+
+IC-24. SEED PLUMBING (harness.py). CLI --seed N sets BOTH gym_seed and
+  harness_seed to N unless --gym-seed / --harness-seed override; the
+  two RNG streams are separate generators (gym-internal vs the harness
+  shuffle) so sharing the integer does not couple them. [C].
+
+IC-25. CONFIG.JSON EXTENSION (harness.py). Arch 3.2 lists config.json
+  contents; analysis.py additionally needs per-channel sigma_f, R_f and
+  quantization_step without re-instantiating the gym. CHOICE: config.json
+  additionally records the gym's extractor/relation registries and
+  action space (additive; nothing removed). [C].
+
+IC-26. STAGE-0 STUB LEARNER (harness.py). Arch Section 5 STAGE 0 calls
+  for a StubLearner smoke path; src/learner.py is built by another
+  module. CHOICE: harness.py carries a StubLearner test double
+  (everything matches concept 1), selectable ONLY via the --stub flag;
+  the default path builds the real src.learner.Learner (imported
+  lazily so the harness imports before the learner module exists). The
+  stub is never the architecture under test. [C].
+
+IC-27. CONCEPT-CREATION COUNT (analysis.py). The mission's
+  concept_creation_rate does not say which events mint concepts.
+  CHOICE: per-window concept_creation = novelty_won + bifurcation +
+  split counts (all three create concept nodes); novelty_won is also
+  reported alone, and bifurcation/split have their own columns. [C],
+  reporting definition.
+
+IC-28. G4 TRANSITION-TICK EXCLUSION, GENERIC FORM (analysis.py). G4 is
+  stated in ObjectWorld terms (dusk/dawn, mixed-zone ticks); the
+  harness only has context_label. CHOICE: tick t is a transition tick
+  iff truth context_label(t) != context_label(t-1); such ticks are
+  excluded from the headline context_matching_rate and scored
+  separately using the headline majority map. Gyms that want
+  dusk/dawn/mixed excluded must label those ticks distinctly (the
+  label change then triggers the exclusion). [C], reporting definition.
+
+IC-29. PERSISTENCE-BASELINE PREDICTIVE (analysis.py). IC-2 needs "the
+  used transform's Student-t predictive"; for the harness-side L6
+  replay no learner state exists. CHOICE: the persistence transform is
+  scored in its FOUNDED state -- the delta birth row NG(0, 1, 1,
+  2*sigma_f^2) (spec 5.2 birth table row 4 / ledger), giving Student-t
+  df = 2, loc 0, scale = 2*sigma_f; confirm iff its log-density at the
+  observed noiseless delta beats the delta background Uniform(2*R_f).
+  [D by the ledger's birth-row algebra; no tuned constant].
+
+IC-30. MOVING-CHANNEL DEFINITION (analysis.py). Arch 3.4 compares
+  prediction on "channels where objects actually change". CHOICE: a
+  channel is MOVING iff any noiseless true delta on it is nonzero
+  anywhere in the run (threshold-free; noiseless statics are exactly
+  0.0). A rarely-moving channel counts as moving, but its persistence
+  baseline is then near 1.0, keeping the comparison fair. [C].
+
+IC-31. APPEARANCE-BASELINE DETAILS (analysis.py). Arch 3.3 leaves
+  k-means details open. CHOICE: feature vectors = channels present in
+  every token's noiseless true dict; each channel scaled by 1/sigma_f
+  (endowment-derived units, not tuned); k = true kind count; seeded
+  k-means++ init from config harness_seed, Lloyd to convergence capped
+  at 100 iterations, best of 5 restarts by inertia; empty clusters
+  reseeded to a random point. Nearest-centroid uses per-kind means in
+  the same scaled space. [C], baseline infrastructure only -- these
+  constants affect no learner decision.
+
+IC-32. VERDICT-LINE REPORTING CONVENTIONS (analysis.py). Arch 3.4's
+  detectors use informal comparatives; the operationalizations are:
+  "inverse-purity << purity" = inverse < 0.5*purity; "candidates
+  growing superlinearly" = last-window mean > 2x first-quarter mean;
+  "context re-match rate ~ 0" = late (last-quarter) re-match rate <
+  0.05; "not improving" = final-quarter success <= first-quarter
+  success AND at least one moving channel below baseline; trend
+  clauses require >= 2 windows; ARI is the deciding matching statistic
+  for BASELINE NOT BEATEN (purity alone is gameable per arch 3.3);
+  degenerate ARI denominator returns 1.0 (standard convention). All
+  [C], reporting only -- none feed back into the learner.
+
+IC-33. PREDICTION EVENT PAIRING (analysis.py). prediction_resolved
+  carries no rung or predicted deltas; analysis pairs each resolved
+  event with the chain's latest open prediction_emitted (one open
+  prediction per chain, matching Track.open_prediction in the
+  contract). Unpaired resolutions get rung "unknown" and skip the
+  noise-floor diagnostic. [C].
+
+## contexts.py / acquisition.py (module implementer, 2026-07-31)
+
+IC-19. CONTEXTS.PY CHOICES (spec Section 4 forced but did not resolve):
+  a. COUNT-LADDER BASE RATES. Spec 4.1 substitutes q_f -> q_C (per-concept
+     snapshot background) while 4.3 scores the ladder "against a global
+     base duplication ladder q_j"; the two are reconciled by reading rung
+     1's base as q_C (does C appear at all) and rungs j >= 2 as the
+     global duplication hazards q_j (a j-th given j-1, concept-
+     independent). The marbles anchor (thetas 7/8,7/8,6/8; base 0.50,
+     0.27, 0.20 -> +3.06/+0.57/-1.20) reproduces exactly under this
+     reading (verified to ~0.005 nats). [C]
+  b. TRANSITION SMOOTHING FORM. Spec 4.1 requires a single smoothed
+     successor distribution with escape mass but gives no formula.
+     CHOICE: P_trans(K) = a_(act,K) / (sum over same-action successor
+     edges of a + 1), with Beta a-counts including the innate (1,1) as
+     the masses and ONE unit of escape mass; successors without an edge
+     AND nu_K are both charged log(1/(sum a + 1)) -- identical terms, so
+     H_new is never charged what incumbents are not, per the spec's
+     double-count fix. No predecessor or no same-action edges -> no
+     transition term for anyone (degenerates to 0, open-world). [C]
+  c. CONTEXT PRIOR VIA PUBLIC LEDGER API. S(K)'s prior uses p_new|prev,
+     but AttendanceLedger.prior_weight is contract-bound to the global
+     p_new; the hierarchical factor is exchanged exactly:
+     prior = prior_weight(K) - log(1-p_new) + log(1-p_new|prev). [D]
+  d. v0 SOURCING. ContextMatcher's contract constructor takes only
+     (ontology, background); v0 for S(nu_K) is initialized from the
+     LearnerConfig default (IC-7) as a public attribute that learner.py
+     overwrites from its config after construction. [C]
+  e. CONTEXT-LEVEL CORRELATION WEIGHTS OMITTED. Spec 3.2 extends the
+     weights to membership terms via per-context co-member records, but
+     neither ContextNode nor Background in the binding contract carries
+     co-member pair statistics, so membership and relation terms are
+     summed unweighted (the naive bound). Attributable choice: if
+     context explosion or over-merge appears, vary this first. [C]
+  f. STAGED-BUILD IMPORTS. contexts.py lazy-imports edges.present_gain/
+     absent_term inside the scoring call (single source of the 3.1
+     terms); acquisition.py imports the concrete BetaCount/NGSummary/
+     ValueEdge and graph node classes with a try/except fallback to the
+     interfaces dataclasses so both modules import before edges.py and
+     graph.py land. All founding states are written by explicit field
+     values (the spec 5.2 rows verbatim), so the fallback changes no
+     numbers. [C, build order only]
+  g. TIE-BREAKING. Context argmax ties break toward the previous context
+     (ruling #10 re-match), then the smaller id (determinism); an
+     existing context beats nu_K on an exact tie (the declared boldness
+     convention, activation-boundary analog). [C]
+  h. CONTEXT MONITOR HOOK. ContextMonitor accumulates caller-computed
+     increments (the 6.1 mixture math is owned by the monitors module /
+     caller) with IC-11 per-tenure dedup key (event kind, type) and the
+     declared boundary B(v) = max(0, log(1/alpha_s0) - log(1+|v|/v0)),
+     alpha_s0 spent per tenure. Wealth and dedup reset on reset_tenure.
+
+IC-20. ACQUISITION.PY CHOICES (spec Section 5 forced but did not
+  resolve):
+  a. ON-MATCH EDGE TALLY CONVENTION. Row 2's presence tally "INCLUDING
+     the current one" is realized by the calling convention that
+     concept.instances does NOT yet contain the current observation when
+     acquire_feature_edge runs; the current datum is added to the a-side
+     exactly once: founding (2,1), on-match (2, 1+m_inst). [C]
+  b. RELATION-EDGE POOLING MECHANICS. Keys are canonicalized to
+     (min(ca,cb), max(ca,cb), rtype) so same-concept pairs pool (spec
+     4.3); a second same-key measurement in one snapshot folds into the
+     existing pooled edge (one verbatim NG update + one presence
+     confirmation) rather than founding twice. Presence counts one
+     event per fold, not one per unordered pair. [C]
+  c. ESCAPE-LOCUS PAYLOAD AND CALL CADENCE. The contract's
+     unexplained: dict[int, Any] is given a concrete schema (documented
+     in the escape_locus docstring): token entries (features / deltas /
+     novel) and a scene entry at key -1 (context_id, relations,
+     count_rungs, nu_context, scene_relations). The learner may call
+     escape_locus more than once per snapshot close as loci become
+     known (6c rungs, 6d verdicts, 6e context verdict per IC-15); each
+     call processes its loci strictly in ladder order (edge < transform
+     < concept < context). The near-spawn merge-test trigger is
+     conveyed by the returned NoveltyWon events (best_existing_id =
+     the argmax runner-up, per the spec ledger); the learner feeds them
+     to merge.near_spawn_test -- acquisition never imports merge.
+     Verdict interpretations of novelty tokens are patched in place
+     with the born concept id (the acquired structure IS the winning
+     hypothesis), so the same-snapshot context argmax and context birth
+     see the new members. [C]
+  d. SCENE-LEVEL JOURNAL CHAIN ID. Relation edges, count rungs, and
+     context births belong to no chain; journal records use the
+     sentinel SCENE_CHAIN_ID = -1. [C, bookkeeping]
+  e. CONTEXT-BIRTH WRITES OWNED BY THE CALLER. The contract signature
+     of acquire_context carries neither the predecessor context/action
+     nor the valence, so the episodic + action edge from the
+     predecessor (spec 5.2 row 6) and the Significance ValueEdge seed
+     are written by learner.py at snapshot-close step e, where both are
+     in scope. Documented in the docstring. [C, forced by interface]
+  f. TRANSFORM DEBIT BY FIELD. The mispredicting incumbent's b += 1
+     debit is applied directly to the presence fields with the exact
+     pre-state journaled (equivalent to BetaCount.observe(False);
+     robust to the staged-build fallback classes). [C]
+  g. COST ACCOUNTING SURFACE. Spec 5.3's acquisition cost
+     log(1/p_new) - log(1+|v|/v0) is a private helper
+     (_acquisition_cost) plus the NoveltyWon.score_novelty field (its
+     negation); no extra public name is added beyond the interfaces
+     contract. [D in value]
+
+## monitors.py / merge.py (monitors-and-merge implementer, 2026-07-31)
+
+MM-1. LAZY SIBLING IMPORTS. monitors.py and merge.py import edges.py (and
+  each other's helpers) lazily inside functions so both import cleanly
+  during the parallel staged build; at runtime all conjugate math comes
+  from the canonical edges.py. Engineering only, no semantics ([C]).
+
+MM-2. MONITOR alt_lls KEY CONVENTION (interfaces gives update() a
+  dict[str, float] with no key schema). CHOICE: "shadow" = the
+  prequential shadow's log-ratio, "background" = the background's (0 by
+  definition, may be omitted), any other key = str(concept_id) of a
+  materialized rival. Rivals absent from the frozen commit-time mass
+  table (i.e. concepts created after commit) contribute 0 to the
+  numerator -- the fixed commit-time mixture of spec 6.1, conservative
+  by rule (i). Retroactive materialization (spec 6.1 rule (ii)) is
+  realized by the caller scoring all commit-time rivals at every event
+  (reference full scan, IC-5), which IS the fixed full mixture, so no
+  separate retro-scoring path exists ([D] given IC-5).
+
+MM-3. CLAMP ENDPOINT FIRING. At B(v) = 0 the monitor/rollup fires on the
+  first POSITIVE wealth, not on the starting wealth of exactly 0
+  (spec 6.2's "fires on its first positive increment") ([D] reading).
+
+MM-4. SHADOW-FAVORED CHANNELS = channels whose NET shadow-vs-null sign
+  sum over the encounter's deduplicated events is positive (spec 6.3
+  says "channels where the shadow out-predicted the frozen null"; with
+  R4 dedup most channels carry one event, so net sign = per-event sign
+  almost always) ([C]).
+
+MM-5. RE-ARBITRATION RECORD AND EVENT ENUMERATION. The chain's full
+  record R = the incumbent's retained InstanceRecords tagged with the
+  chain (instance-first writes), tick-ordered; if retention holds none,
+  one record is synthesized from the track's last observation. Each
+  record is already per-encounter deduplicated at write time (R4), so
+  re-arbitration scores EVERY record's bound features and transform
+  outcomes once each -- the full-record exact rescore of spec 6.3; this
+  is what lets the shadow turn cross-record self-consistency into score
+  (spec 6.4 arithmetic). Absent-side terms are not events in R and are
+  not scored at re-arbitration ([D] reading of "pre-commit features
+  with values, relationships, transform outcomes").
+
+MM-6. BEHAVIOR SCORING AT RE-ARBITRATION IS CONCEPT-MARGINAL: records
+  carry no context, so a transform outcome is scored against the
+  strongest incumbent transform of its type across contexts (largest
+  a+b, mirroring the 7.1 tie-break), with the smoothed predictive
+  crit*St + (1-crit)*bg of spec 6.1 ([C], forced by InstanceRecord).
+
+MM-7. TRANSFORM OUTCOME KEYS AND THE CONTEXT-UNKNOWN KEY. InstanceRecord
+  .transform_outcomes is dict[str, float]; the key is read as BOTH the
+  transform type and its delta channel name (one channel per recorded
+  outcome). Transforms founded from records (bifurcation
+  materialization, reassign replay) are keyed (context_id = -1, type),
+  -1 = context-unknown marginal, because records store no context;
+  prediction's L2/L3 rungs pool over contexts anyway ([C], forced).
+  Delta channels use the delta conventions by passing sqrt(2)*sigma_f
+  into the NG machinery (beta0 = 2*sigma_f^2) and log_p0_delta.
+
+MM-8. RETAINED-INSTANCE CAP IN monitors/merge = 64, restating IC-7's
+  LearnerConfig.retained_cap default as a module constant because
+  rearbitrate/apply_merge get no config handle ([C]).
+
+MM-9. PRIORS IN S(X) (spec 6.3 says log(mass_X) with "priors from the
+  ledger"; the AttendanceLedger contract exposes no raw a~ accessor).
+  CHOICE: existing concepts use ledger.prior_weight(id) =
+  log[(1-p_new)(a~+1)/Z] (equal to log mass up to a constant common to
+  all concept candidates); the shadow uses log(p_new) (novelty enters
+  as the shadow, priced at the novelty prior, matching the match-time
+  argmax semantics) ([D] by analogy with spec 3.1).
+
+MM-10. REARBITRATE SIDE EFFECTS AND MONITOR RESTART. rearbitrate
+  updates track.concept_id on reassign/bifurcate, moves the chain's
+  records, journals the replay (present features fold into existing
+  edges or found birth-row-2 edges; active edges absent from a record
+  take the 8.1 absence update), and clears track.monitor on EVERY
+  verdict; the caller re-arms the monitor (only the learner can
+  assemble commit-time ledger masses). Restart-at-0 after retain is
+  therefore caller-visible as monitor = None ([C], forced by the
+  IdentityMonitor constructor signature).
+
+MM-11. BIFURCATION EVENT DELIVERY. rearbitrate returns only
+  Rearbitration per the contract; on a bifurcate verdict the Bifurcation
+  event (with the spec 5.3 certificate text) is attached to the returned
+  object as the private attribute _bifurcation_event for the learner to
+  emit ([C], forced by the signature).
+
+MM-12. RETROSPECTIVE SPLIT TEST (spec 6.5) HAS NO PUBLIC ENTRY POINT in
+  interfaces.py. Provided as merge._retrospective_split(ontology,
+  concept, seed_chain_ids, ...) -> Optional[SplitEvent]; the partition
+  seed (positive-terminal-wealth chains) is noted via the private
+  ConceptRollup._note_chain(concept_id, chain_id, w_end), since the
+  public accrue() carries no chain_id. Either verdict resets W_C to 0;
+  with no adjudicable partition (empty seed or rest) the test defers
+  (W_C still resets, alpha spent). Pending an interfaces.py revision.
+
+MM-13. LAMBDA EVENT BASIS: feature presences (Beta(1,1) beta-binomial
+  marginals) + feature values and transform outcomes (exact prequential
+  conjugate chains: base-measure-priced founding datum, then birth row +
+  verbatim updates with the beta floor -- the birth-table priors of
+  spec 8.3). Relations are OMITTED because InstanceRecord carries none;
+  spec 8.3 wants them, so merge decisions here are features+behavior
+  only ([C], forced by the record type; flagged for auditors).
+
+MM-14. HYSTERESIS eta = mean |Lambda_t - Lambda_{t-1}| over successive
+  observed Lambdas; 0.0 until two observations exist (first-ever test
+  runs with no dead band) ([C] on the cold start).
+
+MM-15. SIGMA RECOVERY IN apply_merge (contract passes no Background).
+  sigma_f^2 per channel is recovered from the floor invariant
+  beta/alpha >= sigma_f^2 with equality at birth and at the plasticity
+  floor: min(beta/alpha) over the channel's edges (including both merge
+  operands). Exact whenever any edge of the channel is fresh or floored
+  (always true for the near-spawn path, whose spawn is a birth row);
+  otherwise a conservative overestimate ([D] from the floor).
+
+MM-16. "BETA COUNTS ADD PER SHARED EDGE" pools OBSERVED counts: a and b
+  add with one innate Beta(1,1) subtracted, so the shared prior is not
+  double-counted ([D]: conjugate pooling of two posteriors from one
+  prior). Shared transform presences pool the same way.
+
+MM-17. MERGE PROVENANCE: the survivor's action-provenance tag is set to
+  (merge, absorbed_id, tick) -- the E8 record the fresh-evidence rule
+  reads; the absorbed node keeps its own tag and becomes an alias with
+  its instances moved to the survivor. The survivor's W_C is left
+  unchanged (rollup wealth pooling is unspecified in 8.3) ([C]).
+
+MM-18. FRESH-EVIDENCE RULE AT NEAR-SPAWN: if the pair's provenance tags
+  show one was split/bifurcated from the other, the near-spawn merge
+  test is skipped entirely -- at spawn time no evidence has accrued
+  since the split, so a reversal cannot yet be paid for (spec 8.3)
+  ([D]). Later confusion events are the caller's re-test path.
+
+MM-19. SURVIVOR = LARGER MASS, ordered by ledger.prior_weight (strictly
+  monotone in a~_C; no raw a~ accessor exists); ties go to the existing
+  runner-up over the fresh spawn ([D] plus a [C] tie-break).
+
+## Integration pass (integrator, 2026-07-31)
+
+Choices the integration seam forced. Full symptom-and-evidence record in
+integration-log.md; only the entries that change a declared behaviour are
+restated here.
+
+IG-A. GYM FACTORY SIGNATURE. IC-22 requires make_gym() but neither gym
+  shipped one, and ObjectWorld's OW-2 late-novelty gate needs the run's
+  tick target at construction. CHOICE: the factory signature is
+  make_gym(total_ticks: int = 30000) for EVERY gym; harness.build_gym
+  passes --ticks. Gyms with no run-length dependent world parameter
+  accept and ignore it. [C, plumbing]
+
+IG-B. CONJUGATE CLASSES AT RUNTIME COME FROM edges.py, ALWAYS. The
+  interfaces.py conjugate dataclasses are stubs whose methods return
+  None; objects built from them escaped module boundaries (prediction's
+  synthetic transforms reached matching._w_id, which calls logpdf
+  directly and crashed). CHOICE: every module that CONSTRUCTS a
+  BetaCount / NGSummary / ValueEdge imports it from edges.py. IC-P8's
+  duck-call fallback in prediction.py becomes dead code and is left in
+  place. No formula changed; edges.py's golden anchors remain the single
+  authority. [C, build hygiene]
+
+IG-C. w_e IS HELD STRICTLY INSIDE (0, 1). The provenance odds update is a
+  logistic map that saturates to exactly 1.0 in float64 after ~36 nats,
+  making log(1 - w_e) a domain error, while the spec's finiteness
+  argument for O_e assumes w_e < 1 strictly. CHOICE: clamp to
+  [2**-53, 1 - 2**-53], the smallest representable displacement from the
+  endpoints. Float hygiene, NOT a threshold: no decision can turn on a
+  one-ulp difference, and the spec's stated invariant is what is being
+  preserved. [D from the spec's own strictness claim]
+
+IG-D. ESCAPE-LOCUS PAYLOAD: BOTH DECLARED SHAPES ARE ACCEPTED. LC-5
+  (learner.py) and IC-20c (acquisition.py) documented incompatible
+  shapes for the same payload. CHOICE: acquisition._normalize maps LC-5
+  onto IC-20c losslessly; neither author's declared contract was
+  rewritten. The only substantive resolution is transform typing, which
+  LC-5 leaves unnamed: transform_type = the delta channel name, i.e.
+  MM-7's already-declared convention that an outcome key names both the
+  transform type and its delta channel. One transform locus per failed
+  channel. [C, forced by the two headings disagreeing]
+
+IG-E. TRUTH/EVENT JOIN KEY = THE LEARNER'S TICK NUMBER. The learner's
+  tick counter is 1-based and GymScene.tick is 0-based, so truth.jsonl
+  stamped with the gym's number joined every event against the previous
+  tick's tokens (this silently halved purity and destroyed the tracking
+  metrics -- see integration-log.md IG-3 for the before/after numbers).
+  CHOICE: the harness stamps each truth line with the tick number the
+  learner put on that tick's events, read from the events themselves
+  rather than assumed; the gym's own counter is preserved alongside as
+  "gym_tick". No learner change: the learner's clock stays private, and
+  the harness cannot drift from it again. [C, reporting plumbing]
+
+IG-F. NOVELTY VERDICTS ARE PATCHED WITH THE BORN CONCEPT ID. IC-20c
+  already requires this ("the acquired structure IS the winning
+  hypothesis"), but learner._acquire_novelty did not do it, so newborn
+  concepts were invisible to the same snapshot's context argmax and
+  context birth, and every fresh roster born an EMPTY context that could
+  not re-match -- contexts were acquired in adjacent pairs. The patch is
+  applied before the context step, per spec Section 2's d-then-e order.
+  [D, the declared rule made real]
+
+IG-G. SAME-TYPE TRANSFORM RIVALS COEXIST UNDER DISCRIMINATED KEYS.
+  Spec 5.1 acquires the observed transform ALONGSIDE the debited
+  incumbent and spec 7.1 selects by argmax over smoothed criteriality
+  WITHIN a type; both are vacuous if Concept.transforms can hold only one
+  transform per (context, type), which is what the previous keying
+  enforced (the fresh transform overwrote the incumbent it had just
+  debited). CHOICE: the contract's key type tuple[int, str] is kept, and
+  the string carries a rival discriminator ("speed", "speed#2", ...)
+  while Transform.transform_type keeps the semantic type that 7.1 groups
+  by. Every consumer that matched on the key string now reads
+  Transform.transform_type (prediction._pool_by_type,
+  monitors._transform_ratio, monitors' reassign replay). No cap on rival
+  count: the spec arbitrates rivals with smoothed criteriality and
+  forgetting, and a cap would be a tuned constant. [D from spec 5.1/7.1]
+  CONSEQUENCE for auditors: merge.apply_merge copies transforms by key,
+  so a merge can leave the survivor holding both operands' rivals rather
+  than pooling counts per MM-16 (integration-log.md OD-5).

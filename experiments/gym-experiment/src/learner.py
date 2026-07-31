@@ -1,0 +1,942 @@
+"""learner: the tick loop (spec Section 2 steps 1-9; arch module learner.py).
+
+Wires every learner-side module together THROUGH the interfaces.py
+signatures only. Order per tick (spec 2, compressed under IC-3 so one gym
+step = one tick = one snapshot):
+
+  1. background sculpt on token arrival        (spec 2.1)
+  2. weight pass                               (spec 2.2)
+  3. candidates: fast path + full scan         (spec 2.3, IC-5)
+  4. scene insertion (provisional)             (spec 2.4)
+  6a-b. snapshot close: exact binding + repair (spec 2.6a-b)
+  5. prediction resolution against bindings    (spec 2.5; see LC-2)
+  6c. count bookkeeping                        (spec 2.6c)
+  6d. final verdicts -> match sculpts, novelty
+      acquisition, monitors' feature evidence  (spec 2.6d, 5, 6.1)
+  6e. context argmax + episodic edge           (spec 2.6e, 4.1)
+      escape-locus acquisition ladder          (spec 5.1; IC-15, LC-3)
+  7. predict + action (habit rule)             (spec 2.7, 7.1-7.2, IC-8)
+  8. monitor boundaries, serial discipline     (spec 2.8, 6.3)
+  9. episode commit at the boundary            (spec 2.9; IC-1)
+     forgetting: decay lazily on touch         (spec 8.2; IC-16)
+
+FIREWALL (arch Section 6): this module imports interfaces and the other
+learner-side modules ONLY -- never gym_api, gyms/, harness, or analysis.
+The learner is deterministic given its input stream: it holds no RNG.
+
+The learner emits events through TickOutput.events; if the harness sets
+the public attribute `on_event` (a callable), every event is also passed
+to it as emitted (LC-13). The learner never writes files.
+
+All contract-forced choices made here are recorded in
+implementation-choices.md under "learner.py". ASCII only. Python 3.10.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Callable, Optional
+
+from .interfaces import (
+    Bifurcation,
+    ContextAcquired,
+    ContextMatched,
+    ContextMonitorFired,
+    EventRecord,
+    ExtractorSpec,
+    FeatureMap,
+    InstanceRecord,
+    Interpretation,
+    LearnerConfig,
+    LearnerScene,
+    LearnerToken,
+    MatchCommitted,
+    MonitorFired,
+    NoveltyWon,
+    RelationObs,
+    RelationSpec,
+    RollupFired,
+    SplitEvent,
+    TickOutput,
+    TickSummary,
+    Track,
+    Verdict,
+)
+
+
+def _present_types(features: FeatureMap) -> list[str]:
+    """Types present in a feature map ((False, None) == absent, arch 2.3)."""
+    return [f for f, (p, _v) in features.items() if p]
+
+
+def _value(features: FeatureMap, ftype: str) -> Optional[float]:
+    pv = features.get(ftype)
+    return pv[1] if pv is not None and pv[0] else None
+
+
+class Learner:
+    """spec Section 2 tick loop; deterministic, no RNG (arch preamble)."""
+
+    def __init__(self, extractor_registry: list[ExtractorSpec],
+                 relation_registry: list[RelationSpec],
+                 config: LearnerConfig) -> None:
+        # Sibling modules are imported here, not at module top level, so
+        # `import src.learner` stands alone while the modules are built in
+        # parallel (LC-1). interfaces.py alone is imported at top level.
+        from . import acquisition, edges, merge
+        from .background import Background
+        from .contexts import ContextMatcher, ContextMonitor
+        from .graph import Ontology
+        from .journal import Journal
+        from .matching import Matcher
+        from .monitors import ConceptRollup, IdentityMonitor, rearbitrate
+        from .prediction import Predictor
+        from .scene import SceneLayer
+
+        self._acq = acquisition
+        self._edges = edges
+        self._merge = merge
+        self._IdentityMonitor = IdentityMonitor
+        self._ContextMonitor = ContextMonitor
+        self._rearbitrate = rearbitrate
+
+        self.config = config
+        self.background = Background(extractor_registry, relation_registry)
+        self.ontology = Ontology()
+        self.journal = Journal()
+        self.matcher = Matcher(self.ontology, self.background)
+        self.scene_layer = SceneLayer(config.m_att)
+        self.ctx_matcher = ContextMatcher(self.ontology, self.background)
+        self.predictor = Predictor(self.ontology, self.background)
+        self.rollup = ConceptRollup()
+        self.hysteresis = merge.Hysteresis()
+
+        # Tracking / context state (arch 4.1, IC-1).
+        self.tracks: list[Track] = []
+        self.active_context: Optional[int] = None
+        self.ctx_monitor: Optional[Any] = None
+        self.prev_action: Optional[str] = None
+        self._prev_member_set: set[int] = set()  # within-tenure, IC-11
+
+        # Episode state (IC-1): confusion pairs (spec 8.3), commit gating
+        # (spec 6.3), start tick for the 500-tick safety valve.
+        self._confusions: set[tuple[int, int]] = set()
+        self._gating: dict[int, bool] = {}
+        self._episode_start: int = 0
+        self.episode_valve_hits: int = 0  # logged via dump_ontology (IC-1)
+
+        self._tick_no: int = 0
+        self._next_chain: int = 1
+        self._att_clock: int = 0  # global attendance-event clock (E4, IC-16)
+        self.on_event: Optional[Callable[[EventRecord], None]] = None
+
+    # ------------------------------------------------------------------
+    # the tick loop
+    # ------------------------------------------------------------------
+
+    def tick(self, scene: LearnerScene) -> TickOutput:
+        self._tick_no += 1
+        t = self._tick_no
+        out = TickOutput()
+        events: list[EventRecord] = out.events
+        valence = scene.valence
+
+        # -- step 1: background sculpt per bound token (spec 2.1; never
+        # journaled -- global statistics, not generality sculpts).
+        for tok in scene.tokens:
+            self.background.sculpt_token(_present_types(tok.features))
+
+        # -- step 2: weight pass, once per token (spec 2.2, 3.2).
+        weights = [self.background.token_weights(_present_types(tok.features))
+                   for tok in scene.tokens]
+
+        # -- steps 3-4: candidates + scene insertion (spec 2.3-2.4).
+        fast_path = self._fast_path_concepts()
+        live = list(self.tracks)
+        anchored: list[tuple[int, Interpretation]] = []
+        per_token_interps: list[list[Interpretation]] = []
+        total_scored = 0
+        for idx, tok in enumerate(scene.tokens):
+            interps, n_scored = self.matcher.interpretations(
+                tok, weights[idx], live, fast_path, anchored,
+                scene.relations, valence)
+            total_scored += n_scored
+            provisional = self.scene_layer.insert(idx, interps)
+            anchored.append((idx, provisional))
+            per_token_interps.append(interps)
+
+        # -- steps 6a-b: snapshot close, exact binding + repair (spec 2.6).
+        verdicts = self.scene_layer.close_snapshot(live)
+
+        # -- steps 5 + 6d per bound token: resolution, sculpts, monitors,
+        # novelty acquisition (LC-2: resolution needs the binding, so it
+        # runs right after close under IC-3's compressed cadence).
+        unexplained: dict[int, Any] = {}
+        bound_chain_ids: set[int] = set()
+        for v in verdicts:
+            tok = scene.tokens[v.token_idx]
+            interps = per_token_interps[v.token_idx]
+            nov_w = self._novelty_weight(interps)
+            interp = v.interpretation
+
+            if interp.kind == "track":
+                tr = self._track_by_id(
+                    interp.track_id if interp.track_id is not None
+                    else v.chain_id)
+                if tr is None:
+                    continue  # binding to a track that died this tick
+                new_track = False
+            elif interp.kind == "concept":
+                cid0 = self.ontology.resolve(interp.concept_id)
+                tr = self._new_track(cid0, tok, t)
+                new_track = True
+            else:  # "novelty" won the argmax -> one-shot concept (spec 5)
+                tr = self._acquire_novelty(tok, v, interps, nov_w, valence,
+                                           t, events)
+                new_track = True
+
+            cid = self.ontology.resolve(tr.concept_id)
+            bound_chain_ids.add(tr.chain_id)
+
+            if interp.kind != "novelty":
+                ru_id, ru_score = self._runner_up(interps, interp)
+                events.append(MatchCommitted(
+                    tick=t, token_idx=v.token_idx, chain_id=tr.chain_id,
+                    concept_id=cid, score=interp.weight,
+                    score_novelty=nov_w, runner_up_id=ru_id,
+                    runner_up_score=ru_score,
+                    n_candidates_scored=len(interps),
+                    via_fast_path=interp.via_fast_path))
+
+            self._record_confusion(interps, nov_w)
+
+            # First binding per encounter = one attendance event (E4);
+            # journaled, committed at episode close. Learner owns ALL
+            # AttendanceLedger calls (LC-4).
+            if new_track:
+                self._att_clock += 1
+                self.ontology.concept_ledger.on_first_binding(
+                    cid, self.active_context)
+                self.journal.record_ledger_event(tr.chain_id, cid,
+                                                 self.active_context)
+
+            # Monitor feature/absence evidence against the committed view
+            # (spec 6.1; R4 dedup is the monitor's, keyed by event_key).
+            self._monitor_feature_evidence(tr, cid, tok)
+
+            # -- step 5: settle the open prediction against this
+            # observation (spec 2.5, 7.3); failed channels feed the
+            # escape locus as unexplained deltas (spec 5.1).
+            un_deltas: dict[str, float] = {}
+            un_mispred: dict[str, Any] = {}
+            if not new_track and tr.open_prediction is not None:
+                res = self.predictor.resolve(tr, tok.features, t)
+                events.append(res)
+                tr.open_prediction = None
+                for ch in res.channels:
+                    if ch.status == "failed" and ch.observed_delta is not None:
+                        un_deltas[ch.type] = ch.observed_delta
+                        un_mispred[ch.type] = tr.asserted_transforms.get(
+                            ch.type)
+
+            # Match-commit sculpting (spec 8.1; journaled overlays, E7)
+            # and unexplained present features for the escape locus.
+            un_feats = self._sculpt_match(tr, cid, tok, t)
+
+            unexplained[v.token_idx] = {
+                "chain_id": tr.chain_id, "concept_id": cid,
+                "features": un_feats, "deltas": un_deltas,
+                "mispredicting": un_mispred,
+            }
+
+            tr.last_features = dict(tok.features)
+            tr.last_tick_seen = t
+            tr.unbound_snapshots = 0
+
+        # Unbound-track bookkeeping and chain death (arch 4.1; G = 1).
+        for tr in self.tracks:
+            if tr.chain_id not in bound_chain_ids:
+                tr.unbound_snapshots += 1
+        self._retire_dead_tracks(t, valence, events)
+
+        # -- step 6e: context-level argmax (spec 4.1) then 6c count
+        # bookkeeping on the committed context (LC-3 ordering, IC-15).
+        ctx_id, missing_rungs, un_relations = self._context_step(
+            verdicts, scene.relations, valence, t, events)
+
+        # -- escape-locus acquisition ladder at snapshot close (spec 5.1;
+        # scene-level entry keyed -1 carries the committed context, LC-5).
+        unexplained[-1] = {
+            "context_id": ctx_id,
+            "missing_rungs": missing_rungs,
+            "relations": un_relations,
+        }
+        acq_events = self._acq.escape_locus(
+            verdicts, unexplained, self.ontology, self.background,
+            self.journal, t)
+        events.extend(acq_events)
+
+        # -- step 7: predict for every instance bound this tick
+        # (spec 2.7, 7.1-7.2) and select the habit action (IC-8, LC-6).
+        for tr in self.tracks:
+            if tr.last_tick_seen == t:
+                pred = self.predictor.emit(tr, ctx_id, t)
+                tr.open_prediction = pred
+                out.predictions.append(pred)
+                events.append(pred)
+        out.action = self._habit_action(ctx_id)
+        self.prev_action = out.action
+
+        # -- step 8: monitor boundaries, serial discipline: context
+        # monitor first, then identity chains by decreasing wealth
+        # (spec 2.8, 6.3).
+        self._context_monitor_boundary(valence, t, events)
+        self._identity_monitor_boundaries(valence, t, events)
+
+        # -- step 9: episode safety valve (IC-1; switch-triggered commits
+        # happen inside _context_step).
+        if t - self._episode_start >= self.config.episode_commit_cap:
+            self.episode_valve_hits += 1
+            self._commit_episode(t, valence, events)
+
+        # -- always: tick summary (arch 3.1).
+        out.assignments = [
+            (v.token_idx, e["chain_id"], e["concept_id"])
+            for v in verdicts
+            if (e := unexplained.get(v.token_idx)) is not None
+        ]
+        out.context_id = ctx_id
+        events.append(TickSummary(
+            tick=t,
+            n_concepts=len(self.ontology.live_concepts()),
+            n_contexts=sum(1 for c in self.ontology.contexts.values()
+                           if c.alias_of is None),
+            n_tracks=len(self.tracks),
+            p_new=self.ontology.concept_ledger.p_new(),
+            p_new_ctx=self.ontology.context_ledger.p_new(),
+            total_candidates_scored=total_scored))
+
+        if self.on_event is not None:
+            for ev in events:
+                self.on_event(ev)
+        return out
+
+    def dump_ontology(self) -> dict:
+        d = self.ontology.dump()
+        d["learner_state"] = {
+            "tick": self._tick_no,
+            "n_tracks": len(self.tracks),
+            "active_context": self.active_context,
+            "attendance_clock": self._att_clock,
+            "episode_valve_hits": self.episode_valve_hits,
+        }
+        return d
+
+    # ------------------------------------------------------------------
+    # candidates and tracks
+    # ------------------------------------------------------------------
+
+    def _fast_path_concepts(self) -> list[int]:
+        """Active context's expected members + episodic-successor
+        contexts' expectations (spec 2.3); proposed, never filtering."""
+        seen: set[int] = set()
+        out: list[int] = []
+        ctx_ids: list[int] = []
+        if self.active_context is not None:
+            ctx_ids.append(self.active_context)
+            act = self.ontology.contexts.get(self.active_context)
+            if act is not None:
+                for (_action, succ) in act.successors:
+                    ctx_ids.append(succ)
+        for kx in ctx_ids:
+            node = self.ontology.contexts.get(kx)
+            if node is not None and node.alias_of is not None:
+                node = self.ontology.contexts.get(node.alias_of)
+            if node is None:
+                continue
+            for cid in node.member_ladders:
+                rid = self.ontology.resolve(cid)
+                if rid not in seen:
+                    seen.add(rid)
+                    out.append(rid)
+        return out
+
+    def _track_by_id(self, chain_id: int) -> Optional[Track]:
+        for tr in self.tracks:
+            if tr.chain_id == chain_id:
+                return tr
+        return None
+
+    def _new_track(self, concept_id: int, tok: LearnerToken,
+                   t: int) -> Track:
+        """Fresh chain: bold commitment starts an identity monitor
+        (spec 6.1). Chain ids are learner-allocated (LC-7)."""
+        chain = self._next_chain
+        self._next_chain += 1
+        tr = Track(chain_id=chain, concept_id=concept_id,
+                   last_features=dict(tok.features), last_tick_seen=t,
+                   encounter_start_tick=t)
+        tr.monitor = self._IdentityMonitor(
+            chain, concept_id, self.config.alpha_s0,
+            self.journal.committed_view(concept_id),
+            self._ledger_masses())
+        self.tracks.append(tr)
+        return tr
+
+    def _ledger_masses(self) -> dict[int, float]:
+        """Commit-time population masses for the challenger mixture
+        (spec 6.1), derived from the ledger's tempered priors (LC-8)."""
+        ledger = self.ontology.concept_ledger
+        return {c.concept_id: math.exp(ledger.prior_weight(c.concept_id))
+                for c in self.ontology.live_concepts()}
+
+    def _retire_dead_tracks(self, t: int, valence: float,
+                            events: list[EventRecord]) -> None:
+        """Instance end per IC-18: predictions expire, W_end feeds the
+        commit gating and the concept rollup (spec 6.5)."""
+        dead = self.scene_layer.dead_tracks(self.tracks)
+        for tr in dead:
+            if tr.open_prediction is not None:
+                events.append(self.predictor.expire(tr, t))
+                tr.open_prediction = None
+            w_end = (tr.monitor.terminal_wealth()
+                     if tr.monitor is not None else 0.0)
+            self._gating[tr.chain_id] = w_end > 0.0
+            cid = self.ontology.resolve(tr.concept_id)
+            concept = self.ontology.concepts.get(cid)
+            if concept is not None:
+                p_new = self.ontology.concept_ledger.p_new()
+                self.rollup.accrue(concept, w_end, p_new)
+                if self.rollup.fired(concept, self.config.alpha_s0,
+                                     valence, self.config.v0):
+                    events.append(RollupFired(tick=t, concept_id=cid,
+                                              W_C=concept.W_C))
+                    self._retrospective_split(concept, tr.chain_id, valence,
+                                              t, events)
+                    concept.W_C = 0.0  # boundary spent per firing (LC-9)
+            self.tracks.remove(tr)
+
+    # ------------------------------------------------------------------
+    # verdict-side helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _novelty_weight(interps: list[Interpretation]) -> float:
+        for it in interps:
+            if it.kind == "novelty":
+                return it.weight
+        return 0.0
+
+    def _runner_up(self, interps: list[Interpretation],
+                   chosen: Interpretation
+                   ) -> tuple[Optional[int], Optional[float]]:
+        best_id: Optional[int] = None
+        best_w: Optional[float] = None
+        chosen_cid = (self.ontology.resolve(chosen.concept_id)
+                      if chosen.concept_id is not None else None)
+        for it in interps:
+            if it.kind == "novelty" or it.concept_id is None:
+                continue
+            rid = self.ontology.resolve(it.concept_id)
+            if rid == chosen_cid:
+                continue
+            if best_w is None or it.weight > best_w:
+                best_id, best_w = rid, it.weight
+        return best_id, best_w
+
+    def _record_confusion(self, interps: list[Interpretation],
+                          nov_w: float) -> None:
+        """Confusion event = two structures both beat novelty on one token
+        (spec 8.3); merge tests run at episode commit."""
+        winners = sorted(
+            {self.ontology.resolve(it.concept_id): it.weight
+             for it in interps
+             if it.concept_id is not None and it.weight > nov_w}.items(),
+            key=lambda kv: -kv[1])
+        if len(winners) >= 2:
+            a, b = winners[0][0], winners[1][0]
+            if a != b:
+                self._confusions.add((min(a, b), max(a, b)))
+
+    def _acquire_novelty(self, tok: LearnerToken, v: Verdict,
+                         interps: list[Interpretation], nov_w: float,
+                         valence: float, t: int,
+                         events: list[EventRecord]) -> Track:
+        """Novelty won the token argmax: the acquired structure IS the
+        winning hypothesis's posterior (spec 5.2), then the near-spawn
+        merge test against the argmax runner-up (spec ledger)."""
+        chain = self._next_chain  # allocated by _new_track below
+        concept = self._acq.acquire_concept(
+            tok, self.ontology, self.background, self.journal, chain, t)
+        cid = concept.concept_id
+        # The acquired structure IS the winning hypothesis (spec 5.2), so
+        # the verdict resolves to it: patched in place BEFORE the
+        # same-snapshot context argmax and context birth run, which read
+        # verdict concept ids for membership counts (IC-20c). Without
+        # this the newborn concepts are invisible to the context layer
+        # and every fresh roster births an empty context. IG-3.
+        v.interpretation.concept_id = cid
+        self.ontology.concept_ledger.on_created(cid)  # LC-4
+        tr = self._new_track(cid, tok, t)
+        best_id, best_w = self._runner_up(interps, v.interpretation)
+        events.append(NoveltyWon(
+            tick=t, token_idx=v.token_idx, chain_id=tr.chain_id,
+            new_concept_id=cid, score_novelty=nov_w,
+            best_existing_id=best_id, best_existing_score=best_w))
+        if best_id is not None:
+            mev = self._merge.near_spawn_test(
+                self.ontology, cid, best_id, self.background,
+                self.hysteresis, valence, self.config.v0, self.journal, t)
+            if mev is not None:
+                events.append(mev)
+        return tr
+
+    def _monitor_feature_evidence(self, tr: Track, cid: int,
+                                  tok: LearnerToken) -> None:
+        """Per-binding evidence for the chain's identity monitor
+        (spec 6.1): null = the committed concept's edge terms (spec 3.1
+        forms via edges.py), alternative = the background, whose LLR is 0
+        by construction (spec 0.1). Dedup (R4) is the monitor's."""
+        if tr.monitor is None:
+            return
+        cview = self.journal.committed_view(cid)
+        edge_map = getattr(cview, "feature_edges", None)
+        if edge_map is None:
+            concept = self.ontology.concepts.get(cid)
+            if concept is None:
+                return
+            edge_map = concept.feature_edges
+        present = set(_present_types(tok.features))
+        for ftype in present:
+            edge = edge_map.get(ftype)
+            if edge is None:
+                continue  # acquisition evidence, not identity evidence
+            null_ll = self._edges.present_gain(
+                edge, _value(tok.features, ftype),
+                self.background.q_f(ftype), self.background.log_p0(ftype),
+                self.background.sigma_f(ftype))
+            tr.monitor.update(("feature", ftype), null_ll,
+                              {"background": 0.0})
+        for ftype, edge in edge_map.items():
+            if ftype in present or edge.w_e < 0.5:
+                continue
+            null_ll = self._edges.absent_term(edge,
+                                              self.background.q_f(ftype))
+            tr.monitor.update(("absence", ftype), null_ll,
+                              {"background": 0.0})
+
+    def _sculpt_match(self, tr: Track, cid: int, tok: LearnerToken,
+                      t: int) -> dict[str, Optional[float]]:
+        """Sculpt on committed match (spec 8.1), all journaled (E7);
+        instance record written immediately (instance-first, spec 0.5).
+        Returns present types with no edge on C (escape-locus food).
+        Decay is applied lazily on touch (spec 8.2, IC-16)."""
+        concept = self.ontology.concepts.get(cid)
+        if concept is None:
+            return {}
+        unexplained: dict[str, Optional[float]] = {}
+        present = set(_present_types(tok.features))
+        for ftype in present:
+            edge = concept.feature_edges.get(ftype)
+            x = _value(tok.features, ftype)
+            if edge is None:
+                unexplained[ftype] = x
+                continue
+            sigma = self.background.sigma_f(ftype)
+            self._touch_edge(edge, sigma)
+            # One-shot-edge confirmation ledger at the edge's first test
+            # (E3, LC-10): the pre-update birth state is (2, 1).
+            if (edge.presence.a, edge.presence.b) == (2.0, 1.0):
+                self.background.confirm_edge_type(ftype, True)
+            # Provenance update from the ratios matching computes (E3).
+            q_f = self.background.q_f(ftype)
+            log_ratio = math.log(max(edge.presence.crit(), 1e-300) / q_f)
+            if x is not None and edge.ng is not None:
+                log_ratio += (edge.ng.logpdf(x, sigma)
+                              - self.background.log_p0(ftype))
+            pre_w = self._edges.provenance_update(edge, log_ratio)
+            self.journal.record_edge(tr.chain_id, cid,
+                                     ("feature", ftype, "w_e"), pre_w, None)
+            pre = edge.presence.observe(True)
+            self.journal.record_edge(tr.chain_id, cid,
+                                     ("feature", ftype, "presence"),
+                                     pre, True)
+            if x is not None and edge.ng is not None:
+                pre_ng = edge.ng.update(x, sigma)
+                self.journal.record_edge(tr.chain_id, cid,
+                                         ("feature", ftype, "ng"),
+                                         pre_ng, x)
+        for ftype, edge in concept.feature_edges.items():
+            if ftype in present:
+                continue
+            if (edge.presence.a, edge.presence.b) == (2.0, 1.0):
+                self.background.confirm_edge_type(ftype, False)  # LC-10
+            pre = edge.presence.observe(False)
+            self.journal.record_edge(tr.chain_id, cid,
+                                     ("feature", ftype, "presence"),
+                                     pre, False)
+        concept.instances.append(InstanceRecord(
+            tick=t, chain_id=tr.chain_id, features=dict(tok.features)))
+        while len(concept.instances) > self.config.retained_cap:
+            concept.instances.pop(0)  # FIFO cap, IC-7
+        return unexplained
+
+    def _touch_edge(self, edge: Any, sigma: float) -> None:
+        """Lazy decay-to-the-acquisition-manifold on touch (spec 8.2);
+        the decay clock is the global attendance clock (E4, IC-16)."""
+        steps = self._att_clock - edge.last_touch_event
+        if steps > 0 and edge.ng is not None:
+            edge.ng.decay_toward_founding(sigma, steps)
+        edge.last_touch_event = self._att_clock
+
+    # ------------------------------------------------------------------
+    # context step (spec 4; IC-1, IC-11, IC-15)
+    # ------------------------------------------------------------------
+
+    def _context_step(self, verdicts: list[Verdict],
+                      relations: list[RelationObs], valence: float, t: int,
+                      events: list[EventRecord]
+                      ) -> tuple[Optional[int], dict[int, list[int]],
+                                 list[tuple[tuple[int, int, str], float]]]:
+        """Context argmax, acquisition, episodic edge, tenure evidence,
+        count-ladder and pooled-relation sculpts (spec 2.6c/e, 4.1-4.3)."""
+        ctx_id, score, nov, n_scored = self.ctx_matcher.argmax_context(
+            verdicts, relations, self.active_context, self.prev_action,
+            valence)
+        if ctx_id is None:  # nu_K won -> one-shot context (spec 4, 5.2)
+            node = self._acq.acquire_context(
+                verdicts, relations, self.ontology, self.background,
+                self.journal, t)
+            ctx_id = node.context_id
+            self.ontology.context_ledger.on_created(ctx_id)  # LC-4
+            events.append(ContextAcquired(
+                tick=t, context_id=ctx_id,
+                n_members=len(self._multiplicities(verdicts))))
+        else:
+            ctx_id = self.ontology.resolve(ctx_id) \
+                if ctx_id in self.ontology.contexts else ctx_id
+            events.append(ContextMatched(
+                tick=t, context_id=ctx_id, score=score, score_novelty=nov,
+                n_candidates_scored=n_scored))
+
+        # Episodic edge from the previous context, written immediately
+        # and unconditionally (instance-first, spec 0.5; IC-3 cadence).
+        if self.active_context is not None:
+            prev = self.ontology.contexts.get(self.active_context)
+            if prev is not None:
+                key = (self.prev_action, ctx_id)
+                if key not in prev.successors:
+                    prev.successors[key] = self._edges.BetaCount()
+                prev.successors[key].observe(True)
+
+        switched = ctx_id != self.active_context
+        if switched and self.active_context is not None:
+            # IC-1: episode = tenure of the committed context; the journal
+            # commits on the committed context switch.
+            self._commit_episode(t, valence, events)
+        if switched:
+            self.active_context = ctx_id
+            self._prev_member_set = set()
+            self._att_clock += 1
+            self.ontology.context_ledger.on_first_binding(ctx_id, None)
+            self.journal.record_ledger_event(-1, ctx_id, None)  # LC-11
+            if self.ctx_monitor is None:
+                self.ctx_monitor = self._ContextMonitor(
+                    ctx_id, self.config.alpha_s0)
+            else:
+                self.ctx_monitor.reset_tenure(ctx_id)
+
+        node = self.ontology.contexts.get(ctx_id)
+        counts = self._multiplicities(verdicts)
+
+        # Tenure evidence for the context monitor (spec 4.2, IC-11).
+        if self.ctx_monitor is not None and node is not None:
+            member_set = set(counts)
+            for c in sorted(member_set - self._prev_member_set):
+                self.ctx_monitor.update("arrival", str(c),
+                                        self._membership_surprise(node, c,
+                                                                  True))
+            for c in sorted(self._prev_member_set - member_set):
+                self.ctx_monitor.update("departure", str(c),
+                                        self._membership_surprise(node, c,
+                                                                  False))
+            self._prev_member_set = member_set
+
+        missing_rungs: dict[int, list[int]] = {}
+        un_relations: list[tuple[tuple[int, int, str], float]] = []
+        if node is not None:
+            missing_rungs = self._sculpt_ladders(node, counts, t)
+            un_relations = self._sculpt_relations(node, verdicts, relations,
+                                                  t)
+            self._sculpt_significance(node, valence, t)
+
+        # Per-concept snapshot background (spec 4.1, E1).
+        self.background.sculpt_snapshot(sorted(counts))
+        return ctx_id, missing_rungs, un_relations
+
+    @staticmethod
+    def _multiplicities(verdicts: list[Verdict]) -> dict[int, int]:
+        counts: dict[int, int] = {}
+        for v in verdicts:
+            cid = v.interpretation.concept_id
+            if cid is None:
+                continue
+            counts[cid] = counts.get(cid, 0) + 1
+        return counts
+
+    def _membership_surprise(self, node: Any, concept_id: int,
+                             arrived: bool) -> float:
+        """Evidence AGAINST the held context, log(alt/null): null = the
+        context's rung-1 criteriality for this member, alt = the concept's
+        snapshot background q_C (the spec 4.1 terms; IC-11, LC-12)."""
+        q_c = self.background.q_C(concept_id)
+        ladder = node.member_ladders.get(concept_id)
+        crit = ladder[0].crit() if ladder else q_c
+        crit = min(max(crit, 1e-12), 1.0 - 1e-12)
+        q_c = min(max(q_c, 1e-12), 1.0 - 1e-12)
+        if arrived:
+            return math.log(q_c) - math.log(crit)
+        return math.log(1.0 - q_c) - math.log(1.0 - crit)
+
+    def _sculpt_ladders(self, node: Any, counts: dict[int, int],
+                        t: int) -> dict[int, list[int]]:
+        """Count bookkeeping (spec 2.6c, 4.3): sculpt existing rungs at
+        observed multiplicities; report missing rungs for one-shot
+        acquisition by the escape locus. Scene-level journal chain -1
+        (LC-11)."""
+        missing: dict[int, list[int]] = {}
+        for cid, k in sorted(counts.items()):
+            ladder = node.member_ladders.get(cid, [])
+            for j in range(1, k + 1):
+                if j <= len(ladder):
+                    pre = ladder[j - 1].observe(True)
+                    self.journal.record_edge(
+                        -1, node.context_id, ("ladder", cid, j), pre, True)
+                else:
+                    missing.setdefault(cid, []).append(j)
+            if k < len(ladder):  # rung k+1 saw "no (k+1)-th instance"
+                pre = ladder[k].observe(False)
+                self.journal.record_edge(
+                    -1, node.context_id, ("ladder", cid, k + 1), pre, False)
+        for cid, ladder in node.member_ladders.items():
+            if cid not in counts and ladder:
+                pre = ladder[0].observe(False)
+                self.journal.record_edge(
+                    -1, node.context_id, ("ladder", cid, 1), pre, False)
+        return missing
+
+    def _sculpt_relations(self, node: Any, verdicts: list[Verdict],
+                          relations: list[RelationObs], t: int
+                          ) -> list[tuple[tuple[int, int, str], float]]:
+        """Pooled relation ValueEdges on the committed context (spec 4.3,
+        E6, IC-10): sculpt existing edges (journaled); unexplained
+        observations go to the escape locus. Key = sorted concept pair
+        (LC-12). Also feeds relation surprises to the context monitor."""
+        by_token = {v.token_idx: v.interpretation.concept_id
+                    for v in verdicts}
+        unexplained: list[tuple[tuple[int, int, str], float]] = []
+        for r in relations:
+            ca = by_token.get(r.i)
+            cb = by_token.get(r.j)
+            if ca is None or cb is None:
+                continue
+            ca, cb = self.ontology.resolve(ca), self.ontology.resolve(cb)
+            key = (min(ca, cb), max(ca, cb), r.name)
+            edge = node.relation_edges.get(key)
+            sigma = self.background.sigma_f(r.name)
+            if edge is None:
+                unexplained.append((key, r.value))
+                continue
+            if self.ctx_monitor is not None and edge.ng is not None:
+                self.ctx_monitor.update(
+                    "relation", r.name,
+                    self.background.log_p0(r.name)
+                    - edge.ng.logpdf(r.value, sigma))
+            self._touch_edge(edge, sigma)
+            pre = edge.presence.observe(True)
+            self.journal.record_edge(-1, node.context_id,
+                                     ("relation", key, "presence"),
+                                     pre, True)
+            if edge.ng is not None:
+                pre_ng = edge.ng.update(r.value, sigma)
+                self.journal.record_edge(-1, node.context_id,
+                                         ("relation", key, "ng"),
+                                         pre_ng, r.value)
+        return unexplained
+
+    def _sculpt_significance(self, node: Any, valence: float,
+                             t: int) -> None:
+        """Valence tags attach as sculpted Significance ValueEdges
+        (spec 4.1); noise floor = v0, the declared valence unit (LC-12).
+        Zero valence in a stakes-free gym sculpts nothing (IC-7)."""
+        if valence == 0.0:
+            return
+        v0 = self.config.v0
+        if node.significance is None:
+            node.significance = self._edges.ValueEdge(
+                ng=self._edges.NGSummary.birth(valence, v0))
+            return
+        edge = node.significance
+        pre = edge.presence.observe(True)
+        self.journal.record_edge(-1, node.context_id,
+                                 ("significance", "presence"), pre, True)
+        if edge.ng is not None:
+            pre_ng = edge.ng.update(valence, v0)
+            self.journal.record_edge(-1, node.context_id,
+                                     ("significance", "ng"), pre_ng,
+                                     valence)
+
+    # ------------------------------------------------------------------
+    # action selection (IC-8 habit rule)
+    # ------------------------------------------------------------------
+
+    def _habit_action(self, ctx_id: Optional[int]) -> Optional[str]:
+        """Habit = strongest sculpted transition out of the committed
+        context (spec 2.7, IC-8). With no transition structure the
+        learner returns None -- the harness's zero-knowledge uniform
+        choice lives harness-side because the learner holds no RNG
+        (LC-6)."""
+        if ctx_id is None:
+            return None
+        node = self.ontology.contexts.get(ctx_id)
+        if node is None:
+            return None
+        best_a = 0.0
+        best_action: Optional[str] = None
+        for (action, _succ), counts in sorted(
+                node.successors.items(),
+                key=lambda kv: (str(kv[0][0]), kv[0][1])):
+            if action is not None and counts.a > best_a:
+                best_a = counts.a
+                best_action = action
+        return best_action
+
+    # ------------------------------------------------------------------
+    # monitor boundaries (spec 2.8, 6.3) and episode commit (spec 2.9)
+    # ------------------------------------------------------------------
+
+    def _context_monitor_boundary(self, valence: float, t: int,
+                                  events: list[EventRecord]) -> None:
+        """Context monitor first (serial discipline). Firing reopens:
+        context re-matching via a fresh argmax (spec 4.2)."""
+        if self.ctx_monitor is None or self.active_context is None:
+            return
+        if not self.ctx_monitor.fired(valence, self.config.v0):
+            return
+        events.append(ContextMonitorFired(
+            tick=t, context_id=self.active_context,
+            W=float(getattr(self.ctx_monitor, "W", 0.0))))  # LC-14
+        self.ctx_monitor.reset_tenure(self.active_context)
+        self._prev_member_set = set()
+
+    def _identity_monitor_boundaries(self, valence: float, t: int,
+                                     events: list[EventRecord]) -> None:
+        """Identity chains in decreasing wealth, each re-arbitration
+        seeing the structural outcome of the previous one (spec 6.3)."""
+        fired = [tr for tr in self.tracks
+                 if tr.monitor is not None
+                 and tr.monitor.fired(valence, self.config.v0)]
+        fired.sort(key=lambda tr: -tr.monitor.terminal_wealth())
+        for tr in fired:
+            cid = self.ontology.resolve(tr.concept_id)
+            events.append(MonitorFired(
+                tick=t, chain_id=tr.chain_id, concept_id=cid,
+                W=tr.monitor.terminal_wealth(),
+                boundary=tr.monitor.boundary(valence, self.config.v0)))
+            r = self._rearbitrate(tr, self.ontology, self.background,
+                                  self.journal, t)
+            events.append(r)
+            if r.verdict == "bifurcate" and r.to_concept is not None:
+                events.append(Bifurcation(
+                    tick=t, chain_id=tr.chain_id, parent_concept=cid,
+                    new_concept=r.to_concept,
+                    certificate="s_shadow=%.4f s_incumbent=%.4f"
+                                % (r.s_shadow, r.s_incumbent)))
+                tr.concept_id = r.to_concept
+                self.ontology.concept_ledger.on_created(r.to_concept)
+            elif r.verdict == "reassign" and r.to_concept is not None:
+                tr.concept_id = r.to_concept
+            # Firing spends the boundary: a fresh monitor guards the
+            # (possibly new) commitment (spec 6.1/6.3).
+            new_cid = self.ontology.resolve(tr.concept_id)
+            tr.monitor = self._IdentityMonitor(
+                tr.chain_id, new_cid, self.config.alpha_s0,
+                self.journal.committed_view(new_cid),
+                self._ledger_masses())
+
+    def _commit_episode(self, t: int, valence: float,
+                        events: list[EventRecord]) -> None:
+        """spec 2.9: journal commits under the final interpretation with
+        terminal-wealth gating (6.3); merge tests at recorded confusion
+        events (8.3) with the fresh-evidence rule via provenance tags."""
+        self.journal.commit_episode(dict(self._gating))
+        p_new = self.ontology.concept_ledger.p_new()
+        for (a_id, b_id) in sorted(self._confusions):
+            a = self.ontology.concepts.get(self.ontology.resolve(a_id))
+            b = self.ontology.concepts.get(self.ontology.resolve(b_id))
+            if (a is None or b is None
+                    or a.concept_id == b.concept_id
+                    or not self._fresh_evidence(a, b)):
+                continue
+            lam = self._merge.lambda_split_vs_pooled(a, b, self.background)
+            self.hysteresis.observe(lam)
+            verdict = self._merge.merge_verdict(
+                lam, p_new, valence, self.config.v0,
+                self.hysteresis.eta()).upper()
+            if verdict == "MERGE":
+                surv, absorbed = self._by_mass(a.concept_id, b.concept_id)
+                events.append(self._merge.apply_merge(
+                    self.ontology, surv, absorbed, self.journal, t))
+        self._confusions.clear()
+        self._gating.clear()
+        self._episode_start = t
+
+    def _fresh_evidence(self, a: Any, b: Any) -> bool:
+        """Fresh-evidence rule for reversals (spec 8.3): split
+        counterparts re-merge only on instances newer than the split."""
+        for x, y in ((a, b), (b, a)):
+            if (x.provenance == "split"
+                    and x.provenance_counterpart == y.concept_id):
+                newest = max((r.tick for r in x.instances), default=0)
+                if newest <= x.provenance_tick:
+                    return False
+        return True
+
+    def _by_mass(self, a_id: int, b_id: int) -> tuple[int, int]:
+        """Survivor = larger ledger mass (spec 8.3, via prior_weight)."""
+        ledger = self.ontology.concept_ledger
+        if ledger.prior_weight(a_id) >= ledger.prior_weight(b_id):
+            return a_id, b_id
+        return b_id, a_id
+
+    def _retrospective_split(self, concept: Any, chain_id: int,
+                             valence: float, t: int,
+                             events: list[EventRecord]) -> None:
+        """Rollup firing reopens the concept (spec 6.5): trial concept
+        seeded from the most recent retained record (instance-record
+        seeding, spec 1.3), judged by the merge test; a losing trial is
+        absorbed back with full ledger re-accounting (LC-9)."""
+        if not concept.instances:
+            return
+        rec = concept.instances[-1]
+        trial = self._acq.acquire_concept(
+            LearnerToken(features=dict(rec.features)), self.ontology,
+            self.background, self.journal, chain_id, t)
+        self.ontology.concept_ledger.on_created(trial.concept_id)  # LC-4
+        lam = self._merge.lambda_split_vs_pooled(concept, trial,
+                                                 self.background)
+        self.hysteresis.observe(lam)
+        verdict = self._merge.merge_verdict(
+            lam, self.ontology.concept_ledger.p_new(), valence,
+            self.config.v0, self.hysteresis.eta()).upper()
+        if verdict == "SPLIT":
+            trial.provenance = "split"
+            trial.provenance_counterpart = concept.concept_id
+            trial.provenance_tick = t
+            events.append(SplitEvent(tick=t, concept_id=concept.concept_id,
+                                     new_concept_id=trial.concept_id,
+                                     lam=lam))
+        else:
+            events.append(self._merge.apply_merge(
+                self.ontology, concept.concept_id, trial.concept_id,
+                self.journal, t))

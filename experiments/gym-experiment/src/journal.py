@@ -1,0 +1,282 @@
+"""The per-episode journal (spec E7, 6.1, 8.1; arch journal.py; IC-1).
+
+Dumb container + accessors, no decision logic. The design follows spec E7
+as implemented in this experiment (arch journal.py):
+
+  - Sculpts are applied LIVE by their owners (edges are updated in place;
+    the update methods return the pre-update state, spec E7). The journal
+    records each update's (pre, post) snapshots so that
+      (a) prediction reads live structure WITH every overlay for free
+          (spec E7 overlay visibility rule);
+      (b) monitors mask ALL uncommitted overlays -- whoever created them
+          (spec 6.1 committed-state masking) -- via committed_view, which
+          returns each touched edge's EARLIEST journaled pre-state, i.e.
+          its last committed state;
+      (c) reassign/bifurcate roll back exactly (rollback_chain), and
+          episode commit applies terminal-wealth gating (commit_episode).
+
+  - COMMIT therefore means: forget the overlays (the live state becomes
+    the committed state). ROLLBACK means: restore pre-states.
+
+Edge-entry conventions (documented here because the binding signature
+record_edge(chain_id, structure_id, edge_key, pre_state, observed) leaves
+them open; see implementation-choices.md, journal.py entry):
+
+  edge_key is either
+    (a) the mutated state object itself (BetaCount, NGSummary, or a
+        ValueEdge for provenance-weight updates), or
+    (b) a tuple whose LAST element is that object and whose leading
+        elements form a hashable descriptor (e.g. ("feature", "hue")).
+  pre_state discriminates the update kind mechanically:
+    2-tuple  -> Beta presence counts (a, b)
+    4-tuple  -> NG summary (mu, kappa, alpha, beta)
+    float    -> provenance weight w_e (odds update, spec 8.1)
+  observed is the observed datum (value, presence bool, ...), retained
+  for audit; restoration never needs it.
+
+Restoration is exact when a rolled-back entry is the most recent update
+on its edge (pre-state restore). When updates from different chains
+interleave on ONE edge within one episode, Beta counts and w_e odds are
+still inverted exactly (count deltas and odds factors commute); the NG
+mu/beta components are inverted by delta subtraction, a first-order
+approximation counted in self.approx_ng_rollbacks (see
+implementation-choices.md).
+
+ASCII only. Python 3.10. Imports nothing but the stdlib.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+
+def _split_edge_key(edge_key: Any) -> tuple[Any, Any]:
+    """Return (hashable descriptor key, target object) per the module
+    convention above."""
+    if isinstance(edge_key, tuple) and len(edge_key) >= 2 \
+            and _is_state_object(edge_key[-1]):
+        head = edge_key[:-1]
+        key = head[0] if len(head) == 1 else head
+        return key, edge_key[-1]
+    if _is_state_object(edge_key):
+        return ("obj", id(edge_key)), edge_key
+    return edge_key, None
+
+
+def _is_state_object(obj: Any) -> bool:
+    return hasattr(obj, "rollback") or hasattr(obj, "w_e")
+
+
+def _entry_kind(pre_state: Any) -> str:
+    if isinstance(pre_state, tuple) and len(pre_state) == 2:
+        return "beta"
+    if isinstance(pre_state, tuple) and len(pre_state) == 4:
+        return "ng"
+    if isinstance(pre_state, float):
+        return "w_e"
+    return "raw"
+
+
+def _snapshot(target: Any, kind: str) -> Any:
+    if target is None:
+        return None
+    if kind == "beta":
+        return (target.a, target.b)
+    if kind == "ng":
+        return (target.mu, target.kappa, target.alpha, target.beta)
+    if kind == "w_e":
+        return target.w_e
+    return None
+
+
+class Journal:
+    """Per (chain, structure) overlays of all generality updates during
+    an encounter (spec E7); committed at episode close (context switch,
+    IC-1) under the final interpretation; exactly invertible for
+    reassign/bifurcate. Overlay visibility (spec E7): prediction reads
+    live structure WITH overlays; monitors read committed (pre-overlay)
+    state via committed_view."""
+
+    def __init__(self) -> None:
+        # Chronological list of edge entries (dicts; see record_edge).
+        self._entries: list[dict[str, Any]] = []
+        # Journaled attendance-ledger events (spec E4): applied to the
+        # ledger by the caller at episode commit via pending_ledger_events.
+        self._ledger_events: list[tuple[int, int, Optional[int]]] = []
+        # Created-structure tags (spec E7): (chain_id, structure_id).
+        self._created: list[tuple[int, int]] = []
+        # Per-chain shadow-vs-null signs (spec E7, 6.3 commit gating).
+        self._shadow_signs: dict[int, list[int]] = {}
+        # Diagnostics (see module docstring).
+        self.approx_ng_rollbacks: int = 0
+
+    # -- recording (dumb appends) ----------------------------------------
+
+    def record_edge(self, chain_id: int, structure_id: int, edge_key: Any,
+                    pre_state: Any, observed: Any) -> None:
+        key, target = _split_edge_key(edge_key)
+        kind = _entry_kind(pre_state)
+        self._entries.append({
+            "chain": chain_id,
+            "structure": structure_id,
+            "key": key,
+            "target": target,
+            "kind": kind,
+            "pre": pre_state,
+            "post": _snapshot(target, kind),
+            "observed": observed,
+        })
+
+    def record_ledger_event(self, chain_id: int, structure_id: int,
+                            context_id: Optional[int]) -> None:
+        self._ledger_events.append((chain_id, structure_id, context_id))
+
+    def record_created(self, chain_id: int, structure_id: int) -> None:
+        self._created.append((chain_id, structure_id))
+
+    def record_shadow_sign(self, chain_id: int, sign: int) -> None:
+        """Per-event shadow-vs-null sign, consumed by terminal-wealth
+        commit gating (spec E7, 6.3)."""
+        self._shadow_signs.setdefault(chain_id, []).append(sign)
+
+    # -- accessors ---------------------------------------------------------
+
+    def committed_view(self, structure_id: int) -> Any:
+        """Accessor giving monitors the pre-overlay (committed) state
+        (spec 6.1 masking: ALL uncommitted overlays are masked, whichever
+        chain created them).
+
+        Returns {"created": bool, "pre": {edge descriptor key -> earliest
+        journaled pre-state}}. created=True means the structure was born
+        this episode and has NO committed state at all. Keys absent from
+        "pre" were untouched this episode: their live state IS committed.
+        """
+        pre: dict[Any, Any] = {}
+        for entry in self._entries:  # chronological: first pre wins
+            if entry["structure"] != structure_id:
+                continue
+            if entry["key"] not in pre:
+                pre[entry["key"]] = entry["pre"]
+        created = any(sid == structure_id for _, sid in self._created)
+        return {"created": created, "pre": pre}
+
+    def pending_ledger_events(
+            self, chain_id: Optional[int] = None
+    ) -> list[tuple[int, int, Optional[int]]]:
+        """Journaled attendance events awaiting episode commit (spec E4).
+        The caller applies them to the AttendanceLedger at commit; this
+        accessor is the hand-over channel (recorded implementation
+        choice: the contract's commit_episode -> None leaves no return
+        path, and the journal holds no ledger handle)."""
+        if chain_id is None:
+            return list(self._ledger_events)
+        return [ev for ev in self._ledger_events if ev[0] == chain_id]
+
+    def created_structures(self, chain_id: Optional[int] = None) -> list[int]:
+        """Created-structure tags (spec E7); consulted by re-arbitration
+        cleanup (the journal cannot delete ontology nodes itself)."""
+        if chain_id is None:
+            return [sid for _, sid in self._created]
+        return [sid for cid, sid in self._created if cid == chain_id]
+
+    def shadow_signs(self, chain_id: int) -> list[int]:
+        return list(self._shadow_signs.get(chain_id, []))
+
+    # -- restoration (mechanical inversion, no decisions) ------------------
+
+    def _restore_entry(self, entry: dict[str, Any]) -> None:
+        target = entry["target"]
+        if target is None:
+            return
+        kind = entry["kind"]
+        pre = entry["pre"]
+        post = entry["post"]
+        current = _snapshot(target, kind)
+        if current == post:
+            # This entry is the most recent update on the edge: exact
+            # pre-state restore.
+            if kind == "beta":
+                target.a, target.b = pre
+            elif kind == "ng":
+                target.mu, target.kappa, target.alpha, target.beta = pre
+            elif kind == "w_e":
+                target.w_e = pre
+            return
+        # Interleaved with a later surviving update on the same edge.
+        if kind == "beta":
+            target.a -= post[0] - pre[0]  # count deltas commute: exact
+            target.b -= post[1] - pre[1]
+        elif kind == "w_e":
+            # Odds updates are multiplicative: divide out this entry's
+            # factor (exact), guarding degenerate endpoints.
+            if 0.0 < pre < 1.0 and 0.0 < post < 1.0 \
+                    and 0.0 < target.w_e < 1.0:
+                factor = (post / (1.0 - post)) / (pre / (1.0 - pre))
+                odds = (target.w_e / (1.0 - target.w_e)) / factor
+                target.w_e = odds / (1.0 + odds)
+            else:
+                target.w_e = pre
+        elif kind == "ng":
+            # kappa/alpha deltas commute (exact); mu/beta by delta
+            # subtraction (first-order approximation; counted).
+            target.mu -= post[0] - pre[0]
+            target.kappa -= post[1] - pre[1]
+            target.alpha -= post[2] - pre[2]
+            target.beta -= post[3] - pre[3]
+            self.approx_ng_rollbacks += 1
+
+    def _drop_chain(self, chain_id: int,
+                    structure_id: Optional[int] = None) -> None:
+        def keep_entry(e: dict[str, Any]) -> bool:
+            if e["chain"] != chain_id:
+                return True
+            return structure_id is not None and e["structure"] != structure_id
+
+        self._entries = [e for e in self._entries if keep_entry(e)]
+        self._ledger_events = [
+            ev for ev in self._ledger_events
+            if ev[0] != chain_id
+            or (structure_id is not None and ev[1] != structure_id)]
+        self._created = [
+            t for t in self._created
+            if t[0] != chain_id
+            or (structure_id is not None and t[1] != structure_id)]
+        if structure_id is None:
+            self._shadow_signs.pop(chain_id, None)
+
+    # -- contract mutations ------------------------------------------------
+
+    def rollback_chain(self, chain_id: int,
+                       structure_id: Optional[int] = None) -> None:
+        """Exact conjugate rollback for reassign/bifurcate (spec E7):
+        restore this chain's journaled generality updates (optionally
+        only those on structure_id) in reverse chronological order and
+        drop its entries. Deleting structures the chain created is the
+        caller's duty (see created_structures)."""
+        selected = [
+            e for e in self._entries
+            if e["chain"] == chain_id
+            and (structure_id is None or e["structure"] == structure_id)]
+        for entry in reversed(selected):
+            self._restore_entry(entry)
+        self._drop_chain(chain_id, structure_id)
+
+    def commit_episode(self, gating: dict[int, bool]) -> None:
+        """Commit all overlays under final interpretations (spec E7, 9).
+        gating maps chain_id -> (W_end > 0): a gated chain's generality
+        updates are rolled back (instance-only commit, spec 6.3); the
+        contract's per-chain bool forces whole-chain granularity here --
+        callers wanting the spec's shadow-favored-channel granularity
+        roll back selectively via rollback_chain first (recorded
+        implementation choice). Ungated overlays become committed state
+        by forgetting their journal entries (updates are already live)."""
+        for chain_id, gated in gating.items():
+            if gated:
+                selected = [e for e in self._entries
+                            if e["chain"] == chain_id]
+                for entry in reversed(selected):
+                    self._restore_entry(entry)
+        self._entries = []
+        self._ledger_events = []
+        self._created = []
+        self._shadow_signs = {}

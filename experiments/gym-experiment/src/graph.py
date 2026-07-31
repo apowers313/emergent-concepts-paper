@@ -1,0 +1,441 @@
+"""Node species and the ontology container (spec 1, E4, E5; arch graph.py).
+
+Dumb containers + accessors only; no decision logic. Matching, acquisition,
+monitors etc. operate ON these structures from their own modules.
+
+Node-species mapping onto spec 1.1 (so every tex primitive is accounted
+for):
+  - Feature: an entry of a FeatureMap (type -> (present, value)); features
+    are observations, not stored graph nodes.
+  - FeatureGroup (= ConceptInstance, "token"): LearnerToken on arrival;
+    InstanceRecord when retained on a Concept.
+  - Concept: the Concept dataclass below.
+  - Context: the ContextNode dataclass below (membership count ladders per
+    E5, pooled relation ValueEdges per E6, episodic successor edges,
+    Significance ValueEdge per spec 4.1).
+  - ContextRelationship: the relation slots ARE the ContextNode containers
+    (member_ladders and relation_edges); no direct Concept-Context
+    membership edge exists (contexts aggregate relationship state).
+  - Transform: the Transform dataclass below, keyed to (Concept, Context)
+    by living in Concept.transforms[(context_id, transform_type)].
+  - Episodic Timeline: ContextNode.successors, keyed by
+    (action_label, successor_context_id) with Beta counts.
+  - Valence: ContextNode.significance, an ordinary sculpted ValueEdge
+    (spec 4.1 "significance is sculpted, not flagged").
+  - PresenceEdge / ValueEdge: BetaCount / NGSummary / ValueEdge from
+    edges.py (spec 1.1); this module only stores them.
+
+The AttendanceLedger implements spec E4 exactly: decayed, deduplicated
+Good-Turing masses, p_new = (N1~+1)/(n~+2), tempered assignment priors,
+per-context sub-ledgers with hierarchical smoothing, lazy decay per
+attendance event on the shared global attendance clock (IC-16), N1~ keyed
+to acquisition recency (spec 8.2 sign fix), merge re-accounting (spec 8.3).
+
+ASCII only. Python 3.10. numpy not required here (math suffices).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field, fields as dc_fields, is_dataclass
+from typing import Any, Optional
+
+from .interfaces import FeatureMap
+
+try:
+    # The functional conjugate classes (edges.py implements the interfaces
+    # section 5 signatures with real math).
+    from .edges import BetaCount, NGSummary, ValueEdge
+except ImportError:  # edges.py not built yet; fall back to the contract
+    from .interfaces import BetaCount, NGSummary, ValueEdge
+
+
+# =========================================================================
+# Node species (interfaces section 7; spec 1.1)
+# =========================================================================
+
+
+@dataclass
+class InstanceRecord:
+    """One retained instance: observed FeatureMap + tick + chain id.
+    Capped FIFO at 64 per concept (IC-7; enforced by the writer, not
+    here); merge-test evidence and journal rollback scope (spec E7,
+    8.3). transform_outcomes: per transform type, the last resolved
+    delta for this instance (merge test evidence basis spans behavior,
+    spec 8.3)."""
+
+    tick: int
+    chain_id: int
+    features: FeatureMap = field(default_factory=dict)
+    transform_outcomes: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class Transform:
+    """Recorded change keyed to (Concept, Context) (spec 1.1): presence
+    Beta on the (C, K) edge, one NGSummary per delta channel.
+    last_used_tick supports the spec 7.1 tie-break (larger a+b, then
+    recency)."""
+
+    transform_type: str
+    presence: BetaCount = field(default_factory=BetaCount)
+    channels: dict[str, NGSummary] = field(default_factory=dict)
+    last_used_tick: int = 0
+
+
+@dataclass
+class Concept:
+    """spec 1.1 Concept; arch graph.py. alias_of != None marks a merged
+    (absorbed) node -- resolve before scoring (spec 8.3).
+
+    feature_edges: ValueEdges keyed by feature type.
+    transforms: keyed by (context_id, transform_type) (spec 1.1 keying).
+    instances: retained instance records (FIFO cap IC-7).
+    provenance / provenance_counterpart / provenance_tick: the
+      action-provenance tag (spec E8) supporting the fresh-evidence rule.
+    W_C: rollup wealth (spec 6.5). pair_wealth: W_fg accumulators for
+      reification (spec 8.1, 8.4)."""
+
+    concept_id: int
+    feature_edges: dict[str, ValueEdge] = field(default_factory=dict)
+    transforms: dict[tuple[int, str], Transform] = field(default_factory=dict)
+    instances: list[InstanceRecord] = field(default_factory=list)
+    provenance: str = "spawn"  # spawn | split | merge (spec E8 tag)
+    provenance_counterpart: Optional[int] = None
+    provenance_tick: int = 0
+    W_C: float = 0.0  # rollup wealth (spec 6.5)
+    pair_wealth: dict[tuple[str, str], float] = field(default_factory=dict)
+    alias_of: Optional[int] = None
+
+
+@dataclass
+class ContextNode:
+    """spec 1.1 Context + E5/E6; arch graph.py.
+
+    member_ladders: count ladders of BetaCounts per concept id; rung j
+      (list index j-1) = Beta over "a j-th instance of C present given
+      j-1 are" (spec 4.3). A 1-rung ladder is the tex membership edge.
+    relation_edges: pooled relation ValueEdges keyed by (concept_a,
+      concept_b, relation_type), same-concept pairs pooled (spec E6/4.3).
+    successors: episodic before/after edges keyed by (action_label or
+      None, successor_context_id) with Beta counts (spec 1.1 timeline).
+    significance: sculpted valence ValueEdge (spec 4.1)."""
+
+    context_id: int
+    member_ladders: dict[int, list[BetaCount]] = field(default_factory=dict)
+    relation_edges: dict[tuple[int, int, str], ValueEdge] = field(default_factory=dict)
+    successors: dict[tuple[Optional[str], int], BetaCount] = field(default_factory=dict)
+    significance: Optional[ValueEdge] = None
+    alias_of: Optional[int] = None
+
+
+# =========================================================================
+# The attendance ledger (spec E4, 8.2, 8.3; IC-16)
+# =========================================================================
+
+
+class _AttendanceClock:
+    """The global attendance-event clock (spec E4 decay clock). One
+    instance is shared by the concept and context ledgers of an Ontology
+    so all masses decay on the same clock."""
+
+    def __init__(self) -> None:
+        self.events: int = 0
+
+
+class AttendanceLedger:
+    """spec E4: decayed, deduplicated Good-Turing masses; scoped per
+    structure kind (concepts and contexts have separate ledgers).
+    Decay is lazy exponent bookkeeping per IC-16: every stored mass
+    carries the clock stamp of its last write and is read as
+    raw * rho_ret^(events - stamp). Exact, O(1) per read, no drift.
+
+    Per-structure entry fields (private dicts):
+      a_raw/a_stamp  decayed attendance a~_C (floored at 1 on read);
+      att            undecayed attendance count (bookkeeping att_C, E4);
+      created_stamp  clock time of acquisition (N1~ recency keying, 8.2);
+      n1_held        whether this structure's singleton mass is still in
+                     N1~ (removed on second attendance or merge);
+      n1_ctx         context holding its per-context singleton mass.
+    """
+
+    def __init__(self, rho_ret: float = 0.99,
+                 clock: Optional[_AttendanceClock] = None) -> None:
+        self.rho_ret = rho_ret
+        self.clock = clock if clock is not None else _AttendanceClock()
+        self._n_raw = 0.0
+        self._n_stamp = 0
+        self._n1_raw = 0.0
+        self._n1_stamp = 0
+        # structure_id -> entry dict (see class docstring)
+        self._structures: dict[int, dict[str, Any]] = {}
+        # context_id -> {"n_raw", "n_stamp", "n1_raw", "n1_stamp"}
+        self._contexts: dict[int, dict[str, Any]] = {}
+
+    # -- lazy-decay helpers (IC-16) --------------------------------------
+
+    def _decayed(self, raw: float, stamp: int) -> float:
+        return raw * self.rho_ret ** (self.clock.events - stamp)
+
+    def _n_now(self) -> float:
+        return self._decayed(self._n_raw, self._n_stamp)
+
+    def _n1_now(self) -> float:
+        return max(0.0, self._decayed(self._n1_raw, self._n1_stamp))
+
+    def _a_eff(self, structure_id: int) -> float:
+        """a~_C floored at 1 (spec E4/ledger: the plasticity floor equals
+        the freshly-acquired state). Unknown structures read the floor."""
+        s = self._structures.get(structure_id)
+        if s is None:
+            return 1.0
+        return max(1.0, self._decayed(s["a_raw"], s["a_stamp"]))
+
+    def _Z(self) -> float:
+        """Z = sum over live structures of (a~_C + 1) (spec E4). Computed
+        by summation on read (see implementation-choices, graph.py entry:
+        decision-identical to the spec's incremental maintenance at
+        experiment scale)."""
+        return sum(self._a_eff(sid) for sid in self._structures) \
+            + float(len(self._structures))
+
+    def _remove_n1_contribution(self, entry: dict[str, Any]) -> None:
+        """Remove this structure's decayed singleton contribution from
+        N1~ (and its per-context sub-ledger mass, if attributed)."""
+        if not entry["n1_held"]:
+            return
+        contrib = self.rho_ret ** (self.clock.events - entry["created_stamp"])
+        self._n1_raw = max(0.0, self._n1_now() - contrib)
+        self._n1_stamp = self.clock.events
+        ctx_id = entry["n1_ctx"]
+        if ctx_id is not None and ctx_id in self._contexts:
+            ctx = self._contexts[ctx_id]
+            ctx["n1_raw"] = max(
+                0.0, self._decayed(ctx["n1_raw"], ctx["n1_stamp"]) - contrib)
+            ctx["n1_stamp"] = self.clock.events
+        entry["n1_held"] = False
+        entry["n1_ctx"] = None
+
+    def _register(self, structure_id: int, n1_held: bool) -> dict[str, Any]:
+        entry = {
+            "a_raw": 0.0,
+            "a_stamp": self.clock.events,
+            "att": 0,
+            "created_stamp": self.clock.events,
+            "n1_held": n1_held,
+            "n1_ctx": None,
+        }
+        self._structures[structure_id] = entry
+        return entry
+
+    def _context_entry(self, context_id: int) -> dict[str, Any]:
+        ctx = self._contexts.get(context_id)
+        if ctx is None:
+            ctx = {"n_raw": 0.0, "n_stamp": self.clock.events,
+                   "n1_raw": 0.0, "n1_stamp": self.clock.events}
+            self._contexts[context_id] = ctx
+        return ctx
+
+    # -- contract methods (interfaces section 7) -------------------------
+
+    def p_new(self) -> float:
+        """(N1~ + 1)/(n~ + 2) (spec E4, ledger)."""
+        return (self._n1_now() + 1.0) / (self._n_now() + 2.0)
+
+    def p_new_in_context(self, context_id: int) -> float:
+        """Hierarchical smoothing (N1~_X + 2*p_new)/(n~_X + 2)
+        (spec 4.1, arch)."""
+        p_global = self.p_new()
+        ctx = self._contexts.get(context_id)
+        if ctx is None:
+            return p_global  # (0 + 2*p_new)/(0 + 2)
+        n_x = self._decayed(ctx["n_raw"], ctx["n_stamp"])
+        n1_x = max(0.0, self._decayed(ctx["n1_raw"], ctx["n1_stamp"]))
+        return (n1_x + 2.0 * p_global) / (n_x + 2.0)
+
+    def prior_weight(self, structure_id: int) -> float:
+        """log[(1 - p_new)*(a~_C + 1)/Z], a~ floored at 1 (spec 3.1)."""
+        a_eff = self._a_eff(structure_id)
+        z = max(self._Z(), a_eff + 1.0)  # guard: unregistered structure
+        return math.log((1.0 - self.p_new()) * (a_eff + 1.0) / z)
+
+    def on_created(self, structure_id: int) -> None:
+        """N1~ increment keyed to acquisition recency (spec E4/8.2). Not
+        an attendance event: the clock does not advance; the founding
+        binding arrives separately via on_first_binding."""
+        self._register(structure_id, n1_held=True)
+        self._n1_raw = self._n1_now() + 1.0
+        self._n1_stamp = self.clock.events
+
+    def on_first_binding(self, structure_id: int,
+                         context_id: Optional[int]) -> None:
+        """Attendance event: first binding of a tracked instance to this
+        structure within an encounter (spec E4). Advances the shared
+        global clock (all masses decay one step, IC-16), then increments
+        n~, a~_C, att, and the per-context sub-ledger. Second-ever
+        attendance removes the structure's N1~ mass (spec E4/8.2:
+        recognizing a known kind is evidence AGAINST missing mass).
+
+        Deferral discipline: callers journal these events during the
+        encounter (Journal.record_ledger_event) and invoke this method at
+        episode commit (spec E4); the ledger itself applies immediately.
+        """
+        self.clock.events += 1
+        entry = self._structures.get(structure_id)
+        if entry is None:
+            # Defensive registration (no N1~ mass: it was not minted by
+            # an acquisition this ledger saw).
+            entry = self._register(structure_id, n1_held=False)
+        self._n_raw = self._n_now() + 1.0
+        self._n_stamp = self.clock.events
+        entry["a_raw"] = self._decayed(entry["a_raw"], entry["a_stamp"]) + 1.0
+        entry["a_stamp"] = self.clock.events
+        entry["att"] += 1
+        if context_id is not None:
+            ctx = self._context_entry(context_id)
+            ctx["n_raw"] = self._decayed(ctx["n_raw"], ctx["n_stamp"]) + 1.0
+            ctx["n_stamp"] = self.clock.events
+        if entry["att"] == 1 and entry["n1_held"] and context_id is not None:
+            # Attribute the singleton mass to the context of first sight.
+            contrib = self.rho_ret ** (
+                self.clock.events - entry["created_stamp"])
+            ctx = self._context_entry(context_id)
+            ctx["n1_raw"] = max(
+                0.0, self._decayed(ctx["n1_raw"], ctx["n1_stamp"])) + contrib
+            ctx["n1_stamp"] = self.clock.events
+            entry["n1_ctx"] = context_id
+        if entry["att"] >= 2:
+            self._remove_n1_contribution(entry)
+
+    def merge_reaccount(self, survivor_id: int, absorbed_id: int) -> None:
+        """Merge re-accounting (spec 8.3, E4): the spawn is reclassified
+        non-novel -- the absorbed structure's singleton mass leaves N1~
+        (restoring N1~ to its pre-spawn value), its attendance mass
+        transfers to the survivor, and it leaves Z (the effective
+        structure count falls). If the transfer gives the survivor a
+        second attendance, the survivor's own N1~ mass is removed too
+        (the spawn's founding binding was really a re-attendance)."""
+        absorbed = self._structures.pop(absorbed_id, None)
+        if absorbed is None:
+            return
+        self._remove_n1_contribution(absorbed)
+        survivor = self._structures.get(survivor_id)
+        if survivor is None:
+            survivor = self._register(survivor_id, n1_held=False)
+        survivor["a_raw"] = (
+            self._decayed(survivor["a_raw"], survivor["a_stamp"])
+            + self._decayed(absorbed["a_raw"], absorbed["a_stamp"]))
+        survivor["a_stamp"] = self.clock.events
+        survivor["att"] += absorbed["att"]
+        if survivor["att"] >= 2:
+            self._remove_n1_contribution(survivor)
+
+    # -- dump (for Ontology.dump) ----------------------------------------
+
+    def _dump(self) -> dict:
+        return {
+            "rho_ret": self.rho_ret,
+            "clock_events": self.clock.events,
+            "n_tilde": self._n_now(),
+            "n1_tilde": self._n1_now(),
+            "p_new": self.p_new(),
+            "Z": self._Z(),
+            "structures": {
+                str(sid): {
+                    "a_eff": self._a_eff(sid),
+                    "att": e["att"],
+                    "created_stamp": e["created_stamp"],
+                    "n1_held": e["n1_held"],
+                }
+                for sid, e in self._structures.items()
+            },
+            "contexts": {
+                str(cid): {
+                    "n_x": self._decayed(c["n_raw"], c["n_stamp"]),
+                    "n1_x": max(0.0, self._decayed(c["n1_raw"],
+                                                   c["n1_stamp"])),
+                }
+                for cid, c in self._contexts.items()
+            },
+        }
+
+
+# =========================================================================
+# The ontology container (interfaces section 7; arch graph.py)
+# =========================================================================
+
+
+def _key_str(key: Any) -> str:
+    """JSON-able dict key: tuples become 'a|b|c'."""
+    if isinstance(key, tuple):
+        return "|".join(str(part) for part in key)
+    return str(key)
+
+
+def _to_jsonable(obj: Any) -> Any:
+    """Plain-dict conversion for ontology.json (arch 3.2)."""
+    if is_dataclass(obj) and not isinstance(obj, type):
+        return {f.name: _to_jsonable(getattr(obj, f.name))
+                for f in dc_fields(obj)}
+    if isinstance(obj, dict):
+        return {_key_str(k): _to_jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_to_jsonable(v) for v in obj]
+    if isinstance(obj, (str, int, float, bool)) or obj is None:
+        return obj
+    return repr(obj)
+
+
+class Ontology:
+    """Container: concepts, contexts, ledgers, id allocation (arch).
+    The two ledgers share one global attendance clock (spec E4)."""
+
+    def __init__(self, rho_ret: float = 0.99) -> None:
+        self._clock = _AttendanceClock()
+        self.concepts: dict[int, Concept] = {}
+        self.contexts: dict[int, ContextNode] = {}
+        self.concept_ledger = AttendanceLedger(rho_ret, self._clock)
+        self.context_ledger = AttendanceLedger(rho_ret, self._clock)
+        self._next_concept_id = 1
+        self._next_context_id = 1
+
+    def resolve(self, concept_id: int) -> int:
+        """Follow alias pointers to the surviving node (spec 8.3)."""
+        seen: set[int] = set()
+        while True:
+            node = self.concepts.get(concept_id)
+            if node is None or node.alias_of is None:
+                return concept_id
+            if concept_id in seen:  # defensive: aliasing never cycles
+                return concept_id
+            seen.add(concept_id)
+            concept_id = node.alias_of
+
+    def live_concepts(self) -> list[Concept]:
+        """All non-alias concepts (reference full-scan candidate set,
+        IC-5)."""
+        return [c for c in self.concepts.values() if c.alias_of is None]
+
+    def new_concept_id(self) -> int:
+        cid = self._next_concept_id
+        self._next_concept_id += 1
+        return cid
+
+    def new_context_id(self) -> int:
+        kid = self._next_context_id
+        self._next_context_id += 1
+        return kid
+
+    def dump(self) -> dict:
+        """Plain-dict JSON-able snapshot for ontology.json (arch 3.2)."""
+        return {
+            "clock_events": self._clock.events,
+            "next_concept_id": self._next_concept_id,
+            "next_context_id": self._next_context_id,
+            "concepts": {str(cid): _to_jsonable(c)
+                         for cid, c in self.concepts.items()},
+            "contexts": {str(kid): _to_jsonable(k)
+                         for kid, k in self.contexts.items()},
+            "concept_ledger": self.concept_ledger._dump(),
+            "context_ledger": self.context_ledger._dump(),
+        }

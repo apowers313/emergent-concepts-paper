@@ -1,0 +1,505 @@
+"""acquisition: the birth table and the escape-locus ladder
+(spec Section 5; arch module acquisition.py; interfaces Section 12).
+
+THE LADDER (spec 5.1, smallest-structure-first): EDGE (feature edge,
+relation ValueEdge, count rung) < TRANSFORM < CONCEPT < CONTEXT.
+escape_locus() is the single dispatch point called at snapshot close:
+acquire the unique SMALLEST structure whose acquisition turns the
+failing term positive; a larger structure only when every smaller locus
+is already explained. Operationally the spec's own conditions realize
+the ordering: edges fire only on SUCCESSFUL matches (novelty winning
+means no successful match, so no edge locus); transforms only when
+concept and context are fine; a concept only when no interpretation
+beats novelty; a context only when the concepts are fine and nu_K wins.
+
+THE BIRTH TABLE (spec 5.2, exact founding states; all presence counts
+include the innate Beta(1,1)):
+  row 2  feature ValueEdge: presence (1,1) + retained-instance tally
+         INCLUDING the current datum (founding (2,1); on-match with
+         m_inst prior instances lacking f: (2, 1+m_inst)); w_e = pi_f;
+         NG = novelty-prior posterior under the founding datum =
+         (x, 1, 1, sigma_f^2).
+  row 3  pure PresenceEdge ((C,K)->transform, instance edge): (2,1).
+  row 4  transform delta edge: NG = (d, 1, 1, 2*sigma_f^2) (a delta is
+         a difference of two readings); delta base measure Uniform(2R).
+  row 5  concept: node + row-2 edges for every present feature +
+         instance record; ledger first attendance + N1~ increment;
+         context membership/relation writes follow the same snapshot's
+         context verdict (IC-15).
+  row 6  context: member count-ladder rungs at (2,1) (innate (1,1) +
+         founding snapshot tally); relation ValueEdges datum-seeded per
+         row 2 (relation extractor sigma); episodic/action edge from
+         the predecessor and the Significance seed are the CALLER's
+         writes (IC-20e -- this function's contract signature carries
+         neither predecessor nor valence).
+
+COST ACCOUNTING (spec 5.3): the acquired structure IS the winning
+hypothesis's posterior, so the model cost of acquisition is exactly the
+novelty prior it overcame: log(1/p_new) - log(1+|v|/v0) (helper
+_acquisition_cost below); it is the negation of the novelty weight
+already logged on NoveltyWon.score_novelty. Tier-1 structures (edges,
+rungs, transforms) carry no certificate and need none: their influence
+is bounded by provenance weights and smoothed criteriality.
+
+Implementation choices recorded as IC-20 in implementation-choices.md.
+
+ASCII only. Python 3.10. Learner-side: never imports gym_api, gyms/,
+harness, or analysis.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Optional
+
+from .interfaces import (
+    ContextAcquired,
+    EdgeAcquired,
+    EventRecord,
+    LearnerToken,
+    NoveltyWon,
+    RelationObs,
+    TransformAcquired,
+    Verdict,
+)
+
+# Sibling-module classes with a staged-build fallback (IC-20f): the
+# concrete classes live in edges.py / graph.py per the contract; until
+# those land, the contract dataclasses in interfaces.py carry the same
+# fields, and every founding state below is written by explicit field
+# values (the spec 5.2 rows verbatim), never through class methods.
+try:
+    from .edges import BetaCount, NGSummary, ValueEdge
+except ImportError:  # staged build: edges.py not yet present
+    from .interfaces import BetaCount, NGSummary, ValueEdge
+try:
+    from .graph import Concept, ContextNode, InstanceRecord, Transform
+except ImportError:  # staged build: graph.py not yet present
+    from .interfaces import Concept, ContextNode, InstanceRecord, Transform
+
+# Scene-level acquisitions (relation edges, count rungs, contexts) have
+# no owning chain; journal records use this sentinel (IC-20d).
+SCENE_CHAIN_ID = -1
+
+
+def _acquisition_cost(p_new: float, valence: float, v0: float) -> float:
+    """spec 5.3: model cost = the novelty prior overcome =
+    log(1/p_new) - log(1+|v|/v0) (the valence shift lowers the cost)."""
+    return math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
+
+
+def _canonical_rel_key(key: tuple[int, int, str]) -> tuple[int, int, str]:
+    """Pooled relation key: unordered concept pair, canonical order
+    (min, max); same-concept pairs pool automatically (spec 4.3)."""
+    ca, cb, rtype = key
+    return (min(ca, cb), max(ca, cb), rtype)
+
+
+# =========================================================================
+# The birth table (spec 5.2) as constructor functions
+# =========================================================================
+
+
+def acquire_feature_edge(concept: Concept, ftype: str,
+                         value: Optional[float], background,
+                         journal, chain_id: int, tick: int) -> None:
+    """Birth-table row 2 on a successful match's unexplained present
+    feature (spec 5.1 first rung; no test -- liberal acquisition is safe
+    because influence is bounded by w_e).
+
+    Presence = innate (1,1) + presence/absence tally of ftype over C's
+    retained instances INCLUDING the current one. CONVENTION: the caller
+    invokes this BEFORE appending the current instance record, so the
+    current datum is counted present here exactly once (IC-20a):
+    founding (2,1); on-match with m_inst prior instances lacking f gives
+    (2, 1+m_inst), automatically skeptical in proportion to history."""
+    n_present = 0
+    n_absent = 0
+    for rec in concept.instances:
+        present, _ = rec.features.get(ftype, (False, None))
+        if present:
+            n_present += 1
+        else:
+            n_absent += 1
+    presence = BetaCount(a=1.0 + n_present + 1.0, b=1.0 + n_absent)
+    ng = None
+    if value is not None:
+        sigma = background.sigma_f(ftype)
+        # NG = novelty-prior posterior under the founding datum (row 2)
+        ng = NGSummary(mu=value, kappa=1.0, alpha=1.0, beta=sigma * sigma)
+    edge = ValueEdge(presence=presence, ng=ng,
+                     w_e=background.pi_f(ftype), last_touch_event=tick)
+    concept.feature_edges[ftype] = edge
+    # pre_state None marks a created structure (rollback = delete)
+    journal.record_edge(chain_id, concept.concept_id,
+                        ("feature", ftype), None, value)
+
+
+def acquire_relation_edge(context: ContextNode, key: tuple[int, int, str],
+                          value: float, background,
+                          journal, chain_id: int, tick: int) -> None:
+    """Birth-table row 2 with the relation extractor's sigma: a relation
+    ValueEdge into the committed context (spec 5.1 EDGE rung "including
+    new relation ValueEdges within an EXISTING context"; IC-10, IC-15).
+
+    Keys are canonicalized for pooling. If the pooled edge already
+    exists (a second same-key measurement in one snapshot among pooled
+    same-concept pairs), the datum FOLDS: one verbatim NG update and one
+    presence confirmation, journaled with pre-states (IC-20b)."""
+    key = _canonical_rel_key(key)
+    rtype = key[2]
+    sigma = background.sigma_f(rtype)
+    existing = context.relation_edges.get(key)
+    if existing is not None:
+        pre_ng = None
+        if existing.ng is not None:
+            pre_ng = existing.ng.update(value, sigma)
+        pre_presence = existing.presence.observe(True)
+        journal.record_edge(chain_id, context.context_id,
+                            ("relation", key), (pre_presence, pre_ng), value)
+        return
+    edge = ValueEdge(
+        presence=BetaCount(a=2.0, b=1.0),
+        ng=NGSummary(mu=value, kappa=1.0, alpha=1.0, beta=sigma * sigma),
+        w_e=background.pi_f(rtype),
+        last_touch_event=tick,
+    )
+    context.relation_edges[key] = edge
+    journal.record_edge(chain_id, context.context_id,
+                        ("relation", key), None, value)
+
+
+def acquire_count_rung(context: ContextNode, concept_id: int, rung: int,
+                       journal, chain_id: int, tick: int) -> None:
+    """Birth-table row 6 rung state: missing ladder rung(s) one-shot
+    (spec 4.3: "first sight of count k creates rungs 1..k one-shot; a
+    later k+1-th instance acquires rung k+1"). Each new rung is (2,1) =
+    innate (1,1) + the founding snapshot tally. The cheapest rung of the
+    acquisition ladder: an edge."""
+    ladder = context.member_ladders.setdefault(concept_id, [])
+    while len(ladder) < rung:
+        ladder.append(BetaCount(a=2.0, b=1.0))
+        journal.record_edge(chain_id, context.context_id,
+                            ("rung", concept_id, len(ladder)), None, None)
+
+
+def acquire_transform(concept: Concept, context_id: int,
+                      transform_type: str, deltas: dict[str, float],
+                      background, journal,
+                      chain_id: int, tick: int,
+                      mispredicting: Optional[Transform] = None) -> Transform:
+    """Birth-table rows 3+4: transform one-shot on an unexplained delta
+    (spec 5.1). Presence on the (C,K) edge = (2,1) -- predictive 2/3, so
+    a fresh transform fires on the very next encounter via argmax (no
+    dead zone). Each delta channel: NG = (d, 1, 1, 2*sigma_f^2). If an
+    existing transform mispredicted, it takes the b += 1 debit AND the
+    observed transform is acquired alongside; the smoothed birth state
+    2/3 keeps a debited incumbent (e.g. (10,2) -> 0.83) above a fresh
+    rival, curing the one-noisy-frame flip."""
+    if mispredicting is not None:
+        pre = (mispredicting.presence.a, mispredicting.presence.b)
+        mispredicting.presence.b += 1.0  # the debit (spec 5.1)
+        journal.record_edge(
+            chain_id, concept.concept_id,
+            ("transform_debit", context_id, mispredicting.transform_type),
+            pre, None)
+    channels = {}
+    for ftype, d in deltas.items():
+        sigma = background.sigma_f(ftype)
+        channels[ftype] = NGSummary(mu=d, kappa=1.0, alpha=1.0,
+                                    beta=2.0 * sigma * sigma)
+    t = Transform(transform_type=transform_type,
+                  presence=BetaCount(a=2.0, b=1.0),
+                  channels=channels, last_used_tick=tick)
+    # RIVALS OF ONE TYPE COEXIST (spec 5.1: "the observed transform is
+    # acquired ALONGSIDE" the debited incumbent, and spec 7.1 selects by
+    # argmax over smoothed criteriality WITHIN a type -- both are empty
+    # if a fresh transform overwrites its own type's incumbent). The
+    # contract keys Concept.transforms by tuple[int, str], so the second
+    # element carries a rival discriminator while Transform.transform_type
+    # stays the semantic type that 7.1 groups by. Integration fix IG-4.
+    key = (context_id, transform_type)
+    n = 1
+    while key in concept.transforms:
+        n += 1
+        key = (context_id, "%s#%d" % (transform_type, n))
+    concept.transforms[key] = t
+    journal.record_edge(chain_id, concept.concept_id,
+                        ("transform", key[0], key[1]),
+                        None, dict(deltas))
+    return t
+
+
+def acquire_concept(token: LearnerToken, ontology,
+                    background, journal,
+                    chain_id: int, tick: int) -> Concept:
+    """Birth-table row 5: the acquired structure IS the winning novelty
+    hypothesis's posterior (spec 5.2). Row-2 edges for every present
+    feature (founding (2,1), w_e = pi_f, NG = the one-datum novelty
+    posterior (x, 1, 1, sigma_f^2)); the founding instance record (the
+    instance edge, row 3 semantics); absent types remain implicit in the
+    background, which the same event sculpts (learner step 1). The
+    ledger records the acquisition as the concept's first attendance and
+    its N1~ increment (E4). Membership and relation edges into the
+    committed context follow the same snapshot's context verdict
+    (IC-15), via the scene-level escape_locus call."""
+    cid = ontology.new_concept_id()
+    concept = Concept(concept_id=cid)
+    concept.provenance = "spawn"
+    concept.provenance_tick = tick
+    for ftype, (present, value) in token.features.items():
+        if not present:
+            continue
+        ng = None
+        if value is not None:
+            sigma = background.sigma_f(ftype)
+            ng = NGSummary(mu=value, kappa=1.0, alpha=1.0,
+                           beta=sigma * sigma)
+        concept.feature_edges[ftype] = ValueEdge(
+            presence=BetaCount(a=2.0, b=1.0), ng=ng,
+            w_e=background.pi_f(ftype), last_touch_event=tick)
+    concept.instances.append(InstanceRecord(
+        tick=tick, chain_id=chain_id, features=dict(token.features)))
+    ontology.concepts[cid] = concept
+    ontology.concept_ledger.on_created(cid)
+    # first attendance; committed context unknown at birth (IC-15)
+    ontology.concept_ledger.on_first_binding(cid, None)
+    journal.record_created(chain_id, cid)
+    journal.record_ledger_event(chain_id, cid, None)
+    return concept
+
+
+def acquire_context(verdicts: list[Verdict], relations: list[RelationObs],
+                    ontology, background,
+                    journal, tick: int) -> ContextNode:
+    """Birth-table row 6: one-shot context when nu_K wins the 4.1 argmax
+    (spec 5.1 last rung). Member count-ladder rungs 1..k_C at (2,1) for
+    the observed multiplicities; relation ValueEdges datum-seeded per
+    row 2 (pooled canonical keys; extra same-key measurements fold).
+    The episodic + action edge from the predecessor and the Significance
+    ValueEdge (if a valence signal is present) are written by the CALLER
+    at snapshot-close step e (IC-20e): this signature carries neither
+    the predecessor nor the valence."""
+    kid = ontology.new_context_id()
+    context = ContextNode(context_id=kid)
+    tok2c: dict[int, int] = {}
+    counts: dict[int, int] = {}
+    for v in verdicts:
+        cid = v.interpretation.concept_id
+        if cid is None:
+            continue
+        cid = ontology.resolve(cid)
+        tok2c[v.token_idx] = cid
+        counts[cid] = counts.get(cid, 0) + 1
+    for cid, k in counts.items():
+        context.member_ladders[cid] = [
+            BetaCount(a=2.0, b=1.0) for _ in range(k)]
+    for r in relations:
+        ca = tok2c.get(r.i)
+        cb = tok2c.get(r.j)
+        if ca is None or cb is None:
+            continue
+        acquire_relation_edge(context, (ca, cb, r.name), r.value,
+                              background, journal, SCENE_CHAIN_ID, tick)
+    ontology.contexts[kid] = context
+    ontology.context_ledger.on_created(kid)
+    ontology.context_ledger.on_first_binding(kid, None)
+    journal.record_created(SCENE_CHAIN_ID, kid)
+    journal.record_ledger_event(SCENE_CHAIN_ID, kid, None)
+    return context
+
+
+# =========================================================================
+# The escape-locus ladder (spec 5.1) -- the single dispatch point
+# =========================================================================
+
+
+def _normalize(unexplained: dict[int, Any]) -> dict[int, Any]:
+    """Accept learner.py's LC-5 payload shape as well as this module's
+    IC-20c shape (integration, IC-20h). Pure re-shaping: every locus is
+    preserved, none is invented.
+
+      features      {ftype: value}          -> [(ftype, value), ...]
+      deltas        {ftype: delta}          -> one transform locus per
+                                              channel, transform_type =
+                                              the channel name (MM-7's
+                                              convention: an outcome key
+                                              is both transform type and
+                                              delta channel), mispredicting
+                                              taken from the sibling dict
+      missing_rungs {cid: [rung, ...]}      -> count_rungs [(cid, max)]"""
+    out: dict[int, Any] = {}
+    scene = dict(unexplained.get(-1, {}) or {})
+    ctx_id = scene.get("context_id")
+    if "missing_rungs" in scene and "count_rungs" not in scene:
+        scene["count_rungs"] = [
+            (cid, max(rungs)) for cid, rungs
+            in sorted((scene.get("missing_rungs") or {}).items())
+            if rungs]
+    if -1 in unexplained:
+        out[-1] = scene
+    for idx, loc in unexplained.items():
+        if idx < 0:
+            continue
+        loc = dict(loc or {})
+        feats = loc.get("features")
+        if isinstance(feats, dict):
+            loc["features"] = sorted(feats.items())
+        d = loc.get("deltas")
+        if isinstance(d, dict) and "transform_type" not in d:
+            mis = loc.get("mispredicting") or {}
+            loc["transforms"] = [
+                {"transform_type": ftype,
+                 "deltas": {ftype: delta},
+                 "context_id": ctx_id,
+                 "mispredicting": mis.get(ftype)}
+                for ftype, delta in sorted(d.items())]
+        elif isinstance(d, dict):
+            loc["transforms"] = [d]
+        out[idx] = loc
+    return out
+
+
+def escape_locus(verdicts: list[Verdict], unexplained: dict[int, Any],
+                 ontology, background,
+                 journal, tick: int) -> list[EventRecord]:
+    """Smallest-structure-first dispatch at snapshot close: edge <
+    transform < concept < context (spec 5.1). Processes whatever loci
+    the learner localized, strictly in ladder order within one call; the
+    learner may call it more than once per snapshot close as loci become
+    known (step 6c count rungs, step 6d token verdicts, step 6e context
+    verdict per IC-15) -- the payload keys make each call explicit
+    (IC-20c).
+
+    unexplained payload (keys are token_idx >= 0, or -1 = scene level):
+
+      token entry (verdict-aligned by token_idx):
+        "chain_id":  int
+        "concept_id": int  -- the matched concept (edge/transform loci)
+        "features":  [(ftype, value_or_None), ...]      EDGE tier
+        "deltas":    {"transform_type": str,            TRANSFORM tier
+                      "deltas": {ftype: float},
+                      "context_id": int,
+                      "mispredicting": Transform | None}
+        "novel":     {"token": LearnerToken,            CONCEPT tier
+                      "score_novelty": float,
+                      "best_existing_id": int | None,
+                      "best_existing_score": float | None}
+
+      scene entry (key -1):
+        "context_id":  int | None -- committed context for edge writes
+        "relations":   [((ca, cb, rtype), value), ...]  EDGE tier
+        "count_rungs": [(concept_id, k), ...]           EDGE tier
+        "nu_context":  {"score_novelty": float}         CONTEXT tier
+        "scene_relations": [RelationObs, ...] -- for context birth
+      ("relations"/"count_rungs" target the committed incumbent and are
+      mutually exclusive with "nu_context", whose birth writes its own.)
+
+    Emitted NoveltyWon events carry best_existing_id/score: they ARE the
+    near-spawn merge-test trigger (spec ledger: test partner = the
+    argmax runner-up on the founding token); the learner feeds them to
+    merge.near_spawn_test (IC-20c). Verdict interpretations of novelty
+    tokens are patched in place with the born concept id -- the acquired
+    structure is the winning hypothesis, so the verdict resolves to it.
+
+    INTEGRATION (IC-20h): learner.py writes the LC-5 shape of the same
+    payload -- "features" as {ftype: value}, "deltas" as {ftype: delta}
+    with a sibling "mispredicting" {ftype: Transform}, and the scene's
+    rungs as "missing_rungs" {concept_id: [rung, ...]}. _normalize maps
+    that shape onto the schema above before any tier runs; both shapes
+    mean exactly the same acquisitions."""
+    unexplained = _normalize(unexplained)
+    events: list[EventRecord] = []
+    by_token = {v.token_idx: v for v in verdicts}
+    scene = unexplained.get(-1, {})
+    token_items = sorted(
+        (idx, loc) for idx, loc in unexplained.items() if idx >= 0)
+
+    ctx = None
+    ctx_id = scene.get("context_id")
+    if ctx_id is not None:
+        ctx_id = ontology.resolve(ctx_id)
+        ctx = ontology.contexts.get(ctx_id)
+
+    def _concept_of(loc: dict) -> Optional[Concept]:
+        cid = loc.get("concept_id")
+        if cid is None:
+            return None
+        return ontology.concepts.get(ontology.resolve(cid))
+
+    # -- TIER 1: EDGES (feature edges, relation edges, count rungs) ------
+    for idx, loc in token_items:
+        features = loc.get("features")
+        if not features:
+            continue
+        concept = _concept_of(loc)
+        if concept is None:
+            continue
+        chain = loc.get("chain_id", SCENE_CHAIN_ID)
+        for ftype, value in features:
+            acquire_feature_edge(concept, ftype, value, background,
+                                 journal, chain, tick)
+            events.append(EdgeAcquired(
+                tick=tick, concept_id=concept.concept_id,
+                edge_kind="feature", type=ftype))
+    if ctx is not None:
+        for key, value in scene.get("relations", []):
+            acquire_relation_edge(ctx, key, value, background,
+                                  journal, SCENE_CHAIN_ID, tick)
+            events.append(EdgeAcquired(
+                tick=tick, concept_id=ctx.context_id,
+                edge_kind="relation", type=key[2]))
+        for cid, k in scene.get("count_rungs", []):
+            cid = ontology.resolve(cid)
+            had = len(ctx.member_ladders.get(cid, []))
+            acquire_count_rung(ctx, cid, k, journal, SCENE_CHAIN_ID, tick)
+            for j in range(had + 1, k + 1):
+                events.append(EdgeAcquired(
+                    tick=tick, concept_id=ctx.context_id,
+                    edge_kind="rung", type="%d:%d" % (cid, j)))
+
+    # -- TIER 2: TRANSFORMS ----------------------------------------------
+    for idx, loc in token_items:
+        for d in loc.get("transforms") or ():
+            concept = _concept_of(loc)
+            if concept is None:
+                continue
+            ctx_for_t = d.get("context_id")
+            if ctx_for_t is None:
+                ctx_for_t = -1  # context-unknown marginal (MM-7)
+            acquire_transform(concept, ctx_for_t, d["transform_type"],
+                              d["deltas"], background, journal,
+                              loc.get("chain_id", SCENE_CHAIN_ID), tick,
+                              mispredicting=d.get("mispredicting"))
+            events.append(TransformAcquired(
+                tick=tick, concept_id=concept.concept_id,
+                context_id=ctx_for_t,
+                transform_type=d["transform_type"]))
+
+    # -- TIER 3: CONCEPTS (novelty won the token argmax) -----------------
+    for idx, loc in token_items:
+        nv = loc.get("novel")
+        if not nv:
+            continue
+        chain = loc.get("chain_id", SCENE_CHAIN_ID)
+        concept = acquire_concept(nv["token"], ontology, background,
+                                  journal, chain, tick)
+        verdict = by_token.get(idx)
+        if verdict is not None:
+            verdict.interpretation.concept_id = concept.concept_id
+        events.append(NoveltyWon(
+            tick=tick, token_idx=idx, chain_id=chain,
+            new_concept_id=concept.concept_id,
+            score_novelty=nv.get("score_novelty", 0.0),
+            best_existing_id=nv.get("best_existing_id"),
+            best_existing_score=nv.get("best_existing_score")))
+
+    # -- TIER 4: CONTEXT (nu_K won the context argmax) -------------------
+    if scene.get("nu_context"):
+        context = acquire_context(verdicts, scene.get("scene_relations", []),
+                                  ontology, background, journal, tick)
+        events.append(ContextAcquired(
+            tick=tick, context_id=context.context_id,
+            n_members=len(context.member_ladders)))
+
+    return events

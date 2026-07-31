@@ -1,0 +1,351 @@
+"""merge.py -- event-driven absorption with re-accounting and the
+retrospective split test (spec 8.3, 6.5; arch module merge.py;
+interfaces.py Section 15).
+
+Public surface (binding contract): lambda_split_vs_pooled, Hysteresis,
+merge_verdict, apply_merge, near_spawn_test. The retrospective split
+test of spec 6.5 has no public entry point in interfaces.py; it is
+provided as the private _retrospective_split (MM-12).
+
+Sibling learner modules (edges.py, monitors.py helpers) are imported
+lazily so `import src.merge` succeeds during the parallel staged build
+(MM-1). All choices forced by the interfaces are recorded in
+implementation-choices.md entries MM-1..MM-12.
+"""
+
+from __future__ import annotations
+
+import math
+from math import lgamma
+from typing import Any, Optional
+
+from .interfaces import (
+    Background,
+    Concept,
+    InstanceRecord,
+    Journal,
+    MergeEvent,
+    Ontology,
+    SplitEvent,
+)
+
+# IC-7 instance-retention horizon (LearnerConfig.retained_cap default).
+_RETAINED_CAP = 64
+
+
+def _edges():
+    """Lazy sibling import (MM-1)."""
+    from . import edges
+    return edges
+
+
+# =========================================================================
+# Closed-form conjugate marginal likelihoods over records (spec 8.3)
+# =========================================================================
+
+
+def _log_beta_binomial(k: int, n: int) -> float:
+    """Beta(1,1) presence marginal over n records with k presences:
+    k!(n-k)!/(n+1)! (birth-table innate prior, spec 8.3 composition)."""
+    return lgamma(k + 1.0) + lgamma(n - k + 1.0) - lgamma(n + 2.0)
+
+
+def _value_chain(values: list[float], sigma: float, log_p0: float) -> float:
+    """Exact conjugate marginal of a value sequence under the declared
+    novelty prior (kappa0 = 0: founding datum priced by the base
+    measure), computed prequentially by chain rule: birth row then
+    verbatim tex updates with the beta floor (spec 5.2, 8.3)."""
+    if not values:
+        return 0.0
+    ed = _edges()
+    total = log_p0
+    ng = ed.NGSummary.birth(values[0], sigma)
+    for x in values[1:]:
+        total += ng.logpdf(x, sigma)
+        ng.update(x, sigma)
+    return total
+
+
+def _log_ml(records: list[InstanceRecord], background: Background) -> float:
+    """log marginal likelihood of a record set under birth-table priors,
+    spanning the FULL monitor event space the records carry: feature
+    presences and values AND transform outcomes (spec 8.3; relations are
+    absent from InstanceRecord, MM-13)."""
+    n = len(records)
+    if n == 0:
+        return 0.0
+    recs = sorted(records, key=lambda r: (r.tick, r.chain_id))
+    total = 0.0
+    ftypes = sorted({f for r in recs for f, (p, _v) in r.features.items() if p})
+    for ftype in ftypes:
+        k = 0
+        values: list[float] = []
+        for rec in recs:
+            present, val = rec.features.get(ftype, (False, None))
+            if present:
+                k += 1
+                if val is not None:
+                    values.append(val)
+        total += _log_beta_binomial(k, n)
+        try:
+            total += _value_chain(values, background.sigma_f(ftype),
+                                  background.log_p0(ftype))
+        except KeyError:
+            pass
+    ttypes = sorted({t for r in recs for t in r.transform_outcomes})
+    for ttype in ttypes:
+        deltas = [r.transform_outcomes[ttype] for r in recs
+                  if ttype in r.transform_outcomes]
+        total += _log_beta_binomial(len(deltas), n)
+        try:
+            sigma_d = math.sqrt(2.0) * background.sigma_f(ttype)
+            total += _value_chain(deltas, sigma_d,
+                                  background.log_p0_delta(ttype))
+        except KeyError:
+            pass
+    return total
+
+
+def _lambda_records(recs_a: list[InstanceRecord],
+                    recs_b: list[InstanceRecord],
+                    background: Background) -> float:
+    """Lambda = log ML_split - log ML_pooled over two record groups."""
+    pooled = recs_a + recs_b
+    return (_log_ml(recs_a, background) + _log_ml(recs_b, background)
+            - _log_ml(pooled, background))
+
+
+def lambda_split_vs_pooled(a: Concept, b: Concept,
+                           background: Background) -> float:
+    """Lambda over the pair's retained instance records (spec 8.3)."""
+    return _lambda_records(list(a.instances), list(b.instances), background)
+
+
+# =========================================================================
+# Hysteresis and the verdict rule (spec 8.3, ledger)
+# =========================================================================
+
+
+class Hysteresis:
+    """Self-measured hysteresis width: eta = running mean absolute
+    per-encounter increment of Lambda (spec ledger). 0.0 until two
+    observations exist (MM-14)."""
+
+    def __init__(self) -> None:
+        self._prev: Optional[float] = None
+        self._sum_abs = 0.0
+        self._count = 0
+
+    def observe(self, lam: float) -> None:
+        if self._prev is not None:
+            self._sum_abs += abs(lam - self._prev)
+            self._count += 1
+        self._prev = lam
+
+    def eta(self) -> float:
+        if self._count == 0:
+            return 0.0
+        return self._sum_abs / self._count
+
+
+def merge_verdict(lam: float, p_new: float, valence: float, v0: float,
+                  eta: float) -> str:
+    """theta_m = log(1/p_new) - log(1 + |v|/v0); MERGE iff Lambda <
+    theta_m - eta, SPLIT iff Lambda > theta_m + eta, else KEEP -- the
+    dead zone (spec 8.3, ledger)."""
+    theta_m = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
+    if lam < theta_m - eta:
+        return "merge"
+    if lam > theta_m + eta:
+        return "split"
+    return "keep"
+
+
+# =========================================================================
+# Merge mechanics with re-accounting (spec 8.3)
+# =========================================================================
+
+
+def _floor_sigma2(ontology: Ontology, ftype: str,
+                  *extra_edges: Any) -> Optional[float]:
+    """Recover sigma_f^2 for a channel from the floor invariant
+    beta/alpha >= sigma_f^2 (equality at birth and at the plasticity
+    floor): min over the channel's edges (MM-15). apply_merge has no
+    Background handle in the contract, so this derived recovery -- exact
+    whenever any edge of the channel is fresh or floored, otherwise a
+    conservative overestimate -- replaces it."""
+    best: Optional[float] = None
+    candidates = list(extra_edges)
+    for concept in ontology.live_concepts():
+        edge = concept.feature_edges.get(ftype)
+        if edge is not None:
+            candidates.append(edge)
+    for edge in candidates:
+        ng = getattr(edge, "ng", None)
+        if ng is None or ng.kappa < 1.0 or ng.alpha <= 0.0:
+            continue
+        ratio = ng.beta / ng.alpha
+        if best is None or ratio < best:
+            best = ratio
+    return best
+
+
+def apply_merge(ontology: Ontology, survivor_id: int, absorbed_id: int,
+                journal: Journal, tick: int) -> MergeEvent:
+    """Merge mechanics (spec 8.3): Beta counts add per shared edge
+    (observed counts; one innate (1,1) retained, MM-16); NG rebuilt by
+    replaying the tex update over pooled retained instances (falling back
+    to the survivor's summary when retention holds no values); instance
+    stores union (FIFO cap, IC-7); the absorbed node becomes an ALIAS;
+    ledger re-accounting via merge_reaccount (spawn reclassified
+    non-novel, N1~ restored); the merge is stamped as the survivor's
+    action-provenance tag (E8, MM-17). lam/theta_m/eta on the returned
+    event are filled by the caller (near_spawn_test)."""
+    ed = _edges()
+    survivor_id = ontology.resolve(survivor_id)
+    absorbed_id = ontology.resolve(absorbed_id)
+    surv = ontology.concepts[survivor_id]
+    absd = ontology.concepts[absorbed_id]
+
+    pooled = sorted(surv.instances + absd.instances,
+                    key=lambda r: (r.tick, r.chain_id))
+
+    for ftype, edge_a in absd.feature_edges.items():
+        edge_s = surv.feature_edges.get(ftype)
+        if edge_s is None:
+            surv.feature_edges[ftype] = edge_a
+            continue
+        edge_s.presence.a += edge_a.presence.a - 1.0
+        edge_s.presence.b += edge_a.presence.b - 1.0
+        edge_s.w_e = max(edge_s.w_e, edge_a.w_e)
+        values = []
+        for rec in pooled:
+            present, val = rec.features.get(ftype, (False, None))
+            if present and val is not None:
+                values.append(val)
+        if values and (edge_s.ng is not None or edge_a.ng is not None):
+            sigma2 = _floor_sigma2(ontology, ftype, edge_s, edge_a)
+            if sigma2 is not None:
+                sigma = math.sqrt(sigma2)
+                ng = ed.NGSummary.birth(values[0], sigma)
+                for x in values[1:]:
+                    ng.update(x, sigma)
+                edge_s.ng = ng
+
+    for key, tr_a in absd.transforms.items():
+        tr_s = surv.transforms.get(key)
+        if tr_s is None:
+            surv.transforms[key] = tr_a
+            continue
+        tr_s.presence.a += tr_a.presence.a - 1.0
+        tr_s.presence.b += tr_a.presence.b - 1.0
+        for ch, ng_a in tr_a.channels.items():
+            if ch not in tr_s.channels:
+                tr_s.channels[ch] = ng_a
+
+    for pair, w in absd.pair_wealth.items():
+        surv.pair_wealth[pair] = surv.pair_wealth.get(pair, 0.0) + w
+
+    surv.instances = pooled[-_RETAINED_CAP:]
+    absd.instances = []
+    absd.alias_of = survivor_id
+
+    # Action-provenance tag of the merge (spec E8; fresh-evidence rule).
+    surv.provenance = "merge"
+    surv.provenance_counterpart = absorbed_id
+    surv.provenance_tick = tick
+
+    # Critical re-accounting (spec 8.3): spawn reclassified non-novel,
+    # N1~ restored -- p_new tracks the world, not the churn.
+    ontology.concept_ledger.merge_reaccount(survivor_id, absorbed_id)
+
+    return MergeEvent(tick=tick, survivor_id=survivor_id,
+                      absorbed_id=absorbed_id)
+
+
+def _split_created_pair(a: Concept, b: Concept) -> bool:
+    """True when the pair was created by a split/bifurcation of one from
+    the other (action-provenance tags, spec E8)."""
+    return ((a.provenance == "split"
+             and a.provenance_counterpart == b.concept_id)
+            or (b.provenance == "split"
+                and b.provenance_counterpart == a.concept_id))
+
+
+def near_spawn_test(ontology: Ontology, new_concept_id: int,
+                    runner_up_id: int, background: Background,
+                    hysteresis: Hysteresis, valence: float, v0: float,
+                    journal: Journal, tick: int) -> Optional[MergeEvent]:
+    """Immediately after a spawn, run the merge test once against the
+    argmax runner-up on the founding token -- by construction the most
+    confusable existing structure (spec 8.3, ledger). Reversals pay with
+    fresh evidence: a split-created pair has accrued none at spawn time,
+    so the test is skipped (spec 8.3, MM-18). Survivor = larger ledger
+    mass, ordered by prior_weight (monotone in a~_C, MM-19)."""
+    a_id = ontology.resolve(new_concept_id)
+    b_id = ontology.resolve(runner_up_id)
+    if a_id == b_id:
+        return None
+    ca = ontology.concepts[a_id]
+    cb = ontology.concepts[b_id]
+    if _split_created_pair(ca, cb):
+        return None
+    lam = lambda_split_vs_pooled(ca, cb, background)
+    hysteresis.observe(lam)
+    eta = hysteresis.eta()
+    p_new = ontology.concept_ledger.p_new()
+    if merge_verdict(lam, p_new, valence, v0, eta) != "merge":
+        return None
+    pw_a = ontology.concept_ledger.prior_weight(a_id)
+    pw_b = ontology.concept_ledger.prior_weight(b_id)
+    if pw_b >= pw_a:  # ties favor the incumbent runner-up
+        survivor, absorbed = b_id, a_id
+    else:
+        survivor, absorbed = a_id, b_id
+    ev = apply_merge(ontology, survivor, absorbed, journal, tick)
+    ev.lam = lam
+    ev.theta_m = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
+    ev.eta = eta
+    return ev
+
+
+# =========================================================================
+# Retrospective split test (spec 6.5 firing consequence; private, MM-12)
+# =========================================================================
+
+
+def _retrospective_split(ontology: Ontology, concept: Concept,
+                         seed_chain_ids: set[int], background: Background,
+                         hysteresis: Hysteresis, valence: float, v0: float,
+                         journal: Journal, tick: int) -> Optional[SplitEvent]:
+    """The merge machinery run in reverse on a rollup firing (spec 6.5):
+    partition seed = instances of positive-terminal-wealth encounters vs
+    the rest (seed_chain_ids from ConceptRollup._note_chain); SPLIT iff
+    Lambda > theta_m + eta (the symmetric boundary of 8.3's dead zone).
+    Either verdict resets W_C to 0 and spends alpha. A split materializes
+    the new concept from the seed instances' records (record replay, as
+    in bifurcation) with ledger bookkeeping. Private: interfaces.py
+    declares no public entry point for this test (MM-12)."""
+    concept_id = ontology.resolve(concept.concept_id)
+    concept = ontology.concepts[concept_id]
+    seed = [r for r in concept.instances if r.chain_id in seed_chain_ids]
+    rest = [r for r in concept.instances if r.chain_id not in seed_chain_ids]
+    concept.W_C = 0.0  # either verdict resets and spends alpha (spec 6.5)
+    if not seed or not rest:
+        return None  # no adjudicable partition: defer (MM-12)
+    lam = _lambda_records(seed, rest, background)
+    hysteresis.observe(lam)
+    eta = hysteresis.eta()
+    p_new = ontology.concept_ledger.p_new()
+    if merge_verdict(lam, p_new, valence, v0, eta) != "split":
+        return None
+    from .monitors import _materialize_from_records
+    new_c = _materialize_from_records(sorted(seed, key=lambda r: r.tick),
+                                      ontology, background, type(concept),
+                                      tick, concept_id)
+    new_c.instances = sorted(seed, key=lambda r: r.tick)[-_RETAINED_CAP:]
+    concept.instances = rest
+    ontology.concept_ledger.on_created(new_c.concept_id)
+    ontology.concept_ledger.on_first_binding(new_c.concept_id, None)
+    return SplitEvent(tick=tick, concept_id=concept_id,
+                      new_concept_id=new_c.concept_id, lam=lam)

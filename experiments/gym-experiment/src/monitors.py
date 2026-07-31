@@ -1,0 +1,556 @@
+"""monitors.py -- identity e-process, flip-time re-arbitration, rollup
+(spec 6.1-6.5; arch module monitors.py; interfaces.py Section 14).
+
+Public surface (binding contract): IdentityMonitor, rearbitrate,
+ConceptRollup. Everything else is a private helper.
+
+Sibling learner modules (edges.py) are imported LAZILY inside functions
+so that `import src.monitors` succeeds during the parallel staged build;
+at runtime the canonical edges.py implementations are used for all
+conjugate math (see implementation-choices.md, monitors.py/merge.py
+entries MM-1..MM-12).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Optional
+
+from .interfaces import (
+    Background,
+    Bifurcation,
+    Concept,
+    InstanceRecord,
+    Journal,
+    Ontology,
+    Rearbitration,
+    Track,
+)
+
+# IC-7 instance-retention horizon (LearnerConfig.retained_cap default);
+# rearbitrate has no config handle, so the default is cited here (MM-8).
+_RETAINED_CAP = 64
+
+
+def _edges():
+    """Lazy sibling import (MM-1): the conjugate math lives in edges.py."""
+    from . import edges
+    return edges
+
+
+# =========================================================================
+# IdentityMonitor -- the per-chain e-process (spec 6.1-6.2)
+# =========================================================================
+
+
+class IdentityMonitor:
+    """Per-chain e-process (spec 6.1): null = concept frozen at commit
+    (committed state, ALL uncommitted overlays masked -- the caller
+    computes null_ll against committed_view); challengers = commit-time
+    population at frozen ledger masses + shadow (virtual mass 1) +
+    background (virtual mass 1); Z_mix = full commit-time population
+    mass + 2. Per-encounter dedup rule R4 applied on event_key.
+
+    alt_lls key convention (MM-2): "shadow" = the prequential shadow's
+    log-ratio; "background" = the background's log-ratio (0 by
+    definition, may be omitted); any other key = str(concept_id) of a
+    materialized rival. Rivals absent from the frozen commit-time mass
+    table (created after commit) contribute 0 to the numerator --
+    conservative per spec 6.1 rule (i).
+    """
+
+    def __init__(self, chain_id: int, concept_id: int, alpha_s0: float,
+                 committed_view: Any, ledger_masses: dict[int, float]) -> None:
+        self.chain_id = chain_id
+        self.concept_id = concept_id
+        self.alpha_s0 = alpha_s0
+        self.committed_view = committed_view
+        # Frozen at commit (spec 6.1): m_j = a~_j + 1 for all j != C0.
+        self.ledger_masses: dict[int, float] = {
+            int(k): float(v) for k, v in ledger_masses.items()
+            if int(k) != concept_id
+        }
+        # Z_mix = sum over ALL rivals + 2 (shadow + background), frozen.
+        self.z_mix = sum(self.ledger_masses.values()) + 2.0
+        self.W = 0.0
+        self.n_events = 0
+        # Per-component wealths, retrieval hints only (spec 6.1).
+        self.component_wealth: dict[str, float] = {}
+        self._scored: set[tuple[str, str]] = set()  # R4 dedup
+        self._shadow_signs: dict[str, int] = {}     # channel -> net sign
+
+    def update(self, event_key: tuple[str, str], null_ll: float,
+               alt_lls: dict[str, float]) -> None:
+        """Wealth update per spec 6.1, deduplicated by event_key (R4).
+        The caller encodes the one-extra-increment-on-outcome-change rule
+        by passing a distinct key for the change event."""
+        if event_key in self._scored:
+            return
+        self._scored.add(event_key)
+        # Numerator: background (mass 1, r = 0 unless supplied) + shadow
+        # (mass 1) + materialized rivals at frozen commit-time masses.
+        num = math.exp(alt_lls.get("background", 0.0))
+        shadow_r = alt_lls.get("shadow", 0.0)
+        num += math.exp(shadow_r)
+        for key, r in alt_lls.items():
+            if key in ("shadow", "background"):
+                continue
+            mass = self.ledger_masses.get(int(key), 0.0)
+            num += mass * math.exp(r)
+        self.W += math.log(num) - math.log(self.z_mix) - null_ll
+        self.n_events += 1
+        for key, r in alt_lls.items():
+            self.component_wealth[key] = (
+                self.component_wealth.get(key, 0.0) + (r - null_ll))
+        # Per-event shadow-vs-null sign, per channel (spec 6.3 gating).
+        channel = event_key[1]
+        if shadow_r > null_ll:
+            sign = 1
+        elif shadow_r < null_ll:
+            sign = -1
+        else:
+            sign = 0
+        self._shadow_signs[channel] = self._shadow_signs.get(channel, 0) + sign
+
+    def boundary(self, valence: float, v0: float) -> float:
+        """B(v) = max(0, log(1/alpha_s0) - log(1 + |v|/v0)) (spec 6.2)."""
+        return max(0.0, math.log(1.0 / self.alpha_s0)
+                   - math.log(1.0 + abs(valence) / v0))
+
+    def fired(self, valence: float, v0: float) -> bool:
+        b = self.boundary(valence, v0)
+        if b <= 0.0:
+            # Clamp endpoint (spec 6.2): fires on the first POSITIVE
+            # increment, not on the starting wealth of 0 (MM-3).
+            return self.W > 0.0
+        return self.W >= b
+
+    def terminal_wealth(self) -> float:
+        """W_end: wealth after the last resolved evidence event; no
+        synthetic evidence for disappearance (IC-18)."""
+        return self.W
+
+    def shadow_favored_channels(self) -> list[str]:
+        """Channels whose net shadow-vs-null sign over the encounter's
+        deduplicated events favors the shadow (spec 6.3; MM-4)."""
+        return [c for c, s in sorted(self._shadow_signs.items()) if s > 0]
+
+
+# =========================================================================
+# Chain-record assembly and scoring (spec 6.3; private helpers)
+# =========================================================================
+
+
+def _chain_records(concept: Concept, track: Track,
+                   tick: int) -> list[InstanceRecord]:
+    """The chain's full record R: retained instance records tagged with
+    this chain (instance-first writes, spec 6.3), in tick order. Falls
+    back to a single record synthesized from the track's last observation
+    when retention holds none (MM-5)."""
+    records = sorted(
+        (r for r in concept.instances if r.chain_id == track.chain_id),
+        key=lambda r: r.tick)
+    if not records:
+        records = [InstanceRecord(
+            tick=track.last_tick_seen, chain_id=track.chain_id,
+            features=dict(track.last_features))]
+    return records
+
+
+def _record_events(records: list[InstanceRecord]) -> list[tuple[str, str, Any]]:
+    """Enumerate the FULL record's evidence events in tick order (spec
+    6.3: exact rescore of the full record; pre-commit features return
+    here). Each InstanceRecord is one instance-first write, already
+    per-encounter deduplicated under R4 at write time, so every record
+    contributes each of its bound feature types and transform outcomes
+    once (MM-5) -- this is what lets the shadow turn cross-encounter
+    self-consistency into score, per the spec 6.4 arithmetic."""
+    events: list[tuple[str, str, Any]] = []
+    for rec in records:
+        for ftype, (present, value) in rec.features.items():
+            if present:
+                events.append(("feature", ftype, value))
+        for ttype, delta in rec.transform_outcomes.items():
+            events.append(("transform", ttype, delta))
+    return events
+
+
+def _transform_ratio(concept: Any, ttype: str, delta: float,
+                     background: Background) -> float:
+    """Behavior log-ratio vs background: smoothed transform predictive
+    crit*St + (1-crit)*bg over bg (spec 6.1). Concept-marginal: the
+    strongest (largest a+b) transform of the type across contexts is
+    scored (MM-6). The outcome key names both the transform type and its
+    delta channel (MM-7)."""
+    best = None
+    for tr in getattr(concept, "transforms", {}).values():
+        # Match the SEMANTIC type: same-type rivals carry discriminated
+        # dict keys (IG-4).
+        if tr.transform_type != ttype:
+            continue
+        if best is None or (tr.presence.a + tr.presence.b) > (
+                best.presence.a + best.presence.b):
+            best = tr
+    if best is None:
+        return 0.0  # unknown-to-both cancels (spec 3.1 semantics)
+    ng = best.channels.get(ttype)
+    if ng is None and len(best.channels) == 1:
+        ng = next(iter(best.channels.values()))
+    if ng is None:
+        return 0.0
+    try:
+        log_bg = background.log_p0_delta(ttype)
+        sigma_d = math.sqrt(2.0) * background.sigma_f(ttype)
+    except KeyError:
+        return 0.0
+    crit = best.presence.crit()
+    log_st = ng.logpdf(delta, sigma_d)
+    return (math.log(crit * math.exp(log_st) + (1.0 - crit) * math.exp(log_bg))
+            - log_bg)
+
+
+def _score_concept(concept: Any, events: list[tuple[str, str, Any]],
+                   background: Background) -> float:
+    """sum over o in R of r_X(o) for an existing concept X, spec 3.1
+    semantics for features and the smoothed predictive for behavior
+    (spec 6.3). Types unknown to X score 0 (cancel against background)."""
+    ed = _edges()
+    s = 0.0
+    for kind, ftype, val in events:
+        if kind == "feature":
+            edge = getattr(concept, "feature_edges", {}).get(ftype)
+            if edge is None or edge.w_e < 0.5:
+                continue  # non-edge / inactive: cancels (spec 3.1)
+            s += ed.present_gain(edge, val, background.q_f(ftype),
+                                 background.log_p0(ftype),
+                                 background.sigma_f(ftype))
+        else:
+            s += _transform_ratio(concept, ftype, val, background)
+    return s
+
+
+def _score_shadow(events: list[tuple[str, str, Any]],
+                  background: Background) -> float:
+    """Prequential shadow score (spec 6.1/6.3): a virtual concept seeded
+    empty, scoring each event under its current state (background -- r =
+    0 -- for first occurrences), then updating by ordinary sculpting."""
+    ed = _edges()
+    s = 0.0
+    feat: dict[str, Any] = {}
+    tfs: dict[str, tuple[Any, Any]] = {}  # ttype -> (BetaCount, NGSummary)
+    for kind, ftype, val in events:
+        if kind == "feature":
+            edge = feat.get(ftype)
+            if edge is None:
+                ng = None
+                if val is not None:
+                    ng = ed.NGSummary.birth(val, background.sigma_f(ftype))
+                feat[ftype] = ed.ValueEdge(
+                    presence=ed.BetaCount(2.0, 1.0), ng=ng,
+                    w_e=background.pi_f(ftype))
+                continue  # first occurrence scores at background: r = 0
+            s += ed.present_gain(edge, val, background.q_f(ftype),
+                                 background.log_p0(ftype),
+                                 background.sigma_f(ftype))
+            edge.presence.observe(True)
+            if edge.ng is not None and val is not None:
+                edge.ng.update(val, background.sigma_f(ftype))
+        else:
+            state = tfs.get(ftype)
+            try:
+                log_bg = background.log_p0_delta(ftype)
+                sigma_d = math.sqrt(2.0) * background.sigma_f(ftype)
+            except KeyError:
+                continue
+            if state is None:
+                tfs[ftype] = (ed.BetaCount(2.0, 1.0),
+                              ed.NGSummary.birth(val, sigma_d))
+                continue  # first occurrence: r = 0
+            presence, ng = state
+            crit = presence.crit()
+            log_st = ng.logpdf(val, sigma_d)
+            s += (math.log(crit * math.exp(log_st)
+                           + (1.0 - crit) * math.exp(log_bg)) - log_bg)
+            presence.observe(True)
+            ng.update(val, sigma_d)
+    return s
+
+
+def _materialize_from_records(records: list[InstanceRecord],
+                              ontology: Ontology, background: Background,
+                              cls: type, tick: int,
+                              parent_id: int) -> Concept:
+    """Materialize a concept from instance records (spec 6.3 bifurcation,
+    5.2 note: the summaries ARE the replay of R). Presence per birth-table
+    row 2: (1,1) + presence/absence tally over the records; NG chained by
+    birth + verbatim updates in tick order. Transforms are founded under
+    the context-unknown key -1 because records carry no context (MM-7)."""
+    ed = _edges()
+    new_id = ontology.new_concept_id()
+    concept = cls(concept_id=new_id)
+    concept.provenance = "split"
+    concept.provenance_counterpart = parent_id
+    concept.provenance_tick = tick
+    n = len(records)
+    ftypes = sorted({f for r in records for f, (p, _v) in r.features.items() if p})
+    for ftype in ftypes:
+        n_pres = 0
+        values: list[float] = []
+        for rec in records:
+            present, val = rec.features.get(ftype, (False, None))
+            if present:
+                n_pres += 1
+                if val is not None:
+                    values.append(val)
+        ng = None
+        if values:
+            ng = ed.NGSummary.birth(values[0], background.sigma_f(ftype))
+            for x in values[1:]:
+                ng.update(x, background.sigma_f(ftype))
+        concept.feature_edges[ftype] = ed.ValueEdge(
+            presence=ed.BetaCount(1.0 + n_pres, 1.0 + (n - n_pres)),
+            ng=ng, w_e=background.pi_f(ftype))
+    ttypes = sorted({t for r in records for t in r.transform_outcomes})
+    for ttype in ttypes:
+        deltas = [r.transform_outcomes[ttype] for r in records
+                  if ttype in r.transform_outcomes]
+        try:
+            sigma_d = math.sqrt(2.0) * background.sigma_f(ttype)
+        except KeyError:
+            continue
+        ng = ed.NGSummary.birth(deltas[0], sigma_d)
+        for d in deltas[1:]:
+            ng.update(d, sigma_d)
+        tr = _transform_cls()(transform_type=ttype)
+        tr.presence = ed.BetaCount(1.0 + len(deltas), 1.0)
+        tr.channels = {ttype: ng}
+        concept.transforms[(-1, ttype)] = tr
+    ontology.concepts[new_id] = concept
+    return concept
+
+
+def _transform_cls() -> type:
+    """Transform dataclass: pure data, defined in interfaces (graph.py
+    re-uses it); imported here to construct materialized transforms."""
+    from .interfaces import Transform
+    return Transform
+
+
+def _replay_into(concept: Concept, records: list[InstanceRecord],
+                 background: Background, journal: Journal,
+                 chain_id: int) -> None:
+    """Replay R into a concept with ordinary sculpting (spec 6.3
+    REASSIGN), journaled invertibly: present features fold into existing
+    edges or found row-2 edges (that IS one-shot edge acquisition on
+    match); active edges absent from a record take the absence update
+    (8.1); transform outcomes fold under the context-unknown key (MM-7)."""
+    ed = _edges()
+    cid = concept.concept_id
+    for rec in records:
+        m_inst = len(concept.instances)
+        for ftype, (present, val) in rec.features.items():
+            if not present:
+                continue
+            edge = concept.feature_edges.get(ftype)
+            if edge is None:
+                ng = None
+                if val is not None:
+                    ng = ed.NGSummary.birth(val, background.sigma_f(ftype))
+                concept.feature_edges[ftype] = ed.ValueEdge(
+                    presence=ed.BetaCount(2.0, 1.0 + m_inst), ng=ng,
+                    w_e=background.pi_f(ftype))
+                journal.record_created(chain_id, cid)
+            else:
+                pre_p = edge.presence.observe(True)
+                journal.record_edge(chain_id, cid,
+                                    ("feature", ftype, "presence"),
+                                    pre_p, True)
+                if val is not None and edge.ng is not None:
+                    pre_ng = edge.ng.update(val, background.sigma_f(ftype))
+                    journal.record_edge(chain_id, cid,
+                                        ("feature", ftype, "value"),
+                                        pre_ng, val)
+        for ftype, edge in concept.feature_edges.items():
+            present, _val = rec.features.get(ftype, (False, None))
+            if present:
+                continue
+            pre_p = edge.presence.observe(False)
+            journal.record_edge(chain_id, cid,
+                                ("feature", ftype, "presence"), pre_p, False)
+        for ttype, delta in rec.transform_outcomes.items():
+            try:
+                sigma_d = math.sqrt(2.0) * background.sigma_f(ttype)
+            except KeyError:
+                continue
+            key = (-1, ttype)
+            tr = concept.transforms.get(key)
+            if tr is None:
+                for k, cand in concept.transforms.items():
+                    if cand.transform_type == ttype:   # IG-4
+                        key, tr = k, cand
+                        break
+            if tr is None:
+                tr = _transform_cls()(transform_type=ttype)
+                tr.presence = ed.BetaCount(2.0, 1.0)
+                tr.channels = {ttype: ed.NGSummary.birth(delta, sigma_d)}
+                concept.transforms[(-1, ttype)] = tr
+                journal.record_created(chain_id, cid)
+            else:
+                pre_p = tr.presence.observe(True)
+                journal.record_edge(chain_id, cid,
+                                    ("transform", ttype, "presence"),
+                                    pre_p, True)
+                ng = tr.channels.get(ttype)
+                if ng is not None:
+                    pre_ng = ng.update(delta, sigma_d)
+                    journal.record_edge(chain_id, cid,
+                                        ("transform", ttype, "value"),
+                                        pre_ng, delta)
+
+
+# =========================================================================
+# rearbitrate -- flip-time re-arbitration (spec 6.3)
+# =========================================================================
+
+
+def rearbitrate(track: Track, ontology: Ontology, background: Background,
+                journal: Journal, tick: int) -> Rearbitration:
+    """One-shot exact rescore of the full chain record against the
+    incumbent frozen (committed view), all live rivals (fresh retrieval =
+    reference full scan, IC-5), and the prequential shadow; verdict
+    REASSIGN / BIFURCATE / RETAIN with journal cleanup (spec 6.3).
+    Priors from the ledger: concepts at prior_weight (= log mass up to a
+    common normalizer), the shadow at log p_new (MM-9). Side effects: on
+    reassign/bifurcate the chain's records move and track.concept_id is
+    updated; track.monitor is cleared on every verdict and the caller
+    re-arms it (monitor restart, MM-10). On bifurcate the Bifurcation
+    event is attached as the private attribute _bifurcation_event
+    (MM-11)."""
+    c0_id = ontology.resolve(track.concept_id)
+    c0_live = ontology.concepts[c0_id]
+    committed = journal.committed_view(c0_id)
+    if committed is None:
+        committed = c0_live
+    records = _chain_records(c0_live, track, tick)
+    events = _record_events(records)
+    ledger = ontology.concept_ledger
+    p_new = ledger.p_new()
+
+    s_incumbent = (ledger.prior_weight(c0_id)
+                   + _score_concept(committed, events, background))
+    s_shadow = math.log(p_new) + _score_shadow(events, background)
+
+    best_rival_id: Optional[int] = None
+    best_rival_score = -math.inf
+    for rival in ontology.live_concepts():
+        rid = rival.concept_id
+        if rid == c0_id:
+            continue
+        view = journal.committed_view(rid)
+        if view is None:
+            view = rival
+        s = ledger.prior_weight(rid) + _score_concept(view, events, background)
+        if s > best_rival_score:
+            best_rival_score = s
+            best_rival_id = rid
+
+    monitor_w = track.monitor.W if track.monitor is not None else 0.0
+
+    if (best_rival_id is not None and best_rival_score >= s_incumbent
+            and best_rival_score >= s_shadow):
+        # 1. REASSIGN (spec 6.3): rollback this chain's overlays, replay
+        # R into the rival with ordinary sculpting, link the instances,
+        # ledger attendance for the rival.
+        journal.rollback_chain(track.chain_id)
+        c0_live.instances = [r for r in c0_live.instances
+                             if r.chain_id != track.chain_id]
+        target = ontology.concepts[ontology.resolve(best_rival_id)]
+        _replay_into(target, records, background, journal, track.chain_id)
+        target.instances.extend(records)
+        del target.instances[:-_RETAINED_CAP]
+        ledger.on_first_binding(target.concept_id, None)
+        track.concept_id = target.concept_id
+        track.monitor = None
+        return Rearbitration(
+            tick=tick, chain_id=track.chain_id, verdict="reassign",
+            from_concept=c0_id, to_concept=target.concept_id,
+            s_incumbent=s_incumbent, s_winner=best_rival_score,
+            s_shadow=s_shadow)
+
+    if s_shadow > s_incumbent:
+        # 2. BIFURCATE (spec 6.3): materialize the shadow as the new
+        # concept -- its summaries are the replay of R -- with the 5.3
+        # certificate; same cleanup of C0.
+        journal.rollback_chain(track.chain_id)
+        c0_live.instances = [r for r in c0_live.instances
+                             if r.chain_id != track.chain_id]
+        new_c = _materialize_from_records(records, ontology, background,
+                                          type(c0_live), tick, c0_id)
+        new_c.instances = list(records[-_RETAINED_CAP:])
+        ledger.on_created(new_c.concept_id)
+        ledger.on_first_binding(new_c.concept_id, None)
+        track.concept_id = new_c.concept_id
+        track.monitor = None
+        certificate = (
+            "challenger out-predicted the frozen incumbent on the chain "
+            "record before the concept existed (spec 5.3): S_shadow "
+            "%.3f > S_incumbent %.3f; monitor wealth %.3f nats at firing"
+            % (s_shadow, s_incumbent, monitor_w))
+        rearb = Rearbitration(
+            tick=tick, chain_id=track.chain_id, verdict="bifurcate",
+            from_concept=c0_id, to_concept=new_c.concept_id,
+            s_incumbent=s_incumbent, s_winner=s_shadow, s_shadow=s_shadow)
+        rearb._bifurcation_event = Bifurcation(  # MM-11
+            tick=tick, chain_id=track.chain_id, parent_concept=c0_id,
+            new_concept=new_c.concept_id, certificate=certificate)
+        return rearb
+
+    # 3. RETAIN (spec 6.3): the anti-absorption backstop (shadow-favored
+    # events stay instance-only) is enacted at episode commit via the
+    # journal's shadow signs and terminal-wealth gating; the monitor
+    # restarts at 0 (caller re-arms, MM-10). Nothing is erased.
+    track.monitor = None
+    return Rearbitration(
+        tick=tick, chain_id=track.chain_id, verdict="retain",
+        from_concept=c0_id, to_concept=c0_id,
+        s_incumbent=s_incumbent, s_winner=s_incumbent, s_shadow=s_shadow)
+
+
+# =========================================================================
+# ConceptRollup -- cross-encounter accumulation (spec 6.5)
+# =========================================================================
+
+
+class ConceptRollup:
+    """Per-concept e-process over completed chains (spec 6.5):
+    W_C += log[(1 - p_new) + p_new * e^{W_end}], hedge weight = the
+    reused commit-time novelty prior. Firing (same boundary form as 6.2,
+    alpha spent per firing) triggers the retrospective split test in
+    merge.py (merge._retrospective_split, MM-12), seeded by the
+    positive-terminal-wealth chains noted via _note_chain."""
+
+    def __init__(self) -> None:
+        self._pos_chains: dict[int, set[int]] = {}
+
+    def accrue(self, concept: Concept, w_end: float, p_new: float) -> None:
+        concept.W_C += math.log((1.0 - p_new) + p_new * math.exp(w_end))
+
+    def fired(self, concept: Concept, alpha_s0: float, valence: float,
+              v0: float) -> bool:
+        b = max(0.0, math.log(1.0 / alpha_s0)
+                - math.log(1.0 + abs(valence) / v0))
+        if b <= 0.0:
+            return concept.W_C > 0.0  # clamp endpoint, as in 6.2 (MM-3)
+        return concept.W_C >= b
+
+    # -- private split-test seed bookkeeping (MM-12): interfaces.py's
+    # accrue() carries no chain_id, so the partition seed of spec 6.5
+    # ("instances of positive-terminal-wealth encounters") is noted here.
+
+    def _note_chain(self, concept_id: int, chain_id: int,
+                    w_end: float) -> None:
+        if w_end > 0.0:
+            self._pos_chains.setdefault(concept_id, set()).add(chain_id)
+
+    def _seed_chains(self, concept_id: int) -> set[int]:
+        return set(self._pos_chains.get(concept_id, set()))

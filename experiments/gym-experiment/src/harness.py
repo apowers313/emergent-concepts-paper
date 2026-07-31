@@ -1,0 +1,280 @@
+"""harness: the run driver (arch Section 1 harness.py; arch 3.2 layout).
+
+Builds gym + learner, loops config.ticks at the IC-3 cadence (one gym
+step = one learner tick = one snapshot), writes events.jsonl (arch 3.1
+events serialized as dataclasses.asdict plus the ev tag) and truth.jsonl
+(I2 schema, one-tick-lagged true_next), then dumps ontology.json and
+config.json into runs/<run-id>/.
+
+Ground-truth isolation (arch Section 6, 4.2): the LearnerScene is
+constructed ONLY by gym_api.strip_and_shuffle, the shuffle RNG is the
+harness's own seeded generator, and the harness never corrects tracks or
+aligns chains for the learner.
+
+CLI:  python3 -m src.harness --gym objectworld --ticks 1000 --seed 1
+
+ASCII only. Python 3.10, numpy only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import importlib
+import json
+import os
+import time
+from typing import Any, Optional
+
+import numpy as np
+
+from .gym_api import strip_and_shuffle
+from .interfaces import (
+    EventRecord,
+    Gym,
+    GymScene,
+    LearnerConfig,
+    LearnerScene,
+    MatchCommitted,
+    RunConfig,
+    TickOutput,
+    TickSummary,
+    TokenTruth,
+)
+
+# Default runs directory: tmp/gym-experiment/runs/ (arch 3.2).
+RUNS_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "runs"
+)
+
+
+# =========================================================================
+# Serialization (arch 3.1: dataclasses.asdict + the ev tag; the
+# MergeEvent field lam is serialized as "lambda" per interfaces Section 4)
+# =========================================================================
+
+
+def event_to_dict(ev: EventRecord) -> dict:
+    """One events.jsonl line: {"ev": tag, ...asdict fields...}."""
+    d = dataclasses.asdict(ev)
+    if "lam" in d:
+        d["lambda"] = d.pop("lam")
+    return {"ev": type(ev).ev, **d}
+
+
+def _learner_tick(out: TickOutput, fallback: int) -> int:
+    """The tick number the LEARNER stamped on this tick's events -- the
+    join key analysis.py uses against truth.jsonl. Read from the
+    mandatory tick_summary event (arch 3.1) rather than assumed equal to
+    GymScene.tick: the learner's counter is its own private clock (it is
+    1-based, the gym's is 0-based), and truth lines joined on the gym's
+    number would be off by one against every event. Integration fix
+    IG-2; see integration-log.md."""
+    for ev in out.events:
+        tick = getattr(ev, "tick", None)
+        if tick is not None:
+            return int(tick)
+    return fallback
+
+
+def _pending_truth(scene: GymScene, truth: list[TokenTruth],
+                   tick: int) -> dict:
+    """One truth.jsonl line for this tick, true_next still unfilled
+    (arch 3.2 I2 schema; filled one tick later, see _fill_true_next).
+    tick is the LEARNER's tick number (the join key, IG-2)."""
+    return {
+        "tick": tick,
+        "gym_tick": scene.tick,
+        "tokens": [
+            {
+                "idx": t.idx,
+                "object_id": t.object_id,
+                "kind": t.kind,
+                "occlusion_level": t.occlusion_level,
+                "true": dict(t.true_features),
+                "true_next": None,
+            }
+            for t in truth
+        ],
+        "context_label": scene.context_label,
+        "events": [
+            {"name": e.name, "object_ids": list(e.object_ids)}
+            for e in scene.events
+        ],
+        "lineage": dict(scene.lineage),
+    }
+
+
+def _fill_true_next(pending: dict, next_true_state: dict) -> dict:
+    """Fill true_next from the FOLLOWING tick's GymScene.true_state (I2:
+    one-tick lag, so the gym never peeks ahead). true_next stays None
+    when the object no longer exists at tick+1 (lineage / IC-18)."""
+    for tok in pending["tokens"]:
+        nxt = next_true_state.get(tok["object_id"])
+        tok["true_next"] = dict(nxt) if nxt is not None else None
+    return pending
+
+
+# =========================================================================
+# Gym discovery (IC-22: each src/gyms/<name>.py exposes make_gym())
+# =========================================================================
+
+
+def build_gym(name: str, total_ticks: int = 30000) -> Gym:
+    """Import src/gyms/<name>.py and call its make_gym(total_ticks)
+    factory (IC-22). total_ticks is the run's tick target; gyms with no
+    run-length dependent world parameter ignore it."""
+    module = importlib.import_module(".gyms." + name, package=__package__)
+    if not hasattr(module, "make_gym"):
+        raise AttributeError(
+            "gym module '" + name + "' must expose make_gym() (IC-22)"
+        )
+    return module.make_gym(total_ticks)
+
+
+# =========================================================================
+# Stage-0 test double (arch Section 5 STAGE 0; IC-26). NOT the
+# architecture under test: selected only via --stub, for smoke-testing
+# the harness/analysis plumbing before src/learner.py exists.
+# =========================================================================
+
+
+class StubLearner:
+    """Matches every token to concept 1 on chain_id = token_idx and emits
+    well-formed match_committed + tick_summary events."""
+
+    def __init__(self, extractor_registry: list, relation_registry: list,
+                 config: LearnerConfig) -> None:
+        self._tick = 0
+
+    def tick(self, scene: LearnerScene) -> TickOutput:
+        t = self._tick
+        events: list[EventRecord] = []
+        assignments: list[tuple[int, int, int]] = []
+        for idx in range(len(scene.tokens)):
+            events.append(MatchCommitted(
+                tick=t, token_idx=idx, chain_id=idx, concept_id=1,
+                score=0.0, score_novelty=0.0, n_candidates_scored=1))
+            assignments.append((idx, idx, 1))
+        events.append(TickSummary(
+            tick=t, n_concepts=1, n_contexts=0,
+            n_tracks=len(scene.tokens), p_new=0.5, p_new_ctx=0.5,
+            total_candidates_scored=len(scene.tokens)))
+        self._tick += 1
+        return TickOutput(assignments=assignments, context_id=None,
+                          predictions=[], events=events, action=None)
+
+    def dump_ontology(self) -> dict:
+        return {"stub": True, "concepts": {"1": {}}, "contexts": {}}
+
+
+# =========================================================================
+# The run loop (interfaces Section 17 run_experiment)
+# =========================================================================
+
+
+def run_experiment(gym: Gym, config: RunConfig, run_dir: str) -> None:
+    """Build the real learner and run (interfaces run_experiment).
+    src.learner is imported lazily so the harness module itself imports
+    before the learner module exists (staged build, arch Section 5)."""
+    from .learner import Learner  # learner-module owner's contract class
+
+    learner = Learner(gym.extractor_registry(), gym.relation_registry(),
+                      config.learner)
+    _run_loop(gym, learner, config, run_dir)
+
+
+def _run_loop(gym: Gym, learner: Any, config: RunConfig,
+              run_dir: str) -> None:
+    """The shared loop: any object with the Learner surface (tick,
+    dump_ontology) can drive it (StubLearner for stage 0)."""
+    os.makedirs(run_dir, exist_ok=True)
+
+    cfg = dataclasses.asdict(config)
+    # IC-25: registries and action space recorded so analysis.py has
+    # sigma_f / R_f / quantization waivers per channel without the gym.
+    cfg["extractors"] = [dataclasses.asdict(s)
+                         for s in gym.extractor_registry()]
+    cfg["relations"] = [dataclasses.asdict(s)
+                        for s in gym.relation_registry()]
+    cfg["action_space"] = list(gym.action_space())
+    with open(os.path.join(run_dir, "config.json"), "w") as f:
+        json.dump(cfg, f, indent=2)
+
+    rng = np.random.default_rng(config.harness_seed)
+    scene = gym.reset(config.gym_seed)
+    pending: Optional[dict] = None
+
+    events_path = os.path.join(run_dir, "events.jsonl")
+    truth_path = os.path.join(run_dir, "truth.jsonl")
+    with open(events_path, "w") as ef, open(truth_path, "w") as tf:
+        for _ in range(config.ticks):
+            learner_scene, truth_toks = strip_and_shuffle(scene, rng)
+            out = learner.tick(learner_scene)
+            for ev in out.events:
+                ef.write(json.dumps(event_to_dict(ev)) + "\n")
+            if pending is not None:
+                # pending is tick t-1; this scene is tick t (the lag).
+                tf.write(json.dumps(
+                    _fill_true_next(pending, scene.true_state)) + "\n")
+            pending = _pending_truth(scene, truth_toks,
+                                     _learner_tick(out, scene.tick))
+            # IC-3: one gym step per learner tick; the learner's action
+            # (habit rule, IC-8; None for action-free gyms) drives it.
+            scene = gym.step(out.action)
+        if pending is not None:
+            # IC-23: the loop's final gym.step exists solely to supply
+            # the last tick's true_next; the learner never ticks on it.
+            tf.write(json.dumps(
+                _fill_true_next(pending, scene.true_state)) + "\n")
+
+    with open(os.path.join(run_dir, "ontology.json"), "w") as f:
+        json.dump(learner.dump_ontology(), f, indent=2)
+
+
+# =========================================================================
+# CLI
+# =========================================================================
+
+
+def main(argv: Optional[list[str]] = None) -> str:
+    parser = argparse.ArgumentParser(
+        description="Gym experiment run driver (arch harness.py).")
+    parser.add_argument("--gym", required=True,
+                        help="gym name under src/gyms/ (IC-22)")
+    parser.add_argument("--ticks", type=int, default=1000)
+    parser.add_argument("--seed", type=int, default=1,
+                        help="base seed: sets gym and harness seeds "
+                             "unless overridden (IC-24)")
+    parser.add_argument("--gym-seed", type=int, default=None)
+    parser.add_argument("--harness-seed", type=int, default=None)
+    parser.add_argument("--run-id", default=None)
+    parser.add_argument("--runs-dir", default=RUNS_DIR)
+    parser.add_argument("--stage-tag", default="")
+    parser.add_argument("--stub", action="store_true",
+                        help="use the stage-0 StubLearner (IC-26)")
+    args = parser.parse_args(argv)
+
+    gym_seed = args.gym_seed if args.gym_seed is not None else args.seed
+    harness_seed = (args.harness_seed if args.harness_seed is not None
+                    else args.seed)
+    run_id = args.run_id or "{}-s{}-t{}-{}".format(
+        args.gym, args.seed, args.ticks, time.strftime("%Y%m%d-%H%M%S"))
+    run_dir = os.path.join(args.runs_dir, run_id)
+
+    config = RunConfig(gym_name=args.gym, gym_seed=gym_seed,
+                       harness_seed=harness_seed, ticks=args.ticks,
+                       stage_tag=args.stage_tag, learner=LearnerConfig())
+    gym = build_gym(args.gym, args.ticks)
+    if args.stub:
+        learner = StubLearner(gym.extractor_registry(),
+                              gym.relation_registry(), config.learner)
+        _run_loop(gym, learner, config, run_dir)
+    else:
+        run_experiment(gym, config, run_dir)
+    print(run_dir)
+    return run_dir
+
+
+if __name__ == "__main__":
+    main()
