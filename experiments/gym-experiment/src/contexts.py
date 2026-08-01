@@ -212,31 +212,23 @@ class ContextMatcher:
                 total += present_gain(edge, values[0], q_r, lp0, sig)
                 for x in values[1:]:
                     total += _w_rel_value(edge.w_e, edge.ng, x, lp0, sig)
-            elif counts.get(key[0], 0) > 0 and counts.get(key[1], 0) > 0:
-                # Both participants bound, relation unmeasured: the
-                # genuinely-absent relation (geometry changed) takes
-                # the per-relation absent term against q_r.
+            else:
+                # Unmeasured aggregated relation: the aggregation's
+                # absent term (1 - p_r semantics) against q_r --
+                # ruling #11's derived-membership pricing: a MISSING
+                # PARTICIPANT is priced exactly through its relations'
+                # absence terms, never through a ladder. Two rival
+                # forms were RUN and REJECTED (runs r5r1c-gc-*,
+                # r5r1d-gc-*, recorded R5-R1 in implementation-
+                # choices.md): (i) value-only scoring collapsed GC
+                # seed 1 to one day+night blob; (ii) pricing each
+                # missing member ONCE by the noisy-OR complement
+                # log(1 - derived_crit) - log(1 - q_C) re-ignited the
+                # context birth treadmill (GC s3: 200+ births) -- the
+                # composed penalty is far sharper than the per-
+                # relation absent terms it summarizes because
+                # absent_term is w_e-bounded and this is not.
                 total += absent_term(edge, q_r)
-        # MISSING PARTICIPANTS (ruling #11, the literal composition):
-        # each derived member absent from the snapshot is priced ONCE
-        # through its relations' absence terms -- log prod(1 - p_r)
-        # over its active aggregations = log(1 - derived crit) --
-        # against the member's snapshot background q_C. One term per
-        # missing member, not one per relation: a per-relation absence
-        # sweep was RUN first (r5r1b) and measurably starves minority-
-        # regime contexts (the night context's relation family fell to
-        # -21.8 nats by t1250 on GC s2 because q_r's denominator runs
-        # globally while m_meas freezes when the context is not
-        # committed -- the argmax-probe decomposition in
-        # implementation-choices.md R5-R1).
-        for cid in context.derived_members():
-            if counts.get(cid, 0) > 0:
-                continue
-            crit_c = context.derived_member_crit(cid)
-            if crit_c is None:
-                continue
-            q_c = min(max(bg.q_C(cid), 1e-12), 1.0 - 1e-12)
-            total += math.log(1.0 - crit_c) - math.log(1.0 - q_c)
         return total
 
     def _transition_terms(
