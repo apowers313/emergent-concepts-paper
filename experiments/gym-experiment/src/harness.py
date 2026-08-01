@@ -23,6 +23,8 @@ import dataclasses
 import importlib
 import json
 import os
+import signal
+import sys
 import time
 from typing import Any, Optional
 
@@ -46,6 +48,35 @@ from .interfaces import (
 RUNS_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "runs"
 )
+
+# BUG-5 determinism: pinned hash seed for the re-exec below (IC-H1).
+PINNED_HASH_SEED = "0"
+
+
+def _pin_hash_seed(argv: list[str]) -> None:
+    """BUG-5 fix (determinism). Learner scoring loops iterate
+    string-keyed dicts, so an unpinned interpreter hash seed varies
+    float summation order and produces last-ulp score differences (and,
+    over long runs, tie-break flips). The harness may not edit learner
+    modules, so the CLI entry re-execs the interpreter with
+    PYTHONHASHSEED pinned to a fixed value; runs are then byte-identical
+    regardless of the caller's environment (IC-H1). No-op once pinned
+    (the env var is inherited by the exec'd process)."""
+    if os.environ.get("PYTHONHASHSEED") == PINNED_HASH_SEED:
+        return
+    os.environ["PYTHONHASHSEED"] = PINNED_HASH_SEED
+    os.execv(sys.executable,
+             [sys.executable, "-m", "src.harness"] + list(argv))
+
+
+class _Terminated(Exception):
+    """Raised by the SIGTERM/SIGINT handler so a truncated run still
+    reaches the ontology dump (BUG-5: round-1 killed ObjectWorld runs
+    left no ontology.json)."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
 
 
 # =========================================================================
@@ -213,43 +244,74 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
     window = 1000
     win_start = time.time()
     done = 0
-    with open(events_path, "w") as ef, open(truth_path, "w") as tf, \
-            open(timing_path, "w") as gf:
-        for _ in range(config.ticks):
-            learner_scene, truth_toks = strip_and_shuffle(scene, rng)
-            out = learner.tick(learner_scene)
-            for ev in out.events:
-                ef.write(json.dumps(event_to_dict(ev)) + "\n")
+
+    # BUG-5: SIGTERM/SIGINT abort the loop via an exception so the
+    # ontology dump below still runs; the open files close (and flush)
+    # on the way out of the with-block.
+    def _on_signal(signum: int, frame: Any) -> None:
+        raise _Terminated(signum)
+
+    prev_handlers = {}
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            prev_handlers[sig] = signal.signal(sig, _on_signal)
+        except ValueError:
+            pass  # not the main thread; keep default delivery
+
+    truncated_signum: Optional[int] = None
+    try:
+        with open(events_path, "w") as ef, open(truth_path, "w") as tf, \
+                open(timing_path, "w") as gf:
+            for _ in range(config.ticks):
+                learner_scene, truth_toks = strip_and_shuffle(scene, rng)
+                out = learner.tick(learner_scene)
+                for ev in out.events:
+                    ef.write(json.dumps(event_to_dict(ev)) + "\n")
+                if pending is not None:
+                    # pending is tick t-1; this scene is tick t (lag).
+                    tf.write(json.dumps(
+                        _fill_true_next(pending, scene.true_state)) + "\n")
+                pending = _pending_truth(scene, truth_toks,
+                                         _learner_tick(out, scene.tick))
+                # IC-3: one gym step per learner tick; the learner's
+                # action (habit rule, IC-8; None for action-free gyms)
+                # drives it.
+                scene = gym.step(out.action)
+                done += 1
+                if done % window == 0 or done == config.ticks:
+                    now = time.time()
+                    n = window if done % window == 0 else done % window
+                    gf.write(json.dumps({
+                        "window_end_tick": done,
+                        "window_ticks": n,
+                        "seconds": round(now - win_start, 3),
+                        "ticks_per_sec": round(
+                            n / max(now - win_start, 1e-9), 2),
+                    }) + "\n")
+                    gf.flush()
+                    win_start = now
             if pending is not None:
-                # pending is tick t-1; this scene is tick t (the lag).
+                # IC-23: the loop's final gym.step exists solely to
+                # supply the last tick's true_next; the learner never
+                # ticks on it.
                 tf.write(json.dumps(
                     _fill_true_next(pending, scene.true_state)) + "\n")
-            pending = _pending_truth(scene, truth_toks,
-                                     _learner_tick(out, scene.tick))
-            # IC-3: one gym step per learner tick; the learner's action
-            # (habit rule, IC-8; None for action-free gyms) drives it.
-            scene = gym.step(out.action)
-            done += 1
-            if done % window == 0 or done == config.ticks:
-                now = time.time()
-                n = window if done % window == 0 else done % window
-                gf.write(json.dumps({
-                    "window_end_tick": done,
-                    "window_ticks": n,
-                    "seconds": round(now - win_start, 3),
-                    "ticks_per_sec": round(n / max(now - win_start, 1e-9),
-                                           2),
-                }) + "\n")
-                gf.flush()
-                win_start = now
-        if pending is not None:
-            # IC-23: the loop's final gym.step exists solely to supply
-            # the last tick's true_next; the learner never ticks on it.
-            tf.write(json.dumps(
-                _fill_true_next(pending, scene.true_state)) + "\n")
+    except _Terminated as term:
+        truncated_signum = term.signum
+    finally:
+        for sig, handler in prev_handlers.items():
+            signal.signal(sig, handler)
 
+    # BUG-5: the ontology is dumped even on SIGTERM/SIGINT truncation.
+    ontology = learner.dump_ontology()
+    if truncated_signum is not None:
+        ontology["harness_truncated_at_tick"] = done
     with open(os.path.join(run_dir, "ontology.json"), "w") as f:
-        json.dump(learner.dump_ontology(), f, indent=2)
+        json.dump(ontology, f, indent=2)
+    if truncated_signum is not None:
+        print("run interrupted by signal {} at tick {}; ontology.json "
+              "dumped to {}".format(truncated_signum, done, run_dir))
+        raise SystemExit(128 + truncated_signum)
 
 
 # =========================================================================
@@ -258,6 +320,8 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
 
 
 def main(argv: Optional[list[str]] = None) -> str:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    _pin_hash_seed(args_list)  # BUG-5: never returns unless pinned
     parser = argparse.ArgumentParser(
         description="Gym experiment run driver (arch harness.py).")
     parser.add_argument("--gym", required=True,
@@ -273,7 +337,7 @@ def main(argv: Optional[list[str]] = None) -> str:
     parser.add_argument("--stage-tag", default="")
     parser.add_argument("--stub", action="store_true",
                         help="use the stage-0 StubLearner (IC-26)")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(args_list)
 
     gym_seed = args.gym_seed if args.gym_seed is not None else args.seed
     harness_seed = (args.harness_seed if args.harness_seed is not None

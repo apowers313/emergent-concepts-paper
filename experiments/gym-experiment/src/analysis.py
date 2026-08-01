@@ -87,6 +87,21 @@ def _safe_div(a: float, b: float) -> Optional[float]:
     return a / b if b else None
 
 
+def _observed_last_tick(events: list[dict], truth: list[dict]) -> int:
+    """BUG-4 fix: the LAST OBSERVED EVENT TICK. The window grid and all
+    trend verdicts derive from this, never from the configured tick
+    count, so a truncated run cannot manufacture zero-padded windows
+    (round-1 false 'EXPLOSION: OK' on killed ObjectWorld runs)."""
+    last = 0
+    for ev in events:
+        t = ev.get("tick")
+        if isinstance(t, int) and t > last:
+            last = t
+    if last == 0 and truth:
+        last = max(line["tick"] for line in truth)
+    return last
+
+
 # =========================================================================
 # Contingency, purity, adjusted Rand index (arch 3.3)
 # =========================================================================
@@ -555,7 +570,7 @@ def _tracking_metrics(matches: list[dict], truth: list[dict],
     prev_tick = None
     for tick in sorted(by_tick):
         cur = by_tick[tick]
-        w = min(tick // WINDOW, n_windows - 1)
+        w = min(max(tick - 1, 0) // WINDOW, n_windows - 1)
         for chain, obj in cur.items():
             chain_counts.setdefault(chain, {}).setdefault(obj, 0)
             chain_counts[chain][obj] += 1
@@ -592,7 +607,12 @@ def analyze_run(run_dir: str) -> dict:
     config, events, truth = _load_run(run_dir)
     sigma, _, quant = _registry_maps(config)
     ticks = int(config.get("ticks", (truth[-1]["tick"] + 1) if truth else 0))
-    n_windows = max((ticks + WINDOW - 1) // WINDOW, 1)
+    # BUG-4(i): grid and trends derive from the last OBSERVED event
+    # tick; learner ticks are 1-based (IG-2), window w = ticks
+    # [w*WINDOW+1, (w+1)*WINDOW].
+    last_tick = _observed_last_tick(events, truth)
+    complete = last_tick >= ticks
+    n_windows = max((last_tick + WINDOW - 1) // WINDOW, 1)
 
     resolve = _alias_resolver(events)
     matches = _join_matches(events, truth, resolve)
@@ -607,7 +627,7 @@ def analyze_run(run_dir: str) -> dict:
                "transform_acquired")
     last_summary_by_window: list[Optional[dict]] = [None] * n_windows
     for ev in events:
-        w = min(ev.get("tick", 0) // WINDOW, n_windows - 1)
+        w = min(max(ev.get("tick", 1) - 1, 0) // WINDOW, n_windows - 1)
         if ev["ev"] in counted:
             counts_by_window[w][ev["ev"]] = (
                 counts_by_window[w].get(ev["ev"], 0) + 1)
@@ -617,17 +637,18 @@ def analyze_run(run_dir: str) -> dict:
     # Per-window metric lines
     window_lines = []
     for w in range(n_windows):
-        lo, hi = w * WINDOW, min((w + 1) * WINDOW, ticks)
-        wm = [m for m in matches if lo <= m["tick"] < hi]
-        wc = [r for r in ctx_rows if lo <= r["tick"] < hi]
-        wp = [r for r in pred_rows if lo <= r["tick"] < hi]
+        lo, hi = w * WINDOW, (w + 1) * WINDOW  # ticks lo+1..hi, 1-based
+        wm = [m for m in matches if lo < m["tick"] <= hi]
+        wc = [r for r in ctx_rows if lo < r["tick"] <= hi]
+        wp = [r for r in pred_rows if lo < r["tick"] <= hi]
         cands = [m["n_candidates_scored"] for m in wm]
         c = counts_by_window[w]
         summ = last_summary_by_window[w] or {}
         # IC-27: total concept creation = novelty spawns + bifurcations
         # + splits (all three mint concept nodes).
         line = {
-            "window": w, "tick_lo": lo, "tick_hi": hi,
+            "window": w, "tick_lo": lo + 1,
+            "tick_hi": min(hi, last_tick),
             "concept_creation": (c.get("novelty_won", 0)
                                  + c.get("bifurcation", 0)
                                  + c.get("split", 0)),
@@ -662,6 +683,8 @@ def analyze_run(run_dir: str) -> dict:
         [(m["concept_id"], m["kind"]) for m in matches])
     context_cum = _context_rate(ctx_rows)
     prediction_cum = _prediction_agg(pred_rows)
+    # Prediction quarters stay defined on the CONFIGURED span (the
+    # mission's late-training claim); verdicts gate them on coverage.
     final_lo = ticks - max(ticks // 4, 1)
     prediction_final = _prediction_agg(
         [r for r in pred_rows if r["tick"] >= final_lo])
@@ -671,10 +694,12 @@ def analyze_run(run_dir: str) -> dict:
 
     # Late context re-match rate (arch 3.4 UNUSABILITY): fraction of
     # last-quarter matched ticks whose context was matched before.
+    # Span-relative trend clause -> OBSERVED last quarter (BUG-4).
+    obs_final_lo = last_tick - max(last_tick // 4, 1)
     seen: set = set()
     late_rematch_n = late_rematch_ok = 0
     for r in ctx_rows:
-        if r["tick"] >= final_lo:
+        if r["tick"] >= obs_final_lo:
             late_rematch_n += 1
             late_rematch_ok += int(r["context_id"] in seen)
         seen.add(r["context_id"])
@@ -690,6 +715,14 @@ def analyze_run(run_dir: str) -> dict:
     cumulative = {
         "window": "cumulative",
         "ticks": ticks,
+        "configured_ticks": ticks,
+        "observed_last_tick": last_tick,
+        "coverage_complete": complete,
+        # OD-1 primary explosion denominator: distinct ground-truth
+        # individuals the learner actually attended (object_ids joined
+        # from truth.jsonl via match_committed).
+        "distinct_individuals_attended": len(
+            {m["object_id"] for m in matches}),
         "true_kind_count": len(true_kinds),
         "final_n_concepts": next(
             (s["n_concepts"] for s in reversed(last_summary_by_window)
@@ -740,48 +773,97 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
     kinds = cum["true_kind_count"]
     m = cum["matching"]
     q1 = max(n_windows // 4, 1)
+    complete = cum["coverage_complete"]
+    # BUG-4(i): coverage printed on EVERY verdict line; verdicts whose
+    # defining span is unobserved emit INSUFFICIENT DATA, not OK/FAIL.
+    cov = "[ticks 1-{} of {}{}]".format(
+        cum["observed_last_tick"], cum["configured_ticks"],
+        "" if complete else ", RUN INCOMPLETE")
 
-    # COLLAPSE
+    # COLLAPSE (BUG-4(ii): top-concept share dominance ONLY; the old
+    # inverse-purity clause detected fragmentation and moved below)
     if m["n"] == 0:
-        lines.append("COLLAPSE: INSUFFICIENT DATA (no committed matches)")
+        lines.append("COLLAPSE: INSUFFICIENT DATA (no committed "
+                     "matches) " + cov)
     else:
         share = m["top_cluster_share"]
-        inv_low = (m["inverse_purity"] is not None
-                   and m["purity"] is not None
-                   and m["inverse_purity"] < 0.5 * m["purity"])
-        hit = (share is not None and share > 0.8 and kinds >= 3) or inv_low
+        hit = share is not None and share > 0.8 and kinds >= 3
         lines.append(
-            "COLLAPSE: {} (top concept share {}, purity {}, "
-            "inverse purity {}, true kinds {})".format(
-                "FAIL" if hit else "OK", _fmt(share),
-                _fmt(m["purity"]), _fmt(m["inverse_purity"]), kinds))
+            "COLLAPSE: {} (top concept share {}, true kinds {}) {}"
+            .format("FAIL" if hit else "OK", _fmt(share), kinds, cov))
 
-    # EXPLOSION
-    n_concepts = cum["final_n_concepts"]
-    first_rate = float(np.mean(
-        [w["concept_creation"] for w in windows[:q1]])) if windows else 0.0
-    last_rate = windows[-1]["concept_creation"] if windows else 0
-    if n_concepts is None:
-        lines.append("EXPLOSION: INSUFFICIENT DATA (no tick_summary)")
+    # FRAGMENTATION (BUG-4(ii): its own verdict; high purity + low
+    # inverse purity = kinds shattered across many pure concepts)
+    if m["n"] == 0:
+        lines.append("FRAGMENTATION: INSUFFICIENT DATA (no committed "
+                     "matches) " + cov)
     else:
-        hit = (kinds > 0 and n_concepts > 5 * kinds
-               and last_rate >= first_rate)
+        pur, inv = m["purity"], m["inverse_purity"]
+        hit = (pur is not None and inv is not None
+               and pur > 0.8 and inv < 0.5 * pur)
         lines.append(
-            "EXPLOSION: {} (final concepts {} vs true kinds {}; creation "
-            "rate last window {} vs first-quarter mean {})".format(
-                "FAIL" if hit else "OK", n_concepts, kinds,
-                last_rate, _fmt(first_rate)))
+            "FRAGMENTATION: {} (purity {}, inverse purity {}, "
+            "{} concepts for {} true kinds) {}".format(
+                "FAIL" if hit else "OK", _fmt(pur), _fmt(inv),
+                m["n_clusters"], kinds, cov))
+
+    # EXPLOSION (BUG-4(iii) / OD-1 ruling: primary denominator =
+    # distinct individuals attended; true kinds as secondary
+    # abstraction-target reference; rate clause = last-quarter vs
+    # first-quarter mean over NONEMPTY windows, gated on full coverage)
+    n_concepts = cum["final_n_concepts"]
+    n_ind = cum["distinct_individuals_attended"]
+    nonempty = [w for w in windows if w["matching"]["n"] > 0]
+    firstq = [w["concept_creation"] for w in nonempty
+              if w["window"] < q1]
+    lastq = [w["concept_creation"] for w in nonempty
+             if w["window"] >= n_windows - q1]
+    first_rate = float(np.mean(firstq)) if firstq else None
+    last_rate = float(np.mean(lastq)) if lastq else None
+    ratio = _safe_div(float(n_concepts), n_ind) \
+        if n_concepts is not None else None
+    kind_ratio = _safe_div(float(n_concepts), kinds) \
+        if n_concepts is not None else None
+    count_txt = ("final concepts {} vs {} distinct individuals "
+                 "attended (ratio {}); true-kind reference {} "
+                 "({}x)".format(n_concepts, n_ind, _fmt(ratio), kinds,
+                                _fmt(kind_ratio)))
+    rate_txt = ("creation rate last-quarter mean {} vs first-quarter "
+                "mean {} per {}-tick nonempty window".format(
+                    _fmt(last_rate), _fmt(first_rate), WINDOW))
+    if n_concepts is None:
+        lines.append("EXPLOSION: INSUFFICIENT DATA (no tick_summary) "
+                     + cov)
+    elif not complete:
+        lines.append(
+            "EXPLOSION: INSUFFICIENT DATA (rate clause gated on full "
+            "coverage; observed: {}; observed {}) {}".format(
+                count_txt, rate_txt, cov))
+    elif first_rate is None or last_rate is None:
+        lines.append("EXPLOSION: INSUFFICIENT DATA (no nonempty "
+                     "windows in a quarter; {}) {}".format(
+                         count_txt, cov))
+    else:
+        hit = (n_ind > 0 and n_concepts > n_ind
+               and last_rate >= first_rate)
+        lines.append("EXPLOSION: {} ({}; {}) {}".format(
+            "FAIL" if hit else "OK", count_txt, rate_txt, cov))
 
     # PREDICTION FAILURE (vs per-channel persistence baseline on MOVING
-    # channels, arch 3.4 / I4)
+    # channels, arch 3.4 / I4). Final quarter is defined on the
+    # CONFIGURED span -> unobserved on a truncated run.
     base = cum["baselines"]["persistence"]["per_channel"]
     moving = cum["baselines"]["persistence"]["moving_channels"]
     pf = cum["prediction_final_quarter"]["by_type"]
     p1 = cum["prediction_first_quarter"]["success"]
     pfin = cum["prediction_final_quarter"]["success"]
-    if cum["prediction_final_quarter"]["n_scored"] == 0:
+    if not complete:
+        lines.append("PREDICTION FAILURE: INSUFFICIENT DATA (final "
+                     "quarter of configured span unobserved) " + cov)
+    elif cum["prediction_final_quarter"]["n_scored"] == 0:
         lines.append("PREDICTION FAILURE: INSUFFICIENT DATA "
-                     "(no resolved predictions in final quarter)")
+                     "(no resolved predictions in final quarter) "
+                     + cov)
     else:
         below = []
         for c in moving:
@@ -799,9 +881,9 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
         lines.append(
             "PREDICTION FAILURE: {} (below persistence baseline on "
             "{}/{} moving channels {}; final-quarter success {} vs "
-            "first-quarter {})".format(
+            "first-quarter {}) {}".format(
                 "FAIL" if hit else "OK", len(below), len(moving),
-                below, _fmt(pfin), _fmt(p1)))
+                below, _fmt(pfin), _fmt(p1), cov))
 
     # UNUSABILITY (trend clauses need >= 2 windows to mean anything)
     reasons = []
@@ -821,11 +903,17 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
     if lr is not None and lr < 0.05:
         reasons.append("late context re-match rate ~0 ({})".format(
             _fmt(lr)))
-    lines.append("UNUSABILITY: {}{}".format(
-        "FAIL" if reasons else "OK",
-        " (" + "; ".join(reasons) + ")" if reasons else
-        " (monitor fires falling or zero; matching cost stable; "
-        "contexts re-match)"))
+    # Trend clauses run over OBSERVED windows only (BUG-4(i)); with a
+    # single observed window there is no trend to judge.
+    if len(windows) < 2:
+        lines.append("UNUSABILITY: INSUFFICIENT DATA (fewer than 2 "
+                     "observed windows) " + cov)
+    else:
+        lines.append("UNUSABILITY: {}{} {}".format(
+            "FAIL" if reasons else "OK",
+            " (" + "; ".join(reasons) + ")" if reasons else
+            " (monitor fires falling or zero; matching cost stable; "
+            "contexts re-match)", cov))
 
     # BASELINE NOT BEATEN (I4). ARI is the deciding matching statistic
     # (purity alone is gameable, arch 3.3); prediction compares
@@ -836,7 +924,11 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
             and m["ari"] <= km["ari"]):
         reasons.append("cumulative ARI {} <= appearance k-means ARI {}"
                        .format(_fmt(m["ari"]), _fmt(km["ari"])))
-    if moving and cum["prediction_final_quarter"]["n_scored"] > 0:
+    notes = []
+    if not complete:
+        notes.append("prediction clause INSUFFICIENT DATA (final "
+                     "quarter unobserved)")
+    elif moving and cum["prediction_final_quarter"]["n_scored"] > 0:
         bn = sum(base[c]["n_final"] for c in moving)
         bc = sum(base[c]["confirmed_final"] for c in moving)
         bsucc = _safe_div(bc, bn)
@@ -849,9 +941,10 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
                 "final-quarter prediction success {} <= persistence "
                 "baseline {} on moving channels".format(
                     _fmt(lsucc), _fmt(bsucc)))
-    lines.append("BASELINE NOT BEATEN: {}{}".format(
+    lines.append("BASELINE NOT BEATEN: {}{}{} {}".format(
         "FAIL" if reasons else "OK",
-        " (" + "; ".join(reasons) + ")" if reasons else ""))
+        " (" + "; ".join(reasons) + ")" if reasons else "",
+        " [" + "; ".join(notes) + "]" if notes else "", cov))
     return lines
 
 
@@ -881,10 +974,20 @@ def _report(config: dict, windows: list[dict], cum: dict,
     out = []
     out.append("# Run report: {}".format(config.get("gym_name", "?")))
     out.append("")
-    out.append("gym seed {}, harness seed {}, ticks {}, stage tag "
+    if not cum["coverage_complete"]:
+        out.append("**RUN INCOMPLETE: observed ticks 1-{} of {} "
+                   "configured. All spans below cover only the "
+                   "observed prefix.**".format(
+                       cum["observed_last_tick"],
+                       cum["configured_ticks"]))
+        out.append("")
+    out.append("gym seed {}, harness seed {}, configured ticks {}, "
+               "observed last event tick {}, stage tag "
                "'{}'.".format(config.get("gym_seed"),
                               config.get("harness_seed"),
-                              cum["ticks"], config.get("stage_tag", "")))
+                              cum["configured_ticks"],
+                              cum["observed_last_tick"],
+                              config.get("stage_tag", "")))
     out.append("Metrics window = {} ticks (IC-17). Confirm rule = IC-2; "
                "persistence-baseline predictive per IC-29; G4 "
                "transition-tick exclusion per IC-28.".format(WINDOW))
