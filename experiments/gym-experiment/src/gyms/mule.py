@@ -10,13 +10,31 @@ identical look, mirrored dynamics). Appearance cannot separate the
 halves; no marginal delta distribution separates them; only
 per-instance accumulation over long chains can.
 
+THE CALIBRATED MULE REGIME (r4-mule-smoke1k-s1 lesson, R4-MG-5): a
+first build gave individuals 5-sigma-unique hue/size and razor-sharp
+curl modes (jitter 0.05); the learner then separated the halves at
+ACQUISITION (16 novelty wins, every concept sub-kind pure at birth) --
+the route the mission requires the gym to exclude. The mule premise
+needs BOTH: (a) kind-tight appearance (all six gliders drawn from one
+tight population, so the kind pools into one concept and re-encounters
+re-match it) and (b) per-tick AMBIGUOUS behavior: curl jitter sd 0.25
+vs turn modes +-[0.40, 0.50], so a single tick is ~1.8 sigma
+suggestive, never decisive -- matching cannot split the halves (the
+wrong-half curl penalty ~ -1.3..-4.6 nats is dwarfed by the ~ +7 nats
+of shared appearance evidence), while a chain of hundreds of commits
+carries an overwhelming cumulative signal that ONLY per-instance
+accumulation can spend.
+
 Constructed guarantees (proposal Sections 1.2-1.3):
-  - tracking continuity ~1.0: slow bounded motion (gliders move on
-    EXACT circles about their anchors -- excursion == radius by
-    construction; drifters are spring-steered slow meanderers), glider
-    anchors on checkerboard-even grid slots (min glider-glider anchor
-    distance 0.41 vs radius <= 0.08), >= 5-sigma pairwise hue/size
-    separation between all individuals;
+  - tracking: slow bounded motion (gliders move on EXACT circles about
+    their anchors -- excursion == radius by construction; drifters are
+    spring-steered slow meanderers inside a hard fence), glider anchors
+    on checkerboard-even grid slots (min glider-glider anchor distance
+    0.41 vs radius <= 0.08). Within-kind individuals are appearance-
+    identical BY DESIGN, so within-kind swaps are possible; they are
+    harmless at the sub-kind level for same-half pairs, and cross-half
+    swaps are resisted by the curl/speed/heading state. Chain purity is
+    MEASURED at the sub-kind level (tmp_r4_mule_probe.py), not assumed;
   - long chains AND completed encounters: deterministic attention
     window of 8/12 rotating one individual every ROTATION_PERIOD ticks
     -> each individual is attended 1000 consecutive ticks (chains of
@@ -62,14 +80,13 @@ _DEFAULTS: dict = {
     "rotation_period": 125,     # ticks between one-step window advances
     "glider_radius": (0.05, 0.08),    # orbit radius U-range
     "glider_turn": (0.40, 0.50),      # |w_i| U-range, rad/tick
-    "glider_jitter": 0.05,      # phase jitter sd (rad), gliders
+    "glider_jitter": 0.25,      # phase jitter sd (rad): the AMBIGUITY
+                                # calibration (R4-MG-5) -- single-tick
+                                # curl is ~1.8 sigma suggestive only
     "drifter_speed": (0.008, 0.014),
     "drifter_jitter": 0.25,     # heading jitter sd, drifters
     "spring_gain": 1.5,         # rad per unit distance (drifters)
     "drifter_fence": 0.12,      # hard world fence about the anchor
-    "trait_lo": 0.15,           # hue/size identity-carrier U-range
-    "trait_hi": 0.85,
-    "trait_min_sep": 0.10,      # pairwise Chebyshev min over (hue, size)
 }
 
 # Per-token channels: (lo, hi, sigma_f). quantization_step is None for
@@ -81,7 +98,7 @@ _CHANNELS: dict[str, tuple[float, float, float]] = {
     "speed": (0.0, 0.06, 0.002),
     "hx":    (-1.0, 1.0, 0.02),
     "hy":    (-1.0, 1.0, 0.02),
-    "curl":  (-0.9, 0.9, 0.005),
+    "curl":  (-1.5, 1.5, 0.005),
 }
 _CHANNEL_ORDER = ["hue", "size", "shape", "speed", "hx", "hy", "curl"]
 
@@ -90,11 +107,17 @@ _RELATIONS: dict[str, tuple[float, float, float]] = {
     "ddist": (-0.12, 0.12, 0.005),
 }
 
-# shape: the kind-identifying appearance channel (mean, sd).
-_SHAPE: dict[str, tuple[float, float]] = {
-    "glider": (0.20, 0.02),
-    "pulser": (0.50, 0.02),
-    "drifter": (0.80, 0.02),
+# Kind-level appearance populations (mean, sd) -- TIGHT (sd == sigma_f)
+# so all individuals of a kind are appearance-identical and the kind
+# pools into one concept (R4-MG-5). The two glider halves share these
+# distributions exactly.
+_TRAITS: dict[str, dict[str, tuple[float, float]]] = {
+    "glider": {"hue": (0.45, 0.02), "size": (0.55, 0.02),
+               "shape": (0.20, 0.02)},
+    "pulser": {"hue": (0.70, 0.02), "size": (0.30, 0.02),
+               "shape": (0.50, 0.02)},
+    "drifter": {"hue": (0.25, 0.02), "size": (0.75, 0.02),
+                "shape": (0.80, 0.02)},
 }
 
 # Anchor grid (proposal 1.2): 4 columns x 3 rows.
@@ -220,35 +243,22 @@ class MuleYardGym:
             o.h_now = o.heading
             drifters.append(o)
 
-        # hue/size identity carriers: one shared U[lo, hi] population for
-        # ALL individuals (so the glider halves share one appearance
-        # distribution); resampled until >= trait_min_sep pairwise.
+        # Appearance: tight KIND-level populations (R4-MG-5) -- every
+        # individual of a kind, including both glider halves, is drawn
+        # from the same N(mean, 0.02) per channel; individuals are
+        # appearance-identical up to the noise floor.
         allobjs = []
         for k in range(3):
             allobjs += [gliders[2 * k], pulsers[k],
                         gliders[2 * k + 1], drifters[k]]
-        lo, hi = self.cfg["trait_lo"], self.cfg["trait_hi"]
-        sep = self.cfg["trait_min_sep"]
-        for _attempt in range(10000):
-            traits = self._rng_init.uniform(lo, hi, size=(12, 2))
-            ok = True
-            for i in range(12):
-                for j in range(i + 1, 12):
-                    if (max(abs(traits[i, 0] - traits[j, 0]),
-                            abs(traits[i, 1] - traits[j, 1])) < sep):
-                        ok = False
-                        break
-                if not ok:
-                    break
-            if ok:
-                break
-        else:
-            raise RuntimeError("trait separation failed")
-        for i, o in enumerate(allobjs):
-            o.hue, o.size = float(traits[i, 0]), float(traits[i, 1])
-            mean, sd = _SHAPE[o.kind]
+        for o in allobjs:
+            spec = _TRAITS[o.kind]
+            o.hue = float(np.clip(
+                self._rng_init.normal(*spec["hue"]), 0.0, 1.0))
+            o.size = float(np.clip(
+                self._rng_init.normal(*spec["size"]), 0.0, 1.0))
             o.shape = float(np.clip(
-                self._rng_init.normal(mean, sd), 0.0, 1.0))
+                self._rng_init.normal(*spec["shape"]), 0.0, 1.0))
             self._order.append(o.oid)
         self._objs = {o.oid: o for o in allobjs}
 
@@ -267,11 +277,21 @@ class MuleYardGym:
             if o.kind == "glider":
                 # Exact circle about the anchor: phase advances by the
                 # signed turn rate + phase jitter. Bounded by
-                # construction (excursion == radius, always).
+                # construction (excursion == radius, always). Heading is
+                # the BODY FACING (tangent in the individual's orbit
+                # sign): the creature faces its orbit direction even on
+                # a jitter-reversed step, so curl = the applied phase
+                # step exactly, ~ N(sign*w_i, jitter) with no chord-flip
+                # artifacts.
                 dphi = o.turn + o.jitter * float(self._rng_policy.normal())
                 o.phi = _wrap(o.phi + dphi)
                 o.x = o.ax + o.radius * math.cos(o.phi)
                 o.y = o.ay + o.radius * math.sin(o.phi)
+                sign = 1.0 if o.turn > 0.0 else -1.0
+                h_new = _wrap(o.phi + sign * (math.pi / 2.0))
+                o.curl_true = _wrap(h_new - o.h_now)
+                o.h_now = h_new
+                continue
             else:
                 # Drifter: slow spring-steered meander (turn bias 0).
                 d = math.hypot(o.ax - o.x, o.ay - o.y)
@@ -290,12 +310,10 @@ class MuleYardGym:
                 if d2 > fence:
                     o.x = o.ax + (o.x - o.ax) * fence / d2
                     o.y = o.ay + (o.y - o.ay) * fence / d2
-            # Observable motion direction = direction of the actual
-            # displacement; curl = its per-tick turn (the mule channel:
-            # ~ +-w_i for the glider halves).
-            h_new = math.atan2(o.y - o.prev_y, o.x - o.prev_x)
-            o.curl_true = _wrap(h_new - o.h_now)
-            o.h_now = h_new
+            # Drifter facing = its steering heading state; curl = its
+            # per-tick turn.
+            o.curl_true = _wrap(o.heading - o.h_now)
+            o.h_now = o.heading
         return self._observe()
 
     # -- attention + extraction (proposal 1.3-1.4) ------------------------
@@ -464,7 +482,10 @@ if __name__ == "__main__":
     print("max anchor excursion: %.3f (worst individual)" % worst)
     assert worst < 0.25, "excursion bound violated"
 
-    # Behavior split (proposal 1.1): curl means by sub-kind.
+    # Behavior split (proposal 1.1): curl means by sub-kind, and the
+    # AMBIGUITY calibration (R4-MG-5): per-tick curl must overlap
+    # between the halves (mode/sd ~ 1.8 sigma), while the chain mean
+    # separates decisively.
     print("curl / speed by individual over 2000 ticks:")
     for oid in sorted(curls):
         m = float(np.mean(curls[oid]))
@@ -474,8 +495,19 @@ if __name__ == "__main__":
               f"speed mean {sp:.4f}")
         if oid.startswith("glider-cw"):
             assert m < -0.30, "cw glider curl mean not negative"
+            assert 0.15 < s < 0.40, "curl ambiguity calibration broken"
         if oid.startswith("glider-ccw"):
             assert m > 0.30, "ccw glider curl mean not positive"
+            assert 0.15 < s < 0.40, "curl ambiguity calibration broken"
+    # Single-tick overlap: a nontrivial fraction of each half's curl
+    # samples lands on the wrong side of zero.
+    for pref, sign in (("glider-cw", 1.0), ("glider-ccw", -1.0)):
+        vals = np.concatenate([np.asarray(curls[o]) for o in curls
+                               if o.startswith(pref)])
+        frac_wrong = float((np.sign(vals) == sign).mean())
+        print(f"  {pref}: fraction of ticks on the wrong side of 0: "
+              f"{frac_wrong:.3f}")
+        assert frac_wrong > 0.015, "per-tick curl not ambiguous"
 
     # Appearance identity across the halves (one distribution).
     cw = [(o.hue, o.size, o.shape) for o in gym._objs.values()
