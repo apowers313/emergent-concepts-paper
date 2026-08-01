@@ -1024,6 +1024,7 @@ class Learner:
         by_token = {v.token_idx: v.interpretation.concept_id
                     for v in verdicts}
         unexplained: list[tuple[tuple[int, int, str], float]] = []
+        measured_keys: set[tuple[int, int, str]] = set()
         for r in relations:
             ca = by_token.get(r.i)
             cb = by_token.get(r.j)
@@ -1036,6 +1037,7 @@ class Learner:
             if edge is None:
                 unexplained.append((key, r.value))
                 continue
+            measured_keys.add(key)
             self._touch_edge(edge, sigma)
             pre = edge.presence.observe(True)
             self.journal.record_edge(tag, node.context_id,
@@ -1046,6 +1048,27 @@ class Learner:
                 self.journal.record_edge(tag, node.context_id,
                                          ("relation", key, "ng", edge.ng),
                                          pre_ng, r.value)
+        # R5-R1b: (i) the RelationshipNode's base-rate counter m_meas
+        # counts MEASURED SNAPSHOTS, once per key (the q_C-form
+        # numerator; global statistic, not a generality sculpt -- never
+        # journaled, like sculpt_token). (ii) Aggregations NOT measured
+        # this snapshot take the tex PresenceEdge absence update
+        # b' = b + 1 (the exact rule feature edges already follow in
+        # _sculpt_match), so the aggregation criteriality estimates the
+        # true measurement rate instead of ratcheting toward 1 -- the
+        # calibration that makes ruling #11's (1 - p_r) missing-
+        # participant pricing bounded and honest. Journaled under the
+        # context chain tag like every other relation sculpt.
+        for key in sorted(measured_keys):
+            node.relation_edges[key].rel.m_meas += 1.0
+        for key, edge in node.relation_edges.items():
+            if key in measured_keys:
+                continue
+            self._touch_edge(edge, self.background.sigma_f(key[2]))
+            pre = edge.presence.observe(False)
+            self.journal.record_edge(tag, node.context_id,
+                                     ("relation", key, "presence",
+                                      edge.presence), pre, False)
         return unexplained
 
     def _sculpt_scene(self, node: Any, scene_values: dict[str, float],

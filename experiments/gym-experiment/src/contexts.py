@@ -178,21 +178,36 @@ class ContextMatcher:
         terms are bounded below by log(1 - w_e). Measured relations
         with no aggregation are free extras (open world; the escape
         locus acquires them)."""
-        _present_gain, absent_term = _edge_terms()
+        present_gain, absent_term = _edge_terms()
         bg = self.background
+        s_now = bg.n_snapshots()
         total = 0.0
         for key, edge in context.relation_edges.items():
             if edge.w_e < 0.5:
                 continue  # inactive edges are non-edges (spec 3.1)
             rtype = key[2]
+            # R5-R1b: the base rate is the RELATIONSHIP's own snapshot
+            # measurement rate q_r (counter on the RelationshipNode --
+            # the Feature-node base-rate analogy; q_C form). This
+            # replaces q_f(relation type), whose per-token counter
+            # sculpt_token never increments for relation names (the
+            # R3-M2 unit mismatch): crit and q_r are now the SAME unit
+            # (snapshot rates), so the full symmetric spec 3.1 form is
+            # honest -- presence AND value for measured relations,
+            # bounded (1 - p_r)-style absence for unmeasured ones.
+            q_r = edge.rel.q_r(s_now)
             values = obs_rel.get(key)
             if values:
                 lp0 = bg.log_p0(rtype)
                 sig = bg.sigma_f(rtype)
-                for x in values:
+                # Presence gain once per snapshot (presence is a
+                # per-snapshot statement); additional pooled same-key
+                # measurements score value-only.
+                total += present_gain(edge, values[0], q_r, lp0, sig)
+                for x in values[1:]:
                     total += _w_rel_value(edge.w_e, edge.ng, x, lp0, sig)
             else:
-                total += absent_term(edge, bg.q_f(rtype))
+                total += absent_term(edge, q_r)
         return total
 
     def _transition_terms(

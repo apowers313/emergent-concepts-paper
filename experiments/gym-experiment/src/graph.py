@@ -127,12 +127,31 @@ class RelationshipNode:
     concept merges re-reference `args` in place (rel_id is
     merge-stable, the BUG-12 lesson built in). Same-concept instance
     pairs pool into one node (spec E6/4.3 pooling; args canonical
-    (min, max))."""
+    (min, max)).
+
+    m_meas / birth_S: the relationship's own snapshot base-rate counter
+    (R5-R1b) -- the exact analog of the spec's "base rates q_f live as
+    counters on Feature nodes" and of Background.q_C's (1+s_C)/(2+S)
+    form: m_meas counts snapshots on which this relationship was
+    measured, birth_S stamps the global snapshot clock at founding, and
+    q_r(S) = (1 + m_meas)/(2 + (S - birth_S)) is the base measurement
+    rate the aggregation criteriality is scored against (no tuned
+    constant; mirrors q_C exactly)."""
 
     rel_id: int
     relation_type: str
     args: tuple[int, int] = (0, 0)
     ng: Optional[NGSummary] = None
+    m_meas: float = 1.0
+    birth_S: int = 0
+
+    def q_r(self, snapshots_now: int) -> float:
+        """Base measurement rate (1 + m)/(2 + opportunities); the
+        founding snapshot is one opportunity (floor 1), so the birth
+        read is (1+1)/(2+1) = 2/3 = the founding criteriality."""
+        opp = max(1, snapshots_now - self.birth_S)
+        m = min(self.m_meas, float(opp))
+        return (1.0 + m) / (2.0 + opp)
 
 
 @dataclass

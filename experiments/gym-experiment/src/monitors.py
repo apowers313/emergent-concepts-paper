@@ -733,7 +733,8 @@ def _replay_context_record(node: Any, record: list[tuple], ontology,
 
 
 def _materialize_context_from_shadow(shadow: Any, ontology,
-                                     tick: int, parent_id: int) -> Any:
+                                     tick: int, parent_id: int,
+                                     background: Any = None) -> Any:
     """BIFURCATE materialization (spec 5.2 'born differently' one level
     up): the new Context IS the shadow's prequentially grown state --
     1-rung member ladders (multiplicity bookkeeping, R5-R1),
@@ -767,6 +768,12 @@ def _materialize_context_from_shadow(shadow: Any, ontology,
         if nk in node.relation_edges:
             continue  # alias collision: first wins (deterministic order)
         rel = ontology.new_relationship(nk[2], (nk[0], nk[1]), ve.ng)
+        # R5-R1b base-rate counter: the shadow measured this relation
+        # (presence.a - 1) times during the chain; the q_r clamp
+        # (m <= opportunities) keeps the young node's rate honest.
+        rel.m_meas = max(1.0, ve.presence.a - 1.0)
+        if background is not None:
+            rel.birth_S = background.n_snapshots()
         node.relation_edges[nk] = RelAggregation(
             rel=rel, presence=ve.presence, w_e=ve.w_e,
             last_touch_event=ve.last_touch_event)
@@ -854,7 +861,7 @@ def rearbitrate_context(monitor: Any, ontology, background: Background,
         # birth); same cleanup of K_act's chain overlays.
         journal.rollback_chain(monitor.chain_tag)
         node = _materialize_context_from_shadow(monitor.shadow, ontology,
-                                                tick, k0)
+                                                tick, k0, background)
         ledger.on_created(node.context_id)
         ledger.on_first_binding(node.context_id, None)
         certificate = (

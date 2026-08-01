@@ -183,6 +183,10 @@ def acquire_relation_edge(context: ContextNode, key: tuple[int, int, str],
         from .graph import RelationshipNode
         rel = RelationshipNode(rel_id=0, relation_type=rtype,
                                args=(key[0], key[1]), ng=ng)
+    # R5-R1b: base-rate counter founded at this snapshot (m_meas = 1 at
+    # birth_S = the current global snapshot clock; q_C-form analog).
+    rel.m_meas = 1.0
+    rel.birth_S = background.n_snapshots()
     edge = RelAggregation(
         rel=rel,
         presence=BetaCount(a=2.0, b=1.0),

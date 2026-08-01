@@ -484,9 +484,13 @@ def _rekey_context_references(ontology: Ontology, survivor_id: int,
                 node.relation_edges[nk] = edge_a
             else:
                 # Two nodes now denote one relation: pool (presence
-                # counts add, NG conjugate pool) and drop the absorbed
-                # RelationshipNode from the registry.
+                # counts add, NG conjugate pool; base-rate counters
+                # add, earliest birth kept -- R5-R1b) and drop the
+                # absorbed RelationshipNode from the registry.
                 _pool_value_edge_into(edge_s, edge_a)
+                edge_s.rel.m_meas += edge_a.rel.m_meas
+                edge_s.rel.birth_S = min(edge_s.rel.birth_S,
+                                         edge_a.rel.birth_S)
                 ontology.drop_relationship(edge_a.rel.rel_id)
 
 
@@ -1219,6 +1223,9 @@ def apply_context_merge(ontology: Ontology, survivor_id: int,
             surv.relation_edges[key] = edge_a
         else:
             _pool_value_edge_into(edge_s, edge_a)
+            edge_s.rel.m_meas += edge_a.rel.m_meas
+            edge_s.rel.birth_S = min(edge_s.rel.birth_S,
+                                     edge_a.rel.birth_S)
             ontology.drop_relationship(edge_a.rel.rel_id)
 
     for store_name in ("scene_edges", "scene_delta_edges"):

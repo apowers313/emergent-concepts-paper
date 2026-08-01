@@ -216,6 +216,11 @@ class Background:
         counter (spec 4.1, E1): (1 + s_C)/(2 + S)."""
         return (1.0 + self._s_concept.get(concept_id, 0)) / (2.0 + self._S)
 
+    def n_snapshots(self) -> int:
+        """The global snapshot counter S (round 5 R1b: the denominator
+        clock for RelationshipNode.q_r, mirroring q_C's form)."""
+        return self._S
+
     def sculpt_snapshot(self, member_concept_ids: list[int]) -> None:
         """Advance the global snapshot counter and per-concept presence
         counts at snapshot close (spec 4.1); sculpt the base duplication

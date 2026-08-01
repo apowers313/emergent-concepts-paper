@@ -130,12 +130,15 @@ check("3d k=1 scores rung-2 absence (multiplicity)",
       abs(w1 - want1) < 1e-12)
 
 # missing participant: concept 2 absent from the snapshot -> the (1,2)
-# and (1,3) relations are unmeasured -> aggregation absent terms fire.
+# and (1,3) relations are unmeasured -> aggregation absent terms fire,
+# priced against each RelationshipNode's own base rate q_r (R5-R1b).
 counts_present = {1: 1}   # only concept 1 present
+s_now = bg.n_snapshots()
 rt = cm._relation_terms(node, {}, counts_present)
-want_rt = (absent_term(agg, bg.q_f("dist"))
+want_rt = (absent_term(agg, agg.rel.q_r(s_now))
            + absent_term(node.relation_edges[(1, 3, "dist")],
-                         bg.q_f("dist")))
+                         node.relation_edges[(1, 3, "dist")]
+                         .rel.q_r(s_now)))
 check("4a missing participants priced via relation absence (1-p_r)",
       abs(rt - want_rt) < 1e-12, "rt=%.4f want=%.4f" % (rt, want_rt))
 rt_empty = cm._relation_terms(node, {}, {})
