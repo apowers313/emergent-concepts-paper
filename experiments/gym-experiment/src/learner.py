@@ -837,15 +837,25 @@ class Learner:
                 tick=t, context_id=ctx_id, score=score, score_novelty=nov,
                 n_candidates_scored=n_scored))
 
-        # Episodic edge from the previous context, written immediately
-        # and unconditionally (instance-first, spec 0.5; IC-3 cadence).
-        if self.active_context is not None:
-            prev = self.ontology.contexts.get(self.active_context)
-            if prev is not None:
-                key = (self.prev_action, ctx_id)
-                if key not in prev.successors:
-                    prev.successors[key] = self._edges.BetaCount()
-                prev.successors[key].observe(True)
+        # Episodic timeline record (round 5 remediation R2; tex l.243,
+        # ruling #10): the ordered timeline is the episodic record, and
+        # the successor edge from the previous context is written BY it
+        # as a derived adjacency view -- same key, same observe, same
+        # call-site order as rounds 1-4 (instance-first, spec 0.5;
+        # IC-3 cadence), new provenance (R5-R2-3). Salience cadence =
+        # events the learner already detects: context transitions and
+        # member-set changes (the identical diff _feed_context_monitor
+        # receives; computed here against the PRE-update
+        # _prev_member_set, and against pre-commit concept resolution --
+        # R5-R2-2). Transform outcomes observed this tick (prediction
+        # resolutions, step 5) attach to the entry covering the tick.
+        tl_members = set(self._multiplicities(verdicts))
+        tl_arr = sorted(tl_members - self._prev_member_set)
+        tl_dep = sorted(self._prev_member_set - tl_members)
+        self.ontology.timeline.record_step(
+            self.ontology, self.active_context, self.prev_action,
+            ctx_id, t, bool(tl_arr or tl_dep), tl_arr, tl_dep,
+            self._tick_transform_outcomes)
 
         switched = ctx_id != self.active_context
         if switched and self.active_context is not None:
@@ -1257,13 +1267,17 @@ class Learner:
                 a, b = new_ctx, rival_kid
                 if a != b:
                     self._ctx_confusions.add((min(a, b), max(a, b)))
-        # Episodic + action edge from the old context (spec 6.3 / F1-A).
-        prev = self.ontology.contexts.get(old_ctx)
-        if prev is not None and new_ctx is not None:
-            key = (self.prev_action, new_ctx)
-            if key not in prev.successors:
-                prev.successors[key] = self._edges.BetaCount()
-            prev.successors[key].observe(True)
+        # Episodic + action edge from the old context (spec 6.3 / F1-A),
+        # recorded through the timeline (round 5 remediation R2): a
+        # monitor re-arbitration transition is a salient event by
+        # definition, so it always opens a new entry (same tick as the
+        # step-6e entry; overlapping spans are the honest record of a
+        # mid-tick tenure flip). Successor observe identical to
+        # rounds 1-4. This tick's transforms already attached at 6e.
+        if new_ctx is not None:
+            self.ontology.timeline.record_step(
+                self.ontology, old_ctx, self.prev_action, new_ctx, t,
+                False, [], [], [], reason="rearbitration")
         self.active_context = new_ctx
         self._prev_member_set = set()
         self._start_context_chain(new_ctx, next_tag)

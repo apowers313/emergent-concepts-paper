@@ -26,8 +26,13 @@ for):
     evidence only (they no longer carry membership semantics).
   - Transform: the Transform dataclass below, keyed to (Concept, Context)
     by living in Concept.transforms[(context_id, transform_type)].
-  - Episodic Timeline: ContextNode.successors, keyed by
-    (action_label, successor_context_id) with Beta counts.
+  - Episodic Timeline: Ontology.timeline, an ORDERED EpisodicTimeline of
+    TimelineEntry records referencing the (re)matched Context node ids
+    with tick spans and observed transforms (tex l.254-341, ruling #10;
+    round 5 remediation R2). ContextNode.successors, keyed by
+    (action_label, successor_context_id) with Beta counts, is the
+    MATERIALIZED VIEW the timeline maintains over its own adjacency --
+    same numbers as rounds 1-4, timeline provenance (R5-R2-3).
   - Valence: ContextNode.significance, an ordinary sculpted ValueEdge
     (spec 4.1 "significance is sculpted, not flagged").
   - PresenceEdge / ValueEdge: BetaCount / NGSummary / ValueEdge from
@@ -252,6 +257,164 @@ class ContextNode:
         if not got:
             return None
         return min(max(1.0 - prod, 1e-12), 1.0 - 1e-12)
+
+
+# =========================================================================
+# The episodic timeline (tex l.254-341, ruling #10; round 5 remediation R2)
+# =========================================================================
+
+
+@dataclass
+class TimelineEntry:
+    """One episodic-timeline entry (tex Episodic Timeline; ruling #10):
+    a reference to the (re)matched Context NODE (context_id -- shared,
+    sculpted structure, which is WHY reconstruction is lossy, tex
+    l.205), the tick span the tenure-of-record covers, and the
+    transforms / salient events observed in that span. Before/after
+    ordering is intrinsic to the EpisodicTimeline.entries list; no
+    timestamps beyond the span are recorded (tex l.243: "merely
+    before / after, not a specific amount of time").
+
+    in_action / has_in_edge: the action label on the incoming
+      before/after edge from the previous entry (has_in_edge False only
+      when there was no predecessor context, e.g. the run-opening
+      entry), so successor statistics are derivable from adjacency.
+    reason: which already-detected salient event opened the entry --
+      "start" | "context_transition" | "relationship_change" |
+      "rearbitration" (R5-R2-2; no new thresholds).
+    dwell: per-action count of within-span steps (self-loop
+      observations) -- the compact remainder of the IC-3 one-step-per-
+      tick recording, so derived successor counts equal the stored
+      view exactly.
+    arrivals / departures: member-set changes (resolved concept ids)
+      observed at the entry-opening snapshot -- the "relationships
+      change" salient events themselves.
+    transforms: (concept_id, channel) -> [n, sum_delta] over the
+      prediction-resolution transform outcomes observed in the span
+      (the tex's "ordering plus the transforms")."""
+
+    entry_index: int
+    context_id: int
+    tick_start: int
+    tick_end: int
+    in_action: Optional[str] = None
+    has_in_edge: bool = False
+    reason: str = "start"
+    dwell: dict[Optional[str], int] = field(default_factory=dict)
+    arrivals: list[int] = field(default_factory=list)
+    departures: list[int] = field(default_factory=list)
+    transforms: dict[tuple[int, str], list[float]] = field(default_factory=dict)
+
+
+class EpisodicTimeline:
+    """The ordered episodic record (tex Episodic Timeline; ruling #10;
+    round 5 remediation R2). Entries are appended at the salience-
+    dictated cadence -- when the committed context transitions
+    (including monitor re-arbitration transitions) or the relationship
+    set changes (member arrivals/departures, the same diffs the context
+    monitor already receives) -- and otherwise the open entry's span
+    extends (R5-R2-2). The record is instance-first and never rolled
+    back, exactly like the successor edges it now sources (spec 0.5).
+
+    SUCCESSOR PROVENANCE (R5-R2-3): ContextNode.successors is a
+    MATERIALIZED VIEW over this timeline's adjacency. Every recorded
+    step performs the identical BetaCount observe (same key, same call
+    site order) rounds 1-4 performed directly, so transition-prior
+    values are bit-identical; derived_successor_counts() recomputes the
+    same numbers from entries alone (exact up to context-merge pooling,
+    which redirects the stored view's keys at merge time)."""
+
+    def __init__(self) -> None:
+        self.entries: list[TimelineEntry] = []
+
+    def record_step(self, ontology: "Ontology",
+                    prev_context: Optional[int], action: Optional[str],
+                    context_id: int, tick: int,
+                    relationships_changed: bool,
+                    arrivals: list[int], departures: list[int],
+                    transform_outcomes: list[tuple[int, str, float]],
+                    reason: Optional[str] = None) -> None:
+        """Record one committed step (learner step 6e, or a monitor
+        re-arbitration transition with reason="rearbitration"). Updates
+        the successor view on the previous context's node (identical to
+        the rounds-1-4 direct write), then appends or extends the
+        timeline entry covering this tick."""
+        # -- successor view (derived from this append; R5-R2-3) --------
+        has_in_edge = False
+        if prev_context is not None:
+            prev = ontology.contexts.get(prev_context)
+            if prev is not None:
+                key = (action, context_id)
+                if key not in prev.successors:
+                    prev.successors[key] = BetaCount()
+                prev.successors[key].observe(True)
+                has_in_edge = True
+
+        # -- entry append / extend (salience cadence, R5-R2-2) ---------
+        cur = self.entries[-1] if self.entries else None
+        if cur is None:
+            entry_reason = "start"
+        elif reason is not None:
+            entry_reason = reason
+        elif context_id != cur.context_id:
+            entry_reason = "context_transition"
+        elif relationships_changed:
+            entry_reason = "relationship_change"
+        else:
+            entry_reason = None
+        if entry_reason is None:
+            cur.tick_end = tick
+            cur.dwell[action] = cur.dwell.get(action, 0) + 1
+            target = cur
+        else:
+            target = TimelineEntry(
+                entry_index=len(self.entries), context_id=context_id,
+                tick_start=tick, tick_end=tick, in_action=action,
+                has_in_edge=has_in_edge, reason=entry_reason,
+                arrivals=list(arrivals), departures=list(departures))
+            self.entries.append(target)
+        for cid, chtype, delta in transform_outcomes:
+            acc = target.transforms.get((cid, chtype))
+            if acc is None:
+                target.transforms[(cid, chtype)] = [1.0, delta]
+            else:
+                acc[0] += 1.0
+                acc[1] += delta
+
+    def derived_successor_counts(self) -> dict[tuple[int, Optional[str], int], int]:
+        """Successor observation counts recomputed from timeline
+        adjacency alone: one observation per entry-opening in-edge
+        (previous entry's context -> this entry's context under
+        in_action) plus the dwell self-loops. Equals the stored view's
+        raw observation tallies (a - innate 1 per key) exactly, as
+        recorded ids -- context merges pool the stored view's keys onto
+        survivors, so post-merge comparison resolves ids through the
+        alias table (R5-R2-3)."""
+        counts: dict[tuple[int, Optional[str], int], int] = {}
+        prev_entry: Optional[TimelineEntry] = None
+        for e in self.entries:
+            if prev_entry is not None and e.has_in_edge:
+                key = (prev_entry.context_id, e.in_action, e.context_id)
+                counts[key] = counts.get(key, 0) + 1
+            for act, k in e.dwell.items():
+                key = (e.context_id, act, e.context_id)
+                counts[key] = counts.get(key, 0) + k
+            prev_entry = e
+        return counts
+
+    # Bounded serialization (R5-R2-4): the in-memory record is complete;
+    # ontology.json carries at most the last DUMP_TAIL entries (plus the
+    # total count) so 20k-50k-tick dumps stay sane.
+    DUMP_TAIL = 2000
+
+    def dump(self) -> dict:
+        tail = self.entries[-self.DUMP_TAIL:]
+        return {
+            "n_entries": len(self.entries),
+            "n_serialized": len(tail),
+            "first_serialized_index": (tail[0].entry_index if tail else 0),
+            "entries": [_to_jsonable(e) for e in tail],
+        }
 
 
 # =========================================================================
@@ -713,6 +876,9 @@ class Ontology:
         # addressable graph nodes referenced by contexts' aggregation
         # edges; removed only when a merge pools two nodes into one.
         self.relationships: dict[int, RelationshipNode] = {}
+        # The ordered episodic record (round 5 remediation R2, ruling
+        # #10); ContextNode.successors is its materialized view.
+        self.timeline = EpisodicTimeline()
         self.concept_ledger = AttendanceLedger(rho_ret, self._clock)
         self.context_ledger = AttendanceLedger(rho_ret, self._clock)
         self._next_concept_id = 1
@@ -798,6 +964,7 @@ class Ontology:
                          for kid, k in self.contexts.items()},
             "relationships": {str(rid): _to_jsonable(r)
                               for rid, r in self.relationships.items()},
+            "timeline": self.timeline.dump(),
             "concept_ledger": self.concept_ledger._dump(),
             "context_ledger": self.context_ledger._dump(),
         }
