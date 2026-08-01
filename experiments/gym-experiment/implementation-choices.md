@@ -3042,3 +3042,144 @@ R4-V-5. ATTRIBUTION. Fixer 1's own post-amendment validation
   Lambda under detector-route births -- registry/A-2 material for
   round-4 design, not a code break. No code was changed by the
   verifier; no thresholds introduced.
+
+## Round 5
+
+### Fixer A: BUG-13 (R4-F2-4), GC context re-lock (R4-V-4), analysis
+### in-scope context criterion (monitors.py / learner.py / merge.py /
+### analysis.py; 2026-08-01)
+
+R5-A-1. BUG-13 FIX: FrozenConceptView (monitors.py). Root cause
+  confirmed exactly as R4-F2-4 stated: journal.committed_view returns
+  a {"created", "pre"} MASK DICT, and monitors.rearbitrate passed it
+  straight to _score_concept, whose getattr(dict, "feature_edges", {})
+  read {} -- incumbent AND all rivals scored STRUCTURELESS
+  (prior_weight only) at every concept-tier re-arbitration in rounds
+  1-4 (probe over v4 runs: verdict mix 100 percent bifurcate,
+  incumbent>shadow 0/34, s_incumbent -0.9..-5.2 = prior-only). Fix
+  mirrors the context tier's working model: new class
+  FrozenConceptView (public alongside the binding surface, like
+  contexts.FrozenContextView) builds a committed-structure view from
+  the LIVE concept with the journal's earliest pre-states overriding
+  uncommitted overlays and creation-entry (pre None) structures
+  dropped. Masking key census recorded in the class docstring
+  (feature "presence"/"ng"/"value"/"w_e" heads; transform
+  debit/presence/ng + the _replay_into "transform" head; presence
+  precedence debit > sculpt > replay, the FrozenContextView "debit pre
+  is earliest" convention). RIVALS score their LIVE structure (spec
+  6.3 "fresh retrieval"; the context tier's LiveContextView
+  convention); only the incumbent null is frozen/masked.
+
+R5-A-2. BUG-13 SAME-DEFECT SITE: learner._monitor_feature_evidence
+  (old learner.py:590) did getattr(committed_view_dict,
+  "feature_edges") -> ALWAYS None -> fell back to LIVE unmasked edges
+  for the identity-monitor null. Spec 6.1 requires the committed
+  state with ALL uncommitted overlays masked; the site now scores
+  through FrozenConceptView. Behavior-changing for monitor wealth
+  accumulation (the null no longer drifts with the chain's own
+  same-episode sculpts); recorded as part of the BUG-13 class.
+
+R5-A-3. KNOWN RESIDUAL (recorded honestly): a concept CREATED this
+  episode by acquire_concept has no per-edge creation entries, so its
+  founding structure appears committed in FrozenConceptView (the
+  "created" flag cannot distinguish concept birth from edge founding
+  because _replay_into records created with the concept id).
+  Judged acceptable: the chain in question began at the founding
+  token, so the founding structure IS its committed interpretation.
+
+R5-A-4. GC CONTEXT RE-LOCK CURE (R4-V-4): FRESH-EVIDENCE CONTEXT
+  LAMBDA. Spec 8.3's pinned rule -- "a merge of a pair created by a
+  split may be decided only on evidence accrued after the earlier
+  action" -- is now enforced in the Lambda itself, not just as a
+  same-tick skip. NEGATIVE RESULT RECORDED FIRST: the initial
+  construction (pre-split data as informative priors on both
+  hypotheses, post-split streams priced by conjugate normalizer
+  Z-ratios) is PROVABLY A NO-OP -- with conjugate summaries the
+  pooled posterior of (state-at-T + post-T data) equals the pool of
+  current summaries, so Z(then)/Z(innate) multiplies split and pooled
+  identically and Lambda is bit-identical to the full-store test
+  (verified numerically before discarding; derivation in the merge.py
+  module comment). The correct form is the CONCEPT-TIER form (the
+  directive's "near-spawn fresh-evidence rule, applied here"): the
+  concept tier prices the pair's bounded retained RECORDS from
+  birth-table priors -- pre-split history enters neither as evidence
+  nor as prior. Store-based analog: per side, build an EFFECTIVE
+  POST-SPLIT STORE by sufficient-statistic subtraction against a
+  birth-tick snapshot (presence: innate (1,1) + max(0, count deltas);
+  NG: fresh stream (n, mean, SS) recovered by conjugate-update
+  inversion, rebuilt as a birth-grown summary; SS clamped at 0 under
+  the beta floor / lazy decay, the R4-F1-5 acceptance), then run the
+  EXISTING R4-F1-4 Lambda formulas on the effective stores. The
+  split-born side's effective store is its whole store: its founding
+  materialization is the chain record that fired the detector -- the
+  5.3 certificate evidence in store form, exactly what a concept-tier
+  newborn contributes as records. Adding the monitor's W separately
+  was REJECTED as double-counting (the certificate evidence is
+  already the newborn's store) and as insufficient anyway (W ~ 7-10
+  nats vs Lambda -109).
+
+R5-A-5. MECHANICS. merge.SplitEvidenceRegistry: at every context
+  detector BIRTH the learner snapshots every live context's
+  Lambda basis (R4-F1-4 basis: ladders, relation/scene/scene-delta
+  edges, strongest (C,K) transform per (concept, semantic type)) under
+  the newborn's id (learner.ctx_split_registry; registered right
+  after _commit_episode so partners are committed state). At
+  context_merge_test time, entry_for_pair picks the LATEST live
+  split action among the pair (provenance "split" required -- a later
+  merge stamps "merge" and deactivates the entry; absorbed newborns'
+  entries are discarded), giving (split side: full store, partner:
+  snapshot). Snapshots re-key through the CONCEPT alias table at use
+  time with 8.3 pooling on collisions (_resolve_snapshot -- the
+  BUG-12 discipline applied to the frozen copy). A channel with no
+  fresh stream on either side is SKIPPED (spec 3.1 unknown-to-one
+  cancels); a pair with NO adjudicable fresh channel DEFERS (MM-12
+  convention). Consequence: the newborn's first-commit test against
+  an untouched partner now DEFERS instead of merging on pre-split
+  mass -- the test waits exactly until the partner accrues post-split
+  evidence, with no tuned window. With no snapshot the computation
+  reduces EXACTLY to the round-4 full-store Lambda (argmax near-spawn
+  route and ordinary confusion pairs unchanged; selftest checks the
+  reduction to 1e-9). No new constants anywhere.
+
+R5-A-6. KNOWN LIMITS OF R5-A-4/5, RECORDED: (i) a partner ABSORBED
+  into a third context between T and the test carries the third
+  context's pre-T mass as "fresh" (snapshot staleness across context
+  merges; bounded by merge rarity); (ii) NG stream inversion is
+  approximate under the beta floor and lazy decay (SS clamp; same
+  acceptance class as R4-F1-5); (iii) registry memory is one basis
+  snapshot per live context per split-born context, pruned on
+  absorption and deactivated on provenance change.
+
+R5-A-7. VALIDATION EVIDENCE. tmp_r5_fixer_a_selftest.py 25/25 PASS:
+  mask-dict structureless demonstration (old path 0.0 vs 26.1 nats of
+  committed edge terms on the same record); masking to pre-states;
+  founded-edge drop; well-matched chain now RETAINS end-to-end
+  through monitors.rearbitrate with s_incumbent = prior + structure;
+  registry orientation/deactivation/discard; first-commit DEFER on
+  the R4-V-4 shape; genuine split protected after partner accrual
+  (lam_fresh +104 where full-store pricing gave the merge-biased
+  contest); redundant birth still merges on fresh evidence (lam -0.8
+  -> MERGE through context_merge_test); full-store reduction exact;
+  snapshot re-key across a concept merge. Round-4 selftests
+  (tmp_r4_fixer1_selftest.py 24/24, tmp_r4_fixer2_probe.py 23/23)
+  still PASS. Run evidence recorded in R5-A-9 below.
+
+R5-A-8. ANALYSIS: IN-SCOPE CONTEXT CRITERION (fidelity audit Q-C;
+  ruling #10 / F2-closure re-scope; analysis.py, additive only -- all
+  existing lines kept). New: context alias resolver over the round-4
+  "context_merge" events (separate from the concept "merge" map, the
+  BUG-11 lesson); cumulative["context_inscope"] with (1) PURITY over
+  true situation labels, context ids alias-resolved, headline
+  (non-transition) ticks; (2) RE-MATCH CONSISTENCY: label runs
+  (maximal same-label spans of matched ticks) scored by modal
+  resolved context against the previous run of the same label;
+  (3) BOUNDED GROWTH: net live-context additions per window from
+  tick summaries. New verdict line "CONTEXT IN-SCOPE" with
+  threshold-free trend clauses in the existing style (purity last
+  window vs first-quarter mean; re-match last window vs first-quarter
+  mean; net additions last-quarter vs first-quarter mean with
+  last > 0) and the context-ARI-vs-situation-TYPES number printed as
+  DESCRIPTIVE (situation-KINDS form by the out-of-scope abstraction
+  tier). report.md gains four IN-SCOPE/DESCRIPTIVE bullet rows and
+  window lines gain a context_merge count ("context_merge" added to
+  the counted tuple).
