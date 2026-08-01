@@ -250,6 +250,7 @@ class AttendanceLedger:
             "n1_ctx": None,
         }
         self._structures[structure_id] = entry
+        self._z_dirty = True  # membership changed (BUG-2 epoch cache)
         return entry
 
     def _context_entry(self, context_id: int) -> dict[str, Any]:
@@ -277,11 +278,29 @@ class AttendanceLedger:
         n1_x = max(0.0, self._decayed(ctx["n1_raw"], ctx["n1_stamp"]))
         return (n1_x + 2.0 * p_global) / (n_x + 2.0)
 
+    def scan_state(self) -> tuple[float, float]:
+        """(p_new, Z) frozen once for a candidate scan (BUG-2 hoist,
+        round 2). Both are per-scan constants: the ledger is never
+        mutated inside one matching scan (attendance events are
+        journaled during the encounter and applied at commit; the only
+        mid-tick mutations -- acquisition minting, monitors -- happen
+        BETWEEN scans, and the epoch cache invalidates then), so
+        hoisting is value-identical to reading them per candidate."""
+        return self.p_new(), self._Z()
+
+    def prior_weight_at(self, structure_id: int, p_new: float,
+                        z: float) -> float:
+        """prior_weight against scan-hoisted (p_new, Z) from
+        scan_state(); the unregistered-structure guard stays
+        per-candidate. Same expression as round 1, bit-identical."""
+        a_eff = self._a_eff(structure_id)
+        z_g = max(z, a_eff + 1.0)  # guard: unregistered structure
+        return math.log((1.0 - p_new) * (a_eff + 1.0) / z_g)
+
     def prior_weight(self, structure_id: int) -> float:
         """log[(1 - p_new)*(a~_C + 1)/Z], a~ floored at 1 (spec 3.1)."""
-        a_eff = self._a_eff(structure_id)
-        z = max(self._Z(), a_eff + 1.0)  # guard: unregistered structure
-        return math.log((1.0 - self.p_new()) * (a_eff + 1.0) / z)
+        p_new, z = self.scan_state()
+        return self.prior_weight_at(structure_id, p_new, z)
 
     def on_created(self, structure_id: int) -> None:
         """N1~ increment keyed to acquisition recency (spec E4/8.2). Not
@@ -315,6 +334,7 @@ class AttendanceLedger:
         entry["a_raw"] = self._decayed(entry["a_raw"], entry["a_stamp"]) + 1.0
         entry["a_stamp"] = self.clock.events
         entry["att"] += 1
+        self._z_dirty = True  # a~_C boosted (BUG-2 epoch cache)
         if context_id is not None:
             ctx = self._context_entry(context_id)
             ctx["n_raw"] = self._decayed(ctx["n_raw"], ctx["n_stamp"]) + 1.0
@@ -342,6 +362,7 @@ class AttendanceLedger:
         absorbed = self._structures.pop(absorbed_id, None)
         if absorbed is None:
             return
+        self._z_dirty = True  # membership + mass transfer (BUG-2 cache)
         self._remove_n1_contribution(absorbed)
         survivor = self._structures.get(survivor_id)
         if survivor is None:

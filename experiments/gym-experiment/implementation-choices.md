@@ -1238,3 +1238,274 @@ PR-3. OD-4 SURFACING AND TIMING FILE (reporting only). learner_state in
   harness.py writes timing.jsonl (window_end_tick, window_ticks,
   seconds, ticks_per_sec per 1000-tick window). Neither feeds back into
   any learner decision. [C]
+
+## Round 2
+
+### Fixer 2: BUG-2 scaling fix (graph.py, matching.py; 2026-07-31)
+
+R2-F2-1. INCREMENTAL Z AS AN EPOCH CACHE, NOT AN O(1)-DELTA ACCUMULATOR
+  (graph.py AttendanceLedger._Z; supersedes IC-19(a)). Spec E4/6.1: Z =
+  sum_C (a~_C + 1) is "incrementally maintained". Round 1 (IC-19a)
+  recomputed it by summation on EVERY read; prior_weight reads it per
+  candidate inside matching.py's full scan, making matching O(N^2) per
+  token (BUG-2; killed all ObjectWorld runs at ~3.1-3.8k ticks).
+  CHOICE: Z is maintained as a cache invalidated on every ledger
+  mutation that touches its terms -- _register (membership),
+  on_first_binding (a~_C boost), merge_reaccount (membership + mass
+  transfer) set a dirty flag -- and on every lazy-decay step: decay is
+  lazy (IC-16), so a "decay mutation" is an advance of the SHARED
+  attendance clock (either ledger's attendance event decays both
+  ledgers' masses without the other ledger's methods running); this is
+  detected on read by stamping the cache with clock.events and
+  invalidating when the stamp is stale. Recomputation uses the
+  byte-identical round-1 expression over the same dict iteration order,
+  so every read returns the exact bits summation-on-read returns. Reads
+  are O(1) within an epoch; the summation runs at most once per epoch
+  (mutation or attendance event), amortized O(N) per attendance event
+  and O(1) per candidate -- the same complexity class as the IC-5
+  reference full scan that consumes it, so the scan bound is O(N) per
+  token, down from O(N^2).
+  REJECTED ALTERNATIVE (recorded because the mandate anticipated it): a
+  true O(1)-delta scheme (above-floor decayed-sum accumulator + floored
+  count + a floor-crossing schedule, since a~_C is floored at 1 and
+  structures cross the floor at deterministic clock ticks). It is
+  decision-equivalent in principle but NOT bit-identical: incremental
+  add/subtract/rebase reorders float roundings vs fresh summation, and
+  Z's low-order bits reach events.jsonl through prior_weight -> match
+  scores (the integration log already showed last-ulp score noise is
+  visible in logged runner_up_score). It would therefore fail the
+  round-2 decision-identity bar ("identical output, modulo nothing")
+  without being any faster where it matters: the per-token scan is
+  O(N) either way. [C] (performance-only; no decision surface changed).
+
+R2-F2-2. PER-SCAN HOISTING OF (p_new, Z) (matching.py interpretations;
+  graph.py scan_state / prior_weight_at). p_new and Z are frozen once
+  per candidate scan and passed into the per-candidate prior term;
+  prior_weight(sid) keeps the identical expression and now delegates to
+  prior_weight_at(sid, p_new, Z). VALIDITY: the ledger is never mutated
+  inside one interpretations() call (attendance events are journaled
+  during the encounter and applied at episode commit, spec E4; the
+  mid-tick mutators -- acquisition minting LC-4, monitors, merge --
+  run BETWEEN scans, where the epoch cache invalidates), so hoisting is
+  value-identical to per-candidate reads. The per-structure guard
+  z = max(Z, a~+1) stays inside the per-candidate call. The novelty
+  term reuses the same hoisted p_new as before (unchanged). Other
+  prior_weight callers (contexts.py context scan, merge.py,
+  monitors.py, learner.py) are untouched but inherit O(1)-amortized
+  reads through the epoch cache. [C]
+
+R2-F2-3. VERIFICATION EVIDENCE (decision identity). Unit: randomized
+  20k-op dual-ledger sequence (shared clock, interleaved reads,
+  merges): cached _Z, prior_weight, and hoisted prior_weight_at
+  bit-identical to the round-1 expressions at 27,940 read points
+  (scratchpad f2/test_z_identity.py). Runs: 400-tick objectworld and
+  400-tick gridcreatures, seed 7, PYTHONHASHSEED=0 (pinned because of
+  the pre-existing BUG-5 hash-order noise; determinism of the baseline
+  itself verified by a repeat run diffing clean), before vs after from
+  otherwise-identical src snapshots: events.jsonl, truth.jsonl, AND
+  ontology.json byte-identical for both gyms. Throughput: 3000-tick
+  objectworld seed 9 probes (before/after snapshots) -- numbers in the
+  round-2 fix report and the probe run dirs' timing.jsonl.
+
+## Round 2
+
+### Fixer 3: harness/analysis (src/harness.py, src/analysis.py; 2026-07-31)
+
+R2-H1. PYTHONHASHSEED PINNING VIA CLI RE-EXEC (BUG-5 determinism).
+  Root cause is summation-order variation in LEARNER scoring loops that
+  iterate string-keyed dicts (audit-validity.md sec 6: last-ulp score
+  diffs, tie-break flips at smoke scale); fixer 3 may not edit learner
+  modules, so harness main() re-execs the interpreter with
+  PYTHONHASHSEED pinned to "0" whenever the env var differs from "0".
+  The pin deliberately OVERRIDES externally-set values, not just unset
+  ones: the round-2 verify criterion requires byte-identical events
+  under two DIFFERENT externally-set PYTHONHASHSEED values, which a
+  set-only-when-unset pin cannot satisfy. Re-exec argv is
+  [sys.executable, -m, src.harness] + CLI args and preserves cwd, so it
+  assumes the documented invocation (python3 -m src.harness from
+  tmp/gym-experiment). Verified: fresh 300-tick objectworld pairs, seed
+  2, PYTHONHASHSEED=17 vs 4242 -> events.jsonl, truth.jsonl AND
+  ontology.json byte-identical (runs/fix3-det-a, fix3-det-b).
+  NOTE TO LEARNER OWNERS (coordination per mission tasking): the
+  durable in-code fix is sorted iteration wherever per-feature terms
+  are summed into a score (matching/scoring accumulation loops); the
+  harness pin makes runs reproducible but only a learner-side sort
+  would make results independent of the interpreter's hash seed.
+
+R2-H2. SIGTERM/SIGINT ONTOLOGY DUMP (BUG-5). Both signals now raise a
+  private _Terminated exception in the run loop; the with-block closes
+  (flushing events/truth/timing), original handlers are restored, and
+  ontology.json is dumped before the process exits 128+signum. CHOICE:
+  truncation is marked by an ADDITIVE top-level ontology.json key
+  "harness_truncated_at_tick" (ticks completed) rather than a separate
+  marker file, so a truncated dump is self-describing. The final
+  pending truth line (IC-23) is NOT written on truncation (its
+  true_next would need one more gym step). Verified: SIGTERM at tick
+  2558 of a 5000-tick OW run -> ontology.json present with
+  harness_truncated_at_tick = 2558 (runs/fix3-sigterm-test).
+
+R2-A1. OBSERVED-SPAN WINDOW GRID + COVERAGE ON EVERY VERDICT
+  (BUG-4(i)). The window grid and all trend statistics now derive from
+  the LAST OBSERVED EVENT TICK (fallback: last truth tick), never from
+  config.ticks, so a dead run can no longer manufacture zero-padded
+  windows (round-1 false "EXPLOSION: OK"). Window convention is now
+  1-based to match learner ticks (IG-2): window w = ticks
+  [w*1000+1, (w+1)*1000] (previously tick 1000 landed in window 1 and
+  tick 20000 was clamped/dropped inconsistently). Every verdict line
+  ends with "[ticks 1-L of T]" or "[ticks 1-L of T, RUN INCOMPLETE]";
+  report.md gets a RUN INCOMPLETE banner; the cumulative metrics line
+  gains configured_ticks, observed_last_tick, coverage_complete,
+  distinct_individuals_attended. Span choices: prediction first/final
+  quarters stay defined on the CONFIGURED span (the mission's
+  late-training claim) and their verdict clauses are gated on full
+  coverage (INSUFFICIENT DATA otherwise); the late-context-rematch
+  UNUSABILITY clause is span-relative and now uses the OBSERVED last
+  quarter.
+
+R2-A2. COLLAPSE / FRAGMENTATION SPLIT (BUG-4(ii)). COLLAPSE = top-
+  concept share dominance only (share > 0.8 with >= 3 true kinds; the
+  pre-existing reporting constant retained). The old
+  inverse_purity < 0.5*purity clause -- which actually detects
+  fragmentation (audit-metrics.md 2.2) -- moved to its own
+  FRAGMENTATION verdict line: purity > 0.8 AND inverse purity <
+  0.5*purity, with concept-vs-kind counts printed. The 0.8 "high
+  purity" floor is new, mirrors the collapse share constant, and is
+  reporting infrastructure only (no learner-side threshold).
+
+R2-A3. EXPLOSION PER THE OD-1 RULING (BUG-4(iii)). Primary
+  denominator = distinct individuals attended, computed as distinct
+  truth.jsonl object_ids joined to match_committed events ("attended"
+  read as "the learner committed a match on that individual"; the
+  object_id reaches analysis only through the truth join). FAIL count
+  clause = final concepts > individuals attended -- threshold-free,
+  since even per-individual granularity (no kind tier, A-6) cannot
+  warrant more concepts than individuals; the true-kind ratio is
+  printed as the secondary abstraction-target reference
+  (informational, no clause). Rate clause = last-quarter mean vs
+  first-quarter mean of concept_creation over NONEMPTY windows
+  (nonempty = at least one committed match), gated on full coverage:
+  incomplete runs emit EXPLOSION: INSUFFICIENT DATA with the observed
+  count and rate diagnostics printed for auditors.
+
+R2-A4. REMAINING VERDICT GATING. UNUSABILITY is an observed-span
+  verdict (its clauses are trends over observed windows; INSUFFICIENT
+  DATA when fewer than 2 observed windows). BASELINE NOT BEATEN keeps
+  the cumulative-ARI clause on observed data and gates the prediction
+  clause on coverage with an explicit bracketed note.
+
+R2-OPS. RUN-DIR HYGIENE (BUG-5). Deleted the two half-written orphan
+  dirs (objectworld-s1-t20000-20260731-162651,
+  gridcreatures-s2-t20000-20260731-162643; both lacked metrics.jsonl).
+  Regenerated report.md + metrics.jsonl with the coverage-aware
+  analysis for the four truncated OW dirs -- objectworld-s2-t20000-*,
+  objectworld-s4-t50000-*, ow-20k-s3, ow-timing-3k-s9 -- all now
+  headed RUN INCOMPLETE, and for gridcreatures-s1-t20000-* (complete-
+  path verification). Other completed-run reports were not regenerated
+  here (left to the round-2 rerun owners so all final reports come
+  from one analysis version). Verification dirs kept under runs/:
+  fix3-det-a, fix3-det-b, fix3-sigterm-test.
+
+## Round 2 (fixer 1: learner.py / merge.py / edges.py; BUG-1 + BUG-3; 2026-07-31)
+
+MM-20. PER-PAIR HYSTERESIS REGISTRY (BUG-1 fix; spec 8.3 verbatim).
+  Round 1 held ONE global merge.Hysteresis (learner.py:112) fed by
+  every pair's Lambda, so eta measured cross-pair Lambda dispersion
+  (median 160.6 nats on the round-1 OW probe) and suppressed all 68
+  merge-eligible near-spawn tests. Spec 8.3 pins both quantities per
+  pair ("Lambda is cached per pair"; "eta = the running mean absolute
+  per-encounter increment of Lambda").
+  CHOICE: merge.Hysteresis is now ONE pair's state (cached Lambda +
+  per-pair eta; observe/eta keep the interfaces.py Section 15 surface,
+  which had encoded the bug) held in a new merge.PairHysteresis
+  registry keyed by the unordered RESOLVED concept-id pair; the
+  learner holds one registry. near_spawn_test and
+  merge._retrospective_split take the registry (recorded contract
+  deviation). Consequences accepted as spec-faithful: (a) a fresh
+  spawn/runner-up pair has no increment history, so eta = 0 at the
+  near-spawn test (MM-14's until-two-observations convention, now per
+  pair) -- this is exactly what re-enables the spec's merge backstop;
+  (b) episode-commit confusion tests use the confusion pair's own
+  state; (c) retrospective split tests key on the SELF-pair (C, C):
+  the recurring entity under repeated rollup reopenings is the
+  concept, its trial counterpart being freshly materialized each
+  firing (a (C, trial) key would never accumulate history). Stale
+  registry entries for absorbed ids are inert (callers resolve ids
+  before lookup).
+
+MM-21. LAMBDA CACHING VS INCREMENTAL-ONLY UPDATE (spec 8.3 "updated
+  incrementally from new instances only ... steady-state cost per
+  confusion event is the incremental update").
+  CHOICE: the per-pair state caches the Lambda VALUE (that is what eta
+  and the fresh-evidence magnitude consume); each test still recomputes
+  Lambda by the closed-form prequential chain over the pair's retained
+  records. Numerically identical to the spec's incremental update (the
+  record MLs are prequential chain-rule products, so extending with
+  newer records IS the incremental step), and the full recompute also
+  handles FIFO eviction of old records exactly, which a pure
+  incremental accumulator cannot. The spec's clause is a COST bound;
+  with the IC-7 retained_cap = 64 the full recompute is O(128 records
+  x features) per confusion event and immaterial here. Not implemented:
+  the could-it-flip re-decision gate (every event runs the full test);
+  same justification.
+
+LC-15. PRESENCE-COUNT DECAY WIRING (BUG-3 fix; spec 8.2 rule R1).
+  Round 1 decayed only the NG half at _touch_edge and never called
+  edges.decay_presence_toward_founding in production (GC ladder rung-1
+  a = 12125 at 20k ticks; maturity bound of spec 3.1 voided).
+  CHOICE: presence counts now contract lazily on touch, on the SAME
+  clock as the round-1 NG decay (the global attendance clock, E4 /
+  IC-16), at every presence sculpt site:
+    (a) feature edges, present AND absent observations (_sculpt_match;
+        absence observations are touches too);
+    (b) pooled relation edges (_sculpt_relations, via _touch_edge);
+    (c) count-ladder rungs (_sculpt_ladders, per touched rung);
+    (d) stored transform presence (touched by the learner immediately
+        before predictor.resolve, which is the sole transform presence
+        sculpt site; synthetic transforms -- pooled rungs, persistence
+        L6 -- are never sculpted and never decayed, mirroring
+        resolve()'s own guard; prediction.py is another fixer's file,
+        so the touch lives learner-side).
+  Rungs and transform presences are bare BetaCounts outside any
+  ValueEdge, so BetaCount gains its own last_touch_event stamp
+  (edges.py; defaults 0 = newborn).
+  NOT wired (recorded, out of the registered defect's scope): episodic
+  successor counts (context->context Beta edges), the context
+  Significance edge (only sculpted under nonzero valence; both gyms
+  are stakes-free), and transform delta-channel NGs (an R1 gap of the
+  same kind as BUG-3 but on the NG half; flagged for the auditors
+  rather than silently expanding a registered bug's scope).
+
+LC-16. DECAY TARGETS (the spec 8.2 manifold, per structure kind).
+  Feature edges: innate (1,1) + the presence/absence tally of the type
+  over the concept's CURRENT retained instances (the state birth-table
+  row 2 would found one-shot from the store; per the
+  decay_presence_toward_founding docstring the tally is passed
+  explicitly, and it moves as the FIFO store rotates). Relation edges,
+  ladder rungs, transform presence: the (2, 1) birth row (contexts
+  retain no instance records to re-found from; rows 3/6 found at
+  (2,1)). Targets are floors -- counts below target are never pulled
+  up (edges.py behavior, unchanged).
+
+LC-17. DECAY-CLOCK CONSEQUENCES AND STAMP HYGIENE (recorded, not
+  tuned). (i) Clock = attendance events (IC-16), NOT per-observation:
+  when several instances of one concept bind in one snapshot the edge
+  takes multiple observations per decay step, so equilibrium counts
+  sit at (same-event multiplicity) x 1/(1-rho_ret), bounded by m_att x
+  n_max -- horizon-bounded, never lifetime-bounded, which is the
+  load-bearing half of spec 3.1's maturity bound. Measured post-fix
+  (5k ticks, seed 1): GC max rung a = 93.5 (round 1: 12125 and
+  growing), max feature a = 247.6; OW max rung a = 151.0. (ii)
+  acquisition.py stamps last_touch_event with the TICK number, a
+  different unit from the attendance clock (pre-existing round-1
+  mixture, also present in the NG half). Left in place: a newborn
+  structure is exactly ON its manifold, and the stamp is corrected to
+  the attendance clock at the first touch -- before which the
+  structure receives no observations -- so mis-sized first-step decay
+  is a no-op. Where that argument FAILS is materialization with
+  above-founding counts and a zero stamp: (a) bifurcation-materialized
+  concepts (monitors.py builds transform presence (1+n, 1)) -- the
+  learner restamps the new concept's edges/transforms to the current
+  attendance event on materialization (_stamp_touch_clock; exact, no
+  decay is owed at creation); (b) merge-pooled transforms
+  (merge._pool_transforms) -- the pooled BetaCount carries the
+  members' latest stamp forward instead of 0.

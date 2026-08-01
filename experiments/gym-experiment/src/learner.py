@@ -109,7 +109,11 @@ class Learner:
         self.ctx_matcher = ContextMatcher(self.ontology, self.background)
         self.predictor = Predictor(self.ontology, self.background)
         self.rollup = ConceptRollup()
-        self.hysteresis = merge.Hysteresis()
+        # Per-PAIR Lambda cache + eta registry (spec 8.3; round-2 BUG-1
+        # fix -- round 1 held one global merge.Hysteresis here, which
+        # made eta measure cross-pair Lambda dispersion and suppressed
+        # every merge).
+        self.hysteresis = merge.PairHysteresis()
 
         # Tracking / context state (arch 4.1, IC-1).
         self.tracks: list[Track] = []
@@ -230,6 +234,17 @@ class Learner:
             un_deltas: dict[str, float] = {}
             un_mispred: dict[str, Any] = {}
             if not new_track and tr.open_prediction is not None:
+                # Transform presence decay on touch (spec 8.2 R1;
+                # round-2 BUG-3 fix): resolve() sculpts the asserted
+                # stored transforms' presence counts, so they decay
+                # here first, on the same lazy clock as every other
+                # presence. Synthetic transforms (pooled rungs, the
+                # persistence L6) are never sculpted and never decayed,
+                # mirroring resolve()'s own sculpt guard.
+                for ttype in sorted(tr.asserted_transforms):
+                    tf = tr.asserted_transforms[ttype]
+                    if not getattr(tf, "synthetic", False):
+                        self._touch_count(tf.presence)
                 res = self.predictor.resolve(tr, tok.features, t)
                 events.append(res)
                 tr.open_prediction = None
@@ -546,7 +561,8 @@ class Learner:
                 unexplained[ftype] = x
                 continue
             sigma = self.background.sigma_f(ftype)
-            self._touch_edge(edge, sigma)
+            self._touch_edge(edge, sigma,
+                             self._founding_presence(concept, ftype))
             # One-shot-edge confirmation ledger at the edge's first test
             # (E3, LC-10): the pre-update birth state is (2, 1).
             if (edge.presence.a, edge.presence.b) == (2.0, 1.0):
@@ -572,6 +588,15 @@ class Learner:
         for ftype, edge in concept.feature_edges.items():
             if ftype in present:
                 continue
+            # Absence observations are touches too (spec 8.2, R1); the
+            # NG half is untouched here when ng is None (sigma unused).
+            # Touch-then-birth-state-check order matches the present
+            # loop above.
+            self._touch_edge(
+                edge,
+                self.background.sigma_f(ftype) if edge.ng is not None
+                else 0.0,
+                self._founding_presence(concept, ftype))
             if (edge.presence.a, edge.presence.b) == (2.0, 1.0):
                 self.background.confirm_edge_type(ftype, False)  # LC-10
             pre = edge.presence.observe(False)
@@ -584,13 +609,66 @@ class Learner:
             concept.instances.pop(0)  # FIFO cap, IC-7
         return unexplained
 
-    def _touch_edge(self, edge: Any, sigma: float) -> None:
-        """Lazy decay-to-the-acquisition-manifold on touch (spec 8.2);
-        the decay clock is the global attendance clock (E4, IC-16)."""
+    def _touch_edge(self, edge: Any, sigma: float,
+                    founding: Optional[tuple[float, float]] = None) -> None:
+        """Lazy decay-to-the-acquisition-manifold on touch (spec 8.2
+        rule R1); the decay clock is the global attendance clock (E4,
+        IC-16). Round-2 BUG-3 fix: round 1 decayed only the NG half;
+        presence counts now contract toward the founding state too --
+        `founding` is the manifold target (feature edges pass the
+        retained-instance tally via _founding_presence; relation edges
+        use the default (2, 1) birth row, since contexts retain no
+        instance records to re-found from)."""
         steps = self._att_clock - edge.last_touch_event
-        if steps > 0 and edge.ng is not None:
-            edge.ng.decay_toward_founding(sigma, steps)
+        if steps > 0:
+            if edge.ng is not None:
+                edge.ng.decay_toward_founding(sigma, steps)
+            fa, fb = founding if founding is not None else (
+                self._edges.FOUNDING_A, self._edges.FOUNDING_B)
+            self._edges.decay_presence_toward_founding(
+                edge.presence, steps, fa, fb)
         edge.last_touch_event = self._att_clock
+
+    def _touch_count(self, counts: Any) -> None:
+        """Presence-count half of the spec 8.2 lazy decay for BARE
+        BetaCounts (ladder rungs, transform presence), which live
+        outside a ValueEdge and carry their own last_touch_event stamp
+        (round-2 BUG-3 fix). Founding target = the (2, 1) birth row of
+        acquisition rows 3 and 6. Same attendance clock as _touch_edge."""
+        steps = self._att_clock - counts.last_touch_event
+        if steps > 0:
+            self._edges.decay_presence_toward_founding(counts, steps)
+        counts.last_touch_event = self._att_clock
+
+    def _stamp_touch_clock(self, node: Any) -> None:
+        """Enter a just-materialized structure into the lazy-decay clock
+        at the CURRENT attendance event (round-2 BUG-3 companion fix).
+        Bifurcation/split materialization (monitors.py) builds counts
+        from records with last_touch_event = 0; without restamping, the
+        first touch would charge every attendance event since t = 0 as
+        phantom decay steps against counts that are NOT all on the (2,1)
+        manifold (materialized transform presence is (1+n, 1)). Exact
+        because no decay is actually owed at creation time."""
+        for edge in getattr(node, "feature_edges", {}).values():
+            edge.last_touch_event = self._att_clock
+        for tf in getattr(node, "transforms", {}).values():
+            tf.presence.last_touch_event = self._att_clock
+        for edge in getattr(node, "relation_edges", {}).values():
+            edge.last_touch_event = self._att_clock
+
+    def _founding_presence(self, concept: Any,
+                           ftype: str) -> tuple[float, float]:
+        """spec 8.2 manifold for a feature edge's presence counts: the
+        state row 2 would found one-shot from C's CURRENT retained
+        instances -- innate (1, 1) + the presence/absence tally of
+        ftype over concept.instances (edges.py's
+        decay_presence_toward_founding docstring, birth-table row 2)."""
+        n_present = 0
+        for rec in concept.instances:
+            if rec.features.get(ftype, (False, None))[0]:
+                n_present += 1
+        return (1.0 + n_present,
+                1.0 + (len(concept.instances) - n_present))
 
     # ------------------------------------------------------------------
     # context step (spec 4; IC-1, IC-11, IC-15)
@@ -712,17 +790,20 @@ class Learner:
             ladder = node.member_ladders.get(cid, [])
             for j in range(1, k + 1):
                 if j <= len(ladder):
+                    self._touch_count(ladder[j - 1])  # spec 8.2, BUG-3
                     pre = ladder[j - 1].observe(True)
                     self.journal.record_edge(
                         -1, node.context_id, ("ladder", cid, j), pre, True)
                 else:
                     missing.setdefault(cid, []).append(j)
             if k < len(ladder):  # rung k+1 saw "no (k+1)-th instance"
+                self._touch_count(ladder[k])
                 pre = ladder[k].observe(False)
                 self.journal.record_edge(
                     -1, node.context_id, ("ladder", cid, k + 1), pre, False)
         for cid, ladder in node.member_ladders.items():
             if cid not in counts and ladder:
+                self._touch_count(ladder[0])
                 pre = ladder[0].observe(False)
                 self.journal.record_edge(
                     -1, node.context_id, ("ladder", cid, 1), pre, False)
@@ -857,6 +938,10 @@ class Learner:
                                 % (r.s_shadow, r.s_incumbent)))
                 tr.concept_id = r.to_concept
                 self.ontology.concept_ledger.on_created(r.to_concept)
+                newc = self.ontology.concepts.get(
+                    self.ontology.resolve(r.to_concept))
+                if newc is not None:
+                    self._stamp_touch_clock(newc)  # BUG-3 companion
             elif r.verdict == "reassign" and r.to_concept is not None:
                 tr.concept_id = r.to_concept
             # Firing spends the boundary: a fresh monitor guards the
@@ -882,10 +967,11 @@ class Learner:
                     or not self._fresh_evidence(a, b)):
                 continue
             lam = self._merge.lambda_split_vs_pooled(a, b, self.background)
-            self.hysteresis.observe(lam)
+            pair = self.hysteresis.pair(a.concept_id, b.concept_id)
+            pair.observe(lam)
             verdict = self._merge.merge_verdict(
                 lam, p_new, valence, self.config.v0,
-                self.hysteresis.eta()).upper()
+                pair.eta()).upper()
             if verdict == "MERGE":
                 surv, absorbed = self._by_mass(a.concept_id, b.concept_id)
                 events.append(self._merge.apply_merge(
@@ -928,10 +1014,14 @@ class Learner:
         self.ontology.concept_ledger.on_created(trial.concept_id)  # LC-4
         lam = self._merge.lambda_split_vs_pooled(concept, trial,
                                                  self.background)
-        self.hysteresis.observe(lam)
+        # Self-pair key (C, C): the recurring entity under repeated
+        # rollup reopenings is the concept; the trial is materialized
+        # fresh each firing (MM-20, round-2 BUG-1 fix).
+        pair = self.hysteresis.pair(concept.concept_id, concept.concept_id)
+        pair.observe(lam)
         verdict = self._merge.merge_verdict(
             lam, self.ontology.concept_ledger.p_new(), valence,
-            self.config.v0, self.hysteresis.eta()).upper()
+            self.config.v0, pair.eta()).upper()
         if verdict == "SPLIT":
             trial.provenance = "split"
             trial.provenance_counterpart = concept.concept_id

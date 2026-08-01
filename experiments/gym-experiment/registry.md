@@ -67,8 +67,35 @@ reopened for a materially new mechanism, invariant, or construction.
 
 ## Round/variant families
 
-- F1 (context-acquisition mechanisms): 4 independent designers launched
-  2026-07-31, blind to each other; adversarial evaluation to follow.
+- F1 (context-acquisition mechanisms): 4 independent blind designers +
+  adversarial evaluation complete 2026-07-31. Proposals in proposals/f1-*.md,
+  evaluation in proposals/f1-evaluation.md.
+  - F1-A (WINNER): Sequential prequential-residual comparison -- port the
+    concept-tier Section 6 bifurcation machinery to the context tier. Keep the
+    4.1 argmax for assignment and zero-overlap birth; refinement-type births
+    happen via a frozen-null e-process whose challenger mixture contains a
+    prequential shadow context inheriting shared structure, so shared evidence
+    cancels pointwise (the +250-nat incumbent wall never enters the birth
+    decision); firing -> flip-time re-arbitration; birth = shadow winning THAT
+    argmax (ruling #12 comparison preserved). Plus scene-level channels as
+    context-scoped ValueEdges so the comparison can see regime variables.
+    THREE of four independent designers converged on this family
+    (f1-novelty-side > f1-evidence-scope > f1-reference per evaluator).
+    Status: ACTIVE -- implementation gated on round-2 bugfix landing +
+    re-baseline. Cure criteria: GC 20k x 3 seeds -> 3-6 stable contexts,
+    context ARI > 0.5 non-decreasing, light-channel prediction >= persistence,
+    detector fires falling over time, no context explosion in OW.
+  - F1-B (fallback, ranked 2nd): population-marginal calibration -- novelty
+    predictive at each tier = sculpted population marginal over the tier's
+    already-explained parts (context-invariant evidence scores exactly 0);
+    birth stays in the snapshot argmax. Genuinely different math; simplest
+    build; decisive limit: birth must be won within ONE snapshot (fails
+    weak-separation and dynamics-only regimes). Its per-term S(K)
+    decomposition probe should be adopted regardless.
+  - Known open holes inherited: spec 6.1 bucket width undefined (recorded as
+    implementation choice, not claimed as ruled); five author-ruling asks
+    listed in f1-evaluation.md (scene edges, bifurcation birth route, alpha
+    per chain, bucket width, merge backstop).
 
 ## Blocked-route ledger
 

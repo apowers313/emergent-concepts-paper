@@ -7,6 +7,12 @@ merge_verdict, apply_merge, near_spawn_test. The retrospective split
 test of spec 6.5 has no public entry point in interfaces.py; it is
 provided as the private _retrospective_split (MM-12).
 
+ROUND-2 DEVIATION FROM interfaces.py (recorded, MM-20): the contract
+encoded BUG-1 -- one Hysteresis with observe(lam)/eta() and no pair
+identity. Spec 8.3 requires Lambda caching and eta PER PAIR, so
+near_spawn_test/_retrospective_split now take a PairHysteresis registry;
+the per-pair state object keeps the contract's observe/eta surface.
+
 Sibling learner modules (edges.py, monitors.py helpers) are imported
 lazily so `import src.merge` succeeds during the parallel staged build
 (MM-1). All choices forced by the interfaces are recorded in
@@ -127,9 +133,22 @@ def lambda_split_vs_pooled(a: Concept, b: Concept,
 
 
 class Hysteresis:
-    """Self-measured hysteresis width: eta = running mean absolute
-    per-encounter increment of Lambda (spec ledger). 0.0 until two
-    observations exist (MM-14)."""
+    """ONE pair's self-measured hysteresis state (spec 8.3): the cached
+    Lambda plus eta = running mean absolute per-encounter increment of
+    THIS pair's Lambda. 0.0 until the pair has two Lambda observations
+    (MM-14, now per pair).
+
+    ROUND-2 BUG-1 FIX: round 1 held a single module-global instance of
+    this class and fed EVERY pair's Lambda into one sequence, so eta
+    measured cross-pair Lambda dispersion (median 160.6 nats on the
+    round-1 OW probe) instead of the per-pair fluctuation scale (order
+    a few nats), suppressing every merge-eligible test. Spec 8.3 pins
+    both quantities per pair: "Lambda is cached per pair and updated
+    incrementally from new instances only" and "eta = the running mean
+    absolute per-encounter increment of Lambda". Instances of this
+    class are now held per unordered pair by PairHysteresis below; the
+    observe(lam)/eta() surface of interfaces.py Section 15 is kept on
+    the per-pair state."""
 
     def __init__(self) -> None:
         self._prev: Optional[float] = None
@@ -146,6 +165,34 @@ class Hysteresis:
         if self._count == 0:
             return 0.0
         return self._sum_abs / self._count
+
+    def cached_lambda(self) -> Optional[float]:
+        """The pair's cached Lambda (spec 8.3 'Lambda is cached per
+        pair'); None before the first test."""
+        return self._prev
+
+
+class PairHysteresis:
+    """Registry of per-pair Hysteresis states keyed by the unordered
+    RESOLVED concept-id pair (spec 8.3; round-2 BUG-1 fix -- replaces
+    learner.py's single global Hysteresis). Retrospective split tests
+    (spec 6.5) key on the self-pair (C, C): the recurring entity under
+    repeated reopenings is the concept itself, its would-be split
+    partner being freshly materialized each firing (MM-20, round 2).
+    Stale entries for absorbed (aliased) ids are never consulted again
+    because callers resolve ids before lookup; they are retained as
+    inert history."""
+
+    def __init__(self) -> None:
+        self._pairs: dict[tuple[int, int], Hysteresis] = {}
+
+    def pair(self, a_id: int, b_id: int) -> Hysteresis:
+        key = (min(a_id, b_id), max(a_id, b_id))
+        state = self._pairs.get(key)
+        if state is None:
+            state = Hysteresis()
+            self._pairs[key] = state
+        return state
 
 
 def merge_verdict(lam: float, p_new: float, valence: float, v0: float,
@@ -265,9 +312,16 @@ def _pool_transforms(surv: Concept, absd: Concept) -> None:
                                      if ch in t.channels])
                 if ng is not None:
                     channels[ch] = ng
+            # Carry the members' latest lazy-decay stamp: a fresh
+            # BetaCount would read as untouched-since-event-0 and the
+            # spec 8.2 presence decay (round-2 BUG-3 fix) would collapse
+            # the pooled counts to founding on first touch.
+            pooled_presence = ed.BetaCount(a, b)
+            pooled_presence.last_touch_event = max(
+                t.presence.last_touch_event for t in ts)
             pooled = transform_cls(
                 transform_type=ttype,
-                presence=ed.BetaCount(a, b),
+                presence=pooled_presence,
                 channels=channels,
                 last_used_tick=max(t.last_used_tick for t in ts))
             pooled_list = [pooled]
@@ -360,14 +414,16 @@ def _split_created_pair(a: Concept, b: Concept) -> bool:
 
 def near_spawn_test(ontology: Ontology, new_concept_id: int,
                     runner_up_id: int, background: Background,
-                    hysteresis: Hysteresis, valence: float, v0: float,
+                    hysteresis: PairHysteresis, valence: float, v0: float,
                     journal: Journal, tick: int) -> Optional[MergeEvent]:
     """Immediately after a spawn, run the merge test once against the
     argmax runner-up on the founding token -- by construction the most
     confusable existing structure (spec 8.3, ledger). Reversals pay with
     fresh evidence: a split-created pair has accrued none at spawn time,
     so the test is skipped (spec 8.3, MM-18). Survivor = larger ledger
-    mass, ordered by prior_weight (monotone in a~_C, MM-19)."""
+    mass, ordered by prior_weight (monotone in a~_C, MM-19). eta is the
+    PAIR's own hysteresis state (spec 8.3; BUG-1 fix): a never-tested
+    pair -- every fresh spawn vs its runner-up -- carries eta = 0."""
     a_id = ontology.resolve(new_concept_id)
     b_id = ontology.resolve(runner_up_id)
     if a_id == b_id:
@@ -377,8 +433,9 @@ def near_spawn_test(ontology: Ontology, new_concept_id: int,
     if _split_created_pair(ca, cb):
         return None
     lam = lambda_split_vs_pooled(ca, cb, background)
-    hysteresis.observe(lam)
-    eta = hysteresis.eta()
+    state = hysteresis.pair(a_id, b_id)
+    state.observe(lam)
+    eta = state.eta()
     p_new = ontology.concept_ledger.p_new()
     if merge_verdict(lam, p_new, valence, v0, eta) != "merge":
         return None
@@ -402,7 +459,7 @@ def near_spawn_test(ontology: Ontology, new_concept_id: int,
 
 def _retrospective_split(ontology: Ontology, concept: Concept,
                          seed_chain_ids: set[int], background: Background,
-                         hysteresis: Hysteresis, valence: float, v0: float,
+                         hysteresis: PairHysteresis, valence: float, v0: float,
                          journal: Journal, tick: int) -> Optional[SplitEvent]:
     """The merge machinery run in reverse on a rollup firing (spec 6.5):
     partition seed = instances of positive-terminal-wealth encounters vs
@@ -411,7 +468,9 @@ def _retrospective_split(ontology: Ontology, concept: Concept,
     Either verdict resets W_C to 0 and spends alpha. A split materializes
     the new concept from the seed instances' records (record replay, as
     in bifurcation) with ledger bookkeeping. Private: interfaces.py
-    declares no public entry point for this test (MM-12)."""
+    declares no public entry point for this test (MM-12). Hysteresis
+    keys on the self-pair (C, C) -- the concept under repeated
+    reopenings (MM-20, round-2 BUG-1 fix)."""
     concept_id = ontology.resolve(concept.concept_id)
     concept = ontology.concepts[concept_id]
     seed = [r for r in concept.instances if r.chain_id in seed_chain_ids]
@@ -420,8 +479,9 @@ def _retrospective_split(ontology: Ontology, concept: Concept,
     if not seed or not rest:
         return None  # no adjudicable partition: defer (MM-12)
     lam = _lambda_records(seed, rest, background)
-    hysteresis.observe(lam)
-    eta = hysteresis.eta()
+    state = hysteresis.pair(concept_id, concept_id)
+    state.observe(lam)
+    eta = state.eta()
     p_new = ontology.concept_ledger.p_new()
     if merge_verdict(lam, p_new, valence, v0, eta) != "split":
         return None

@@ -129,7 +129,12 @@ class Matcher:
         """
         onto = self.ontology
         ledger = onto.concept_ledger
-        p_new = ledger.p_new()
+        # BUG-2 hoist (round 2): p_new and Z are per-scan constants (the
+        # ledger is never mutated inside one scan; graph.scan_state), so
+        # they are read ONCE here instead of once per candidate inside
+        # prior_weight. With the ledger's epoch-cached Z this makes the
+        # scan O(N) in live concepts instead of O(N^2).
+        p_new, z_scan = ledger.scan_state()
         ctx = None
         if self._active_context_id is not None:
             ctx = onto.contexts.get(self._active_context_id)
@@ -154,7 +159,7 @@ class Matcher:
                 return None
             n_scored += 1
             comp: dict[str, float] = {}
-            comp["prior"] = ledger.prior_weight(rid)
+            comp["prior"] = ledger.prior_weight_at(rid, p_new, z_scan)
             comp["llr"] = self.llr(concept, token.features, weights)
             comp["priming"] = self._priming(ctx, rid) if via_fast else 0.0
             comp["count"] = self._count_delta(ctx, rid, anchored_concept)
