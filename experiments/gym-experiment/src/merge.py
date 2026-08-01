@@ -701,11 +701,13 @@ def _fresh_beta(now: Any, then: Optional[tuple]) -> Optional[tuple]:
     """Effective post-snapshot Beta state (a, b) with one innate (1,1)
     restored; None when no fresh presence mass has accrued (negative
     increments under interleaved lazy decay clamp to zero -- decayed
-    counts are accepted as effective evidence, R4-F1-5)."""
+    counts are accepted as effective evidence, R4-F1-5). `now` is a
+    BetaCount or a bare (a, b) tuple."""
+    na, nb = (now if isinstance(now, tuple) else (now.a, now.b))
     if then is None:
-        return (now.a, now.b)  # whole store is the fresh stream
-    da = max(0.0, now.a - then[0])
-    db = max(0.0, now.b - then[1])
+        return (na, nb)  # whole store is the fresh stream
+    da = max(0.0, na - then[0])
+    db = max(0.0, nb - then[1])
     if da + db <= 1e-9:
         return None
     return (1.0 + da, 1.0 + db)
@@ -768,6 +770,37 @@ def _lambda_value_edge_fresh(ea: Any, eb: Any,
     return total, scored
 
 
+def _type_pooled_transform(concept: Concept, kid: int, ttype: str
+                           ) -> Optional[tuple]:
+    """ALL rivals of semantic type ttype keyed to context kid on this
+    concept, POOLED (presence adds with one innate retained; channels
+    via _pool_ng_group -- the PR-2 convention). Returns ((a, b),
+    {ch: NGSummary}) or None.
+
+    Round-5 amendment to the R4-F1-4 strongest-per-type convention,
+    driven by decomposition evidence: the (day, night) context pair in
+    GC s2 was held apart ONLY by its transform Lambda term (+250..272
+    nats -- exactly spec 8.3's pin that realized transform gain is what
+    keeps behaviorally split pairs above the merge boundary), and that
+    term CRASHED to +121 in a single episode when the strongest-per-
+    type SELECTION flipped (fresh rivals / presence decay), instantly
+    merging the pair (lam -71). The pooled total posterior moves
+    smoothly under rival churn; no thresholds involved."""
+    ts = [tr for tk, tr in concept.transforms.items()
+          if tk[0] == kid and tr.transform_type == ttype]
+    if not ts:
+        return None
+    a = 1.0 + sum(t.presence.a - 1.0 for t in ts)
+    b = 1.0 + sum(t.presence.b - 1.0 for t in ts)
+    channels: dict[str, Any] = {}
+    for ch in sorted({c for t in ts for c in t.channels}):
+        ng = _pool_ng_group([t.channels[ch] for t in ts
+                             if ch in t.channels])
+        if ng is not None:
+            channels[ch] = ng
+    return (a, b), channels
+
+
 def snapshot_context_basis(ontology: Ontology, node: Any) -> dict:
     """Frozen copy of one context's Lambda-basis stores (the R4-F1-4
     basis: member ladders, relation / scene / scene-delta ValueEdges,
@@ -795,13 +828,14 @@ def snapshot_context_basis(ontology: Ontology, node: Any) -> dict:
                          for tk, tr in concept.transforms.items()
                          if tk[0] == kid})
         for ttype in ttypes:
-            tr = _strongest_transform(concept, kid, ttype)
-            if tr is None:
+            pooled = _type_pooled_transform(concept, kid, ttype)
+            if pooled is None:
                 continue
+            (a, b), channels = pooled
             snap["transforms"][(concept.concept_id, ttype)] = (
-                (tr.presence.a, tr.presence.b),
+                (a, b),
                 {ch: (ng.mu, ng.kappa, ng.alpha, ng.beta)
-                 for ch, ng in tr.channels.items() if ng.kappa > 0.0})
+                 for ch, ng in channels.items() if ng.kappa > 0.0})
     return snap
 
 
@@ -909,11 +943,22 @@ class SplitEvidenceRegistry:
         fresh, which prices identically). Both None when no live split
         entry applies -- the full-store Lambda, unchanged. With two
         split-born members the LATEST action governs (its reversal is
-        the one at stake)."""
+        the one at stake).
+
+        Round-5 amendment (GC decomposition evidence): an entry stays
+        active while its NODE lives, regardless of the provenance tag.
+        Spec E8/8.3 say the action-provenance tag records CREATED-BY
+        and "survives aliasing and transitive merges"; apply_context_
+        merge stamps the SURVIVOR "merge", which is participation, not
+        creation -- consulting the tag here deactivated the protection
+        the moment the newborn absorbed its first shard (GC s1 t156:
+        night newborn absorbed a shard, lost its tag, and every later
+        test ran full-store). Entry lifecycle: created at the split,
+        discarded when the newborn itself is absorbed."""
         cands = []
         for node, other in ((ka, kb), (kb, ka)):
             e = self._entries.get(node.context_id)
-            if e is not None and node.provenance == "split":
+            if e is not None:
                 cands.append((e["tick"], node.context_id,
                               other.context_id, e))
         if not cands:
@@ -1025,38 +1070,40 @@ def lambda_context_split_vs_pooled(ontology: Ontology, ka: Any, kb: Any,
 
     # (C, K)-keyed transform posteriors (the 8.3 behavior pin one level
     # up: without them, contexts split on regime dynamics would re-merge
-    # on appearance overlap and cycle against the detector).
+    # on appearance overlap and cycle against the detector). Round 5:
+    # per side, ALL rivals of the semantic type pooled
+    # (_type_pooled_transform) -- the strongest-per-type selection made
+    # this family collapse ~150 nats on a single selection flip.
     kid_a, kid_b = ka.context_id, kb.context_id
     for concept in ontology.live_concepts():
         ttypes = sorted({tr.transform_type
                          for tkey, tr in concept.transforms.items()
                          if tkey[0] in (kid_a, kid_b)})
         for ttype in ttypes:
-            ta = _strongest_transform(concept, kid_a, ttype)
-            tb = _strongest_transform(concept, kid_b, ttype)
+            ta = _type_pooled_transform(concept, kid_a, ttype)
+            tb = _type_pooled_transform(concept, kid_b, ttype)
             if ta is None or tb is None:
                 continue
+            (pa, cha), (pb, chb) = ta, tb
             tkey = (concept.concept_id, ttype)
             then_a = then_of(sa, "transforms", tkey)
             then_b = then_of(sb, "transforms", tkey)
-            fa = _fresh_beta(ta.presence,
-                             None if then_a is None else then_a[0])
-            fb = _fresh_beta(tb.presence,
-                             None if then_b is None else then_b[0])
+            fa = _fresh_beta(pa, None if then_a is None else then_a[0])
+            fb = _fresh_beta(pb, None if then_b is None else then_b[0])
             if fa is not None and fb is not None:
                 total += _lambda_beta_counts(fa, fb)
                 shared += 1
-            for ch in sorted(set(ta.channels) & set(tb.channels)):
+            for ch in sorted(set(cha) & set(chb)):
                 try:
                     sigma = background.sigma_f(ch)
                     lp0 = background.log_p0_delta(ch)
                 except KeyError:
                     continue
                 beta0 = 2.0 * sigma * sigma
-                nga = _fresh_ng(ta.channels[ch],
+                nga = _fresh_ng(cha[ch],
                                 None if then_a is None
                                 else then_a[1].get(ch), beta0)
-                ngb = _fresh_ng(tb.channels[ch],
+                ngb = _fresh_ng(chb[ch],
                                 None if then_b is None
                                 else then_b[1].get(ch), beta0)
                 if nga is None or ngb is None:

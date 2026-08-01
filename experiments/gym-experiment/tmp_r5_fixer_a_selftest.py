@@ -225,10 +225,13 @@ check("no snapshots reduces exactly to full-store Lambda",
 sa, sb = reg.entry_for_pair(new5, inc5)
 check("entry_for_pair: split side None, partner side snapshot",
       sa is None and sb is snap_inc)
+# Round-5 amendment: the entry SURVIVES a survivor-side provenance
+# overwrite (spec E8: created-by tags "survive aliasing and transitive
+# merges"; GC s1 t156 lost its protection through exactly this).
 new5.provenance = "merge"
 sa, sb = reg.entry_for_pair(new5, inc5)
-check("provenance change deactivates the entry",
-      sa is None and sb is None)
+check("entry survives survivor-side provenance overwrite",
+      sa is None and sb is snap_inc)
 new5.provenance = "split"
 
 # Snapshot re-keying across a concept merge (BUG-12 discipline on the
