@@ -3183,3 +3183,70 @@ R5-A-8. ANALYSIS: IN-SCOPE CONTEXT CRITERION (fidelity audit Q-C;
   tier). report.md gains four IN-SCOPE/DESCRIPTIVE bullet rows and
   window lines gain a context_merge count ("context_merge" added to
   the counted tuple).
+
+R5-A-9. FIRST VALIDATION ROUND (runs r5-gc-3k-s1/s2/s3, r5-ow-3k-s9)
+  AND MECHANISM DECOMPOSITION. BUG-13 verdict shift CONFIRMED: concept
+  re-arbitration bifurcate share 1.000 in every round-4 run (v4-ow-3k-
+  s9 29/29; v4-gc 5/5; s_incumbent -0.9..-5.2 = prior-only) becomes
+  0.06-0.20 where re-arbitrations are frequent (r5-ow-3k-s9: 82 fires,
+  66 reassign / 15 bifurcate / 1 retain; GC s3 51 fires, 43 reassign)
+  with s_incumbent now carrying structure terms (means -17..-48,
+  max +4.8). The R4-V-4 FIRST-COMMIT absorption is CURED (newborn
+  survives its first episode commit in all seeds; first deferred test
+  defers). BUT GC re-locked through OTHER merge routes, so a per-merge
+  Lambda decomposition probe was built (tmp_r5_lamdecomp_probe.py;
+  monkey-patch replay -- NOTE gym build depends on total ticks, so
+  replays must use the full tick count). Findings, with numbers:
+  (i) GC s2: the (day, night) pair was held apart ONLY by its
+      transform Lambda term (+250..+272 nats -- exactly spec 8.3's pin
+      that realized transform gain keeps behaviorally split pairs
+      apart) against relations sliding -22 -> -227; the transform term
+      CRASHED +272 -> +121 in ONE episode via a strongest-per-type
+      SELECTION flip (no concept merge involved) -> lam -71 -> merge
+      -> re-lock cascade ((2,5) then died at -59.9: scene +79 + ladder
+      +34 vs relations -86 + scene-deltas -39, transforms ~0).
+  (ii) GC s1: night newborn survived its first commit but was absorbed
+      at t278 on its first ADJUDICABLE fresh test: lam -8.19 with
+      eta = 0 (first observation -- no dead zone exists yet), where
+      the genuine regime evidence in the thin fresh streams was only
+      +3.5 nats of light.
+  (iii) Systematic: the relation family (10-24 shared channels, all
+      identical across regimes) contributes a monotone pooling bonus
+      that grows with store mass toward -80..-230 nats, while the
+      DISCRIMINATING scene channels are decay-capped (kappa ~ 1/(1-
+      rho) ~ 97; scene light caps around +15..+80) -- a channel-count
+      / correlation asymmetry of the Lambda basis itself (the argmax
+      A-2 "O(m^2) relation terms" quantity re-appearing in the merge
+      test; the F1-A detector escapes it only because its shared
+      evidence CANCELS pointwise, which a store-sum Lambda cannot do).
+
+R5-A-10. THREE AMENDMENTS FROM THE DECOMPOSITION (all threshold-free):
+  (a) SplitEvidenceRegistry entries now stay active while the newborn
+      LIVES, not while its provenance tag reads "split": apply_context_
+      merge stamps the SURVIVOR "merge" (participation, not creation),
+      which deactivated the protection the moment the newborn absorbed
+      its first shard (GC s1 t156); spec E8/8.3 say created-by tags
+      "survive aliasing and transitive merges". The survivor-stamping
+      itself is left as-is at both tiers (used elsewhere) -- the
+      conflation of created-by vs participated-in is AUTHOR-FACING.
+  (b) Context-Lambda transform family now compares TYPE-POOLED
+      transform posteriors (all rivals of the semantic type pooled per
+      (C, K), the PR-2 conventions; merge._type_pooled_transform) on
+      both sides and in snapshots, replacing R4-F1-4's strongest-per-
+      type selection, whose flip caused (i). Pooled totals move
+      smoothly under rival churn.
+  (c) A split-REVERSAL pair's first adjudicable Lambda observation
+      only CACHES Lambda (spec 8.3 "Lambda is cached per pair"); no
+      verdict until the pair's self-measured dead zone EXISTS (eta is
+      "the running mean absolute per-encounter increment" -- undefined
+      before two observations). Cures (ii). Ordinary pairs keep the
+      round-4 first-observation convention (near-spawn absorption is
+      first-observation by construction; the OW backstop depends on
+      it).
+
+R5-A-11. FLOAT HYGIENE (crash fix): edges.provenance_update guarded
+  against math.exp overflow at the float64 domain edge (log_odds <=
+  -709 -> sigmoid 0 -> floor clamp). Run r5b-gc-3k-s2 crashed with
+  OverflowError at tick 961 on an extreme negative value log-ratio;
+  latent since round 1, surfaced by the round-5 trajectory shift. Not
+  a threshold: -709 is the exp() domain edge.
