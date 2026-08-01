@@ -1870,3 +1870,102 @@ IC-32 REVISION (BUG-9): CHANNEL-MATCHED AGGREGATE BASELINE CLAUSE.
   replay) diverging from the per-channel rows and every prior audit;
   one baseline definition, channel-matched weights, is the honest
   minimal fix. The ARI half of BASELINE NOT BEATEN is untouched.
+
+## Round 3 (fixer A: BUG-6 per-context prior localization; graph.py /
+## matching.py / learner.py; 2026-08-01)
+
+R3-F1. PER-CONTEXT CONCEPT-TIER PRIOR LOCALIZATION (BUG-6; spec 8.2
+  mechanism (i) / E4 "per-context ledgers with hierarchical smoothing
+  localize the novelty rate"). The concept-tier matching scan now
+  prices candidates and the novelty mass with the ACTIVE CONTEXT's
+  localized ledger state; construction (graph.py local_scan_state /
+  local_prior_weight_at, matching.py interpretations):
+  - Per-context per-structure attendance mass a~_{C,X}: each attendance
+    event (first binding of a tracked instance to C within an
+    encounter, attributed to the active context X, as the learner
+    already did for the n~_X/N1~_X sub-masses) adds 1 to a~_{C,X};
+    decays lazily on the shared global attendance clock (IC-16), same
+    rho_ret. INVARIANT: sum_C a~_{C,X} = n~_X exactly (both sides count
+    the same events on the same clock; merge transfers preserve the
+    sum), so the LOCAL normalizer is n~_X + 2 and needs no separate
+    incremental maintenance -- this realizes 8.2(i)'s "IN-CONTEXT
+    recall pays the local log Z_X, which stays small" with
+    Z_X = n~_X + 2 at episode-roster scale.
+  - Localized novelty mass: p_new|X = (N1~_X + 2*p_new)/(n~_X + 2) --
+    spec 4.1's hierarchical smoothing form, reused verbatim at the
+    concept tier ([D]: E4 promises per-context localization of the
+    novelty rate for BOTH tiers; 4.1 is the only smoothing form the
+    spec states; no new constants).
+  - Localized tempered prior:
+    log[(1 - p_new|X) * (a~_{C,X} + 2*pi(C)) / (n~_X + 2)], with
+    pi(C) = (a~_C + 1)/Z the GLOBAL tempered share as the smoothing
+    base measure and the SAME pseudo-count 2 as the p_new|X form ([C]:
+    the spec names localization but writes no per-structure formula;
+    this is the minimal Dirichlet-style smoothing exactly parallel to
+    the one formula the spec does write, and it is NORMALIZED --
+    novelty + sum of candidate priors = 1 exactly, verified in
+    tmp_r3_bug6_sanity.py).
+  - NO LOCAL FLOOR: a~_{C,X} is not floored at 1 ([D]: the E4 floor is
+    the GLOBAL plasticity floor tied to the acquisition event; a local
+    floor would grow the local normalizer with every structure ever
+    attended in X, defeating "log Z_X stays small"). A structure with
+    no mass in X pays the smoothed global share
+    log(2*pi(C)/(n~_X + 2)) -- BELOW its global prior by
+    log((n~_X + 2)/2): out-of-context recall is deliberately NOT
+    protected (spec 8.2 gap 16 declares that regime the churn floor,
+    bounded by the near-spawn merge backstop, 8.2(ii)).
+  - FALLBACK: with no active context, or a context with no ledger mass
+    (n~_X = 0), the localized expressions reduce EXACTLY (verified to
+    1e-12 in tmp_r3_bug6_sanity.py) to the global prior_weight/p_new of
+    spec 3.1 -- the fallback is in the math, not a code branch (the
+    no-active-context code path also keeps the round-2 bit-identical
+    global expressions).
+  - Merge re-accounting (spec 8.3/E4): the absorbed structure's
+    a~_{C,X} masses transfer to the survivor in every context
+    (preserving the invariant); O(contexts) per merge.
+  - SPEC TENSION, AUTHOR-FACING (registry BUG-6 note): spec 3.1's
+    scoring equation writes the GLOBAL Z in the tempered prior and the
+    GLOBAL p_new in w(g, nu), while 8.2(i)/E4 promise per-context
+    localization of exactly these quantities. Per the round-3 mission
+    ruling we follow 8.2(i)/E4 (3.1 is read as stating the global-
+    ledger special case n~_X = 0). The tension stands for the spec
+    author to resolve.
+  - Dump: per-context a_local masses are included in the ledger dump;
+    entries below 1e-9 decayed mass are omitted from the DUMP ONLY
+    (JSON size), never from decisions.
+
+R3-L1. M-1 PLUMBING WAS NEVER WIRED IN ROUNDS 1-2 (unrecorded
+  integration defect, found while wiring BUG-6). matching.py M-1
+  declared "private setters the learner calls
+  (Matcher._set_active_context per tick, Matcher._set_v0 at build)",
+  but learner.py never called either: the scan's active context was
+  ALWAYS None, so spec 3.1's fast-path priming, count-ladder, and
+  relation terms were silently 0.0 in every round-1/round-2 run, and
+  v0 stayed at the default 1.0 (decision-equivalent for v0 since
+  config.v0 = 1.0 and gym valence is 0). Round 3 wires both: the
+  learner sets the active context each tick before the token loop (the
+  PREVIOUS tick's committed context -- the context argmax runs at step
+  6e -- which is spec 2.3/3.1's active context). CONSEQUENCE FOR
+  ATTRIBUTION: round-3 OW/GC decision changes vs round 2 bundle BUG-6
+  localization WITH the first-ever activation of the priming/count/
+  relation terms; auditors comparing rounds should note both landed
+  together (they share the same plumbing and cannot land separately
+  without adding non-spec special cases).
+
+R3-L2. RELATION FILTER AT THE CALL SITE (M-2 contract honored). M-2
+  records "the caller passes the relations involving the current
+  token", but learner.py passed ALL scene relations. Dormant while the
+  active context was None (R3-L1); with the context wired, the
+  matcher's endpoint-anchor lookup would have scored relations between
+  two OTHER anchored tokens as if they involved the current token.
+  The learner now filters to relations with the current token as an
+  endpoint ([C], completing the recorded M-2 contract; the matcher's
+  IC-10 later-endpoint rule then behaves as specified).
+
+R3-F2. SANITY EVIDENCE (tmp_r3_bug6_sanity.py, all PASS): global
+  fallback exactness, sum a~_{C,X} = n~_X before and after merges,
+  localized prior normalization (novelty + priors = 1 to 1e-9),
+  in-context > out-of-context prior ordering, and a 300-tick
+  objectworld smoke through the real harness (19 novelty wins / 18
+  live concepts / p_new 0.179 at tick 300; round-2 OW burned ~144
+  spawns in its first 1000 ticks). Validation run: ow-2k-s9-r3-bug6.

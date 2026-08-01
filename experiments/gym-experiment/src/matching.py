@@ -293,8 +293,24 @@ class Matcher:
                         relations: list[RelationObs]) -> float:
         """sum over anchored tokens h of w_rel(g, h) (spec 3.1, 4.3):
         each relation observation between this token and an anchored
-        token scores its value under the active context's pooled
-        relation ValueEdge for (C, D, type) vs the relation background.
+        token scores its VALUE under the active context's pooled
+        relation ValueEdge for (C, D, type) vs the relation-type base
+        measure -- spec 4.1: "Value terms -> relation ValueEdges:
+        pairwise distance/orientation values scored by their Student-t
+        predictives against relation-type base measures". VALUE RATIO
+        ONLY, provenance-mixed and bounded like G_e:
+
+          w_rel = log[ w_e * St_e(x)/P0_rel(x) + (1 - w_e) ]
+
+        R3-M2: the dormant round-1 code scored present_gain with a
+        crit/q_f presence factor, but q_f(relation type) reads the
+        PER-BOUND-TOKEN presence counter that sculpt_token never
+        increments for relation names, so q_f(rel) ~ 1/T and every
+        relation paid a spurious +log(crit*T) (~7.5 nats at T = 2000,
+        x ~14 relations/token = +60..+150 per token, measured in
+        tmp_r3_bug6_attrib.py) -- a unit mismatch, not a spec term.
+        Relation PRESENCE likelihoods live at the context tier (4.1
+        count ladders / q_C), not per token (M-2 unchanged).
         Relations with no edge are unexplained extras -- free (open
         world); expected-but-absent relations are context-level work
         (contexts.py), not per-token (M2)."""
@@ -311,10 +327,12 @@ class Matcher:
                 continue  # no anchored endpoint yet (IC-10)
             edge = (ctx.relation_edges.get((concept_id, other, rel.name))
                     or ctx.relation_edges.get((other, concept_id, rel.name)))
-            if edge is None or edge.w_e < 0.5:
+            if edge is None or edge.w_e < 0.5 or edge.ng is None:
                 continue
-            total += present_gain(edge, rel.value, bg.q_f(rel.name),
-                                  bg.log_p0(rel.name), bg.sigma_f(rel.name))
+            log_ratio = (edge.ng.logpdf(rel.value, bg.sigma_f(rel.name))
+                         - bg.log_p0(rel.name))
+            w_e = edge.w_e
+            total += math.log(w_e * math.exp(log_ratio) + (1.0 - w_e))
         return total
 
     def _w_id(self, token: LearnerToken, track: Track) -> float:
