@@ -177,6 +177,23 @@ check("split pair testable on later evidence",
       mg.context_merge_test(onto5, child.context_id, parent.context_id,
                             bg, mg.PairHysteresis(), 0.0, 1.0, Journal(),
                             100, "confusion") is not None)
+# Generalized guard (R4-F1-10): split-born child vs a NON-parent rival
+# is also skipped at the birth tick, testable later.
+onto6 = Ontology()
+onto6.concepts[1] = Concept(concept_id=1)
+rival = mk_ctx(onto6, 0.8, 10)
+child2 = mk_ctx(onto6, 0.8, 2)
+child2.provenance = "split"
+child2.provenance_counterpart = 999  # parent is someone else
+child2.provenance_tick = 50
+check("split newborn vs non-parent skipped at birth tick",
+      mg.context_merge_test(onto6, child2.context_id, rival.context_id,
+                            bg, mg.PairHysteresis(), 0.0, 1.0, Journal(),
+                            50, "near_spawn") is None)
+check("split newborn vs non-parent testable after evidence",
+      mg.context_merge_test(onto6, child2.context_id, rival.context_id,
+                            bg, mg.PairHysteresis(), 0.0, 1.0, Journal(),
+                            51, "confusion") is not None)
 
 print("---")
 print("FAILURES: %d" % FAIL)

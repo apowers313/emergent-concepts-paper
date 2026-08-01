@@ -905,6 +905,19 @@ def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
         newest = max(ka.provenance_tick, kb.provenance_tick)
         if tick <= newest:
             return None
+    # Generalized fresh-evidence guard (R4-F1-10): a SPLIT-born context
+    # carries a same-tick 5.3 certificate (the shadow out-predicted the
+    # frozen incumbent on real evidence); merging it away against ANY
+    # partner before it accrues post-split evidence reverses that split
+    # on zero new evidence -- spec 8.3's "reversals pay with fresh
+    # evidence" applied to the newborn itself, not only the (parent,
+    # child) pair. The store-based Lambda is also structurally
+    # merge-biased for a one-snapshot shadow store (split advantage
+    # scales with the newborn's data mass), so a same-tick verdict
+    # could only ever ratify absorption.
+    for node in (ka, kb):
+        if node.provenance == "split" and tick <= node.provenance_tick:
+            return None
     lam = lambda_context_split_vs_pooled(ontology, ka, kb, background)
     if lam is None:
         return None  # no shared channel: no adjudicable overlap (defer)

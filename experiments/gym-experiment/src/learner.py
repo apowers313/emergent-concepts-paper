@@ -1186,21 +1186,25 @@ class Learner:
                 for tkey, tf in concept.transforms.items():
                     if tkey[0] == new_ctx:
                         tf.presence.last_touch_event = self._att_clock
-            # Near-spawn context merge test for the DETECTOR birth route
-            # (round 4 backstop: the round-3 OW explosion was 245-264
-            # detector births/run with no absorber). Partner = the
-            # strongest rival at re-arbitration (most confusable by
-            # construction); the parent k0 is excluded from that scan,
-            # so the fresh-evidence rule is not in play here.
+            # DEFERRED near-spawn absorption for the DETECTOR birth
+            # route (round 4 backstop; amended after the first GC probe,
+            # R4-F1-10): the birth-time strongest rival (most confusable
+            # by construction) is REGISTERED as a confusion pair and
+            # tested at the next episode commit, not same-tick. A
+            # bifurcation is a SPLIT with a same-tick 5.3 certificate --
+            # the concept tier never near-spawn tests bifurcations
+            # either (only spawns), and 8.3's fresh-evidence clause
+            # forbids reversing a split on zero post-split evidence; an
+            # immediate store-Lambda against a one-snapshot shadow store
+            # is merge-biased and re-locked GC day/night in the probe.
+            # A genuinely redundant birth still gets absorbed at its
+            # first commit (and keeps re-entering via natural confusion
+            # events); a genuine one diverges its store during tenure.
             rival_kid = getattr(r, "_best_rival_id", None)
             if rival_kid is not None:
-                mev = self._merge.context_merge_test(
-                    self.ontology, new_ctx, rival_kid, self.background,
-                    self.ctx_hysteresis, valence, self.config.v0,
-                    self.journal, t, "near_spawn")
-                if mev is not None:
-                    events.append(mev)
-                    new_ctx = self.ontology.resolve_context(new_ctx)
+                a, b = new_ctx, rival_kid
+                if a != b:
+                    self._ctx_confusions.add((min(a, b), max(a, b)))
         # Episodic + action edge from the old context (spec 6.3 / F1-A).
         prev = self.ontology.contexts.get(old_ctx)
         if prev is not None and new_ctx is not None:

@@ -2528,3 +2528,144 @@ R3-AUD-X4. INDEPENDENT DUSK-TRACE RERUN. tmp_r3_f1a_dusktrace.py was
 R3-AUD-X5. Stale-key census (BUG-12) counts a member-ladder key as stale
   when its concept id resolves (via alias_of chains) to a different id at
   dump time; pooled relation edges were counted but not per-key audited.
+
+## Round 4
+
+### Fixer 1: context-tier integrity (BUG-11, BUG-12, context-merge
+### backstop; graph.py / contexts.py / merge.py / monitors.py /
+### learner.py / acquisition.py / interfaces.py; 2026-08-01)
+
+R4-F1-1. BUG-11 FIX: SEPARATE CONTEXT RESOLUTION NAMESPACE.
+  Ontology.resolve_context() walks the CONTEXT alias table (identity
+  until a context merge creates an alias -- exactly the round-3 audit's
+  prescribed operation, now non-trivial because R4-F1-3 makes contexts
+  alias). Ontology.resolve() docstring now states it is CONCEPT-only.
+  Cross-tier call sites converted: learner.py commit line (old :777),
+  learner.py rollback_chain_keys target, learner._fast_path_concepts
+  (replaced a single-step alias hop), contexts.py _transition_terms
+  (previous context AND successor ids), contexts.py p_new_in_context
+  arg, contexts.py prev_resolved tie-preference, ContextMonitor
+  successor-challenger resolution, monitors.rearbitrate_context k0,
+  and acquisition.escape_locus scene context_id (a FIFTH BUG-11 site
+  found in this pass, not listed by the round-3 audit). Successor
+  masses in _transition_terms now aggregate BY RESOLVED id with one
+  innate unit retained per pooled group (the 8.3 counts-add
+  convention), since context merges can leave two successor edges
+  resolving to one survivor.
+
+R4-F1-2. BUG-12 CHOICE: RE-KEY-ON-EVENT (not resolve-on-read).
+  apply_merge now calls _rekey_context_references: every ContextNode's
+  member_ladders and relation_edges keyed by the absorbed CONCEPT id
+  re-key to the survivor, pooling where the survivor key exists
+  (ladders rung-wise; Beta counts add with one innate (1,1) retained;
+  relation ValueEdges pool presence the same way, NG via _pool_ng_group
+  (PR-2), w_e = max, latest lazy-decay stamp carried). WHY re-key over
+  resolve-on-read: (i) the context argmax and detector iterate the
+  ladder/edge DICT KEYS, so resolve-on-read needs per-snapshot
+  on-the-fly pooling of colliding resolved keys inside every scoring
+  pass (order-dependent, hot-path cost) and would double-score a
+  member whose old and new keys both resolve to one survivor;
+  (ii) expected-but-absent semantics require each member key scored
+  exactly once; (iii) merges are rare events, snapshots are the hot
+  path. Concept BIFURCATION needs no re-key: the parent stays live, no
+  key dies (the audit's "bifurcations" wording is satisfied by keys
+  never dying on that route). Known bounded staleness, recorded: a
+  LIVE ContextMonitor's frozen null and journal pre-state keys built
+  before a mid-chain merge still hold old-id descriptors until the
+  chain ends (frozen views are frozen by design; one chain's
+  exposure). learner._multiplicities now RESOLVES concept ids (was
+  raw), so same-tick post-merge ladder sculpts and member events key
+  survivor ids, matching ContextMatcher._member_counts.
+
+R4-F1-3. CONTEXT-MERGE BACKSTOP (spec 8.3 one level up; IC-F1-20(v)
+  promoted to REQUIRED by the round-3 audit; the f1-evaluation.md
+  Section 4 first-rerun exclusion is hereby lifted). merge.py gains
+  lambda_context_split_vs_pooled, apply_context_merge,
+  context_merge_test; learner gains ctx_hysteresis (a SECOND
+  PairHysteresis -- ids collide across tiers, registries never mix)
+  and _ctx_confusions. No new constants: theta_m =
+  log(1/p_new_ctx) - log(1+|v|/v0) from the CONTEXT ledger, eta =
+  per-pair self-measured hysteresis, pooling uses the existing innate-
+  retention convention.
+
+R4-F1-4. CONTEXT LAMBDA BASIS. Contexts retain no instance records
+  (E5/E6: the stores ARE the summaries), so Lambda is computed from
+  closed-form conjugate marginal likelihoods OVER THE SUMMARY STORES
+  ("the summaries ARE the replay of R", spec 5.2 note): Beta channels
+  by log B(a,b) (innate Beta(1,1), log B(1,1) = 0); NG channels by the
+  conjugate normalizer ratio from the birth row with the founding
+  datum priced at the base measure (log_p0 + lgamma(alpha) -
+  alpha*log(beta) - 0.5*log(kappa) + log(beta0) -
+  0.5*(kappa-1)*log(2pi); exactly log_p0 at the birth state; n =
+  kappa). Basis spans the full context-monitor event space per 8.3's
+  pinned rule: member ladders (rung-wise), pooled relation edges,
+  scene + scene-delta edges, and (C,K)-keyed transform posteriors
+  (strongest per semantic type per side, the MM-6 convention) --
+  WITHOUT transforms, regime-split contexts would re-merge on
+  appearance overlap and cycle against the detector. Episodic
+  successors are NOT in the basis (the detector does not score them).
+  Split hypothesis pays one extra log_p0 per shared value channel
+  (each side's founding datum), mirroring _lambda_records.
+
+R4-F1-5. OPEN-WORLD LIMITS OF THE STORE-BASED LAMBDA, RECORDED
+  HONESTLY. Channels present in only ONE context contribute 0 (the
+  other side's absence stream is not reconstructible from stores; spec
+  3.1 unknown-to-one cancels). A pair sharing NO channel DEFERS (test
+  skipped, no Lambda observation -- the MM-12 "no adjudicable
+  partition" convention), which also blocks the degenerate merge of
+  structurally disjoint contexts. Caveat: a pair identical on shared
+  channels but each holding large DISJOINT structure can still merge;
+  such pairs rarely reach the test (near-spawn partners and confusion
+  pairs are high-overlap by construction). Decayed non-integer counts
+  and floor-clamped NGs are accepted as effective evidence.
+
+R4-F1-6. TRIGGERS AND MECHANICS. Near-spawn: after BOTH context birth
+  routes -- argmax zero-overlap birth (partner = best existing
+  candidate at the birth argmax; argmax_context now returns
+  best/second existing id+score, an 8-tuple) and detector bifurcation
+  (partner = the strongest rival at re-arbitration, passed via the
+  MM-11-style private attr _best_rival_id; the parent k0 is excluded
+  from that scan). Confusion route: two contexts both beating nu_K on
+  one snapshot record a pair; tests run at episode commit (mirrors the
+  concept tier). Survivor = larger context-ledger mass via
+  prior_weight, ties favor the incumbent runner-up -- a newborn
+  (a_eff at the floor 1.0) therefore never absorbs an established
+  incumbent at near-spawn. apply_context_merge: ladders pool
+  rung-wise; relation/scene/scene-delta edges pool per key;
+  successors move (self-loops re-keyed, shared keys pool);
+  significance pools; every live concept's (K_abs, *) transform keys
+  re-key to the survivor pooling per semantic type (the
+  _pool_transforms conventions); absorbed node becomes an ALIAS
+  (resolve_context follows it); ContextNode gains E8 provenance tags
+  (bifurcation stamps "split", merge stamps the survivor "merge").
+  Fresh-evidence rule one level up: a split-created pair is skipped
+  iff tick <= provenance_tick (the accruing unit is the post-split
+  snapshot; at near-spawn the pair is same-tick by construction, so
+  it is always skipped there).
+
+R4-F1-7. LEDGER + LEARNER-STATE HANDLING AT CONTEXT MERGE.
+  context_ledger.merge_reaccount (spawn reclassified non-novel, N1~
+  restored) AND concept_ledger.merge_context_bucket (NEW): the
+  absorbed context's per-context localization bucket (n~_X, N1~_X,
+  every a~_{C,X}, n1_ctx attributions) pools into the survivor's,
+  preserving sum_C a~_{C,X} = n~_X -- without this a context merge
+  would strand the BUG-6 localization mass on a dead id. Learner: a
+  committed/newborn ctx_id is re-resolved after each near-spawn test;
+  _commit_episode repoints active_context to the survivor and re-arms
+  the chain if a confusion merge absorbed the active context. Events:
+  NEW ContextMergeEvent, ev tag "context_merge" (route: near_spawn |
+  confusion) -- DELIBERATELY distinct from "merge" because analysis.py
+  builds its concept alias map from "merge" events and ids collide
+  across tiers (the BUG-11 lesson applied to the event stream);
+  older analysis readers ignore the unknown tag.
+
+R4-F1-8. VALIDATION EVIDENCE (this build).
+  tmp_r4_fixer1_selftest.py: 22/22 PASS -- namespace separation both
+  directions; concept-merge re-keying (pooled ladder counts exact,
+  relation keys canonical self-pair); Lambda closed-form sanity
+  (log B(1,1) = 0; NG ML at birth == log_p0); duplicate-pair Lambda
+  -6.97 (merges), day/night-divergent pair +44.7 (never merges);
+  no-shared-channel defer; near-spawn duplicate absorption with
+  incumbent survivor, alias, transform re-key, self-loop successor
+  re-key, finite lam/theta/eta; fresh-evidence skip and its release
+  one tick later. Probe runs recorded under R4-F1-9 below.
