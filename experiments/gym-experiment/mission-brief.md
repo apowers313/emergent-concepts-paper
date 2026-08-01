@@ -88,7 +88,25 @@ tuned thresholds; the theory's central claim is that there are none.
 - Long runs: write metrics as JSONL to tmp/gym-experiment/runs/<run-id>/ so
   analysis agents can read them without re-running.
 
-## Experiment protocol
+## Experiment protocol (AMENDED by author directives, 2026-08-01)
+
+AUTHOR DIRECTIVES -- binding on all rounds from round 5 on:
+1. SMALL RUNS FIRST: before any large experiment, run small runs (1-3k ticks)
+   to catch implementation bugs. Large runs launch only after small runs are
+   clean and their metrics sanity-checked.
+2. TEX-CONSISTENCY GATE: before launching any experiment, an ADVERSARIAL
+   agent compares the experiment (learner structures, mechanisms, scoring,
+   and gym assumptions) against emergent-concepts.tex (as amended by
+   research/author-rulings.md) and reports consistency. Runs proceed only on
+   PASS; any deviation must be either remediated or explicitly recorded as an
+   author-facing waiver in implementation-choices.md BEFORE launch.
+3. FIDELITY IS PART OF THE PROOF: dropping tex structures (e.g. the episodic
+   timeline, ruling-#11 Relationship aggregation) is a substantial failure to
+   prove out the approach even if metrics look good. Such flaws must be
+   remediated and prior experiments re-run before moving on.
+4. SCOPE: the experiment covers prediction, matching, and acquisition only.
+   Kind acquisition is part of abstraction -- in scope for the theory, OUT of
+   scope for this experiment (author ruling 2026-08-01).
 
 1. Gyms: at least two environments of genuinely different character, each with
    ground-truth object kinds, situation types, relations, and dynamics known to

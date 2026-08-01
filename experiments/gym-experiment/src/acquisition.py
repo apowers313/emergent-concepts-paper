@@ -233,9 +233,12 @@ def acquire_transform(concept: Concept, context_id: int,
     if mispredicting is not None:
         pre = (mispredicting.presence.a, mispredicting.presence.b)
         mispredicting.presence.b += 1.0  # the debit (spec 5.1)
+        # BUG-10 fix (round 4): state object appended so rollback is
+        # real (IC-F1-11 defect; descriptor head unchanged).
         journal.record_edge(
             chain_id, concept.concept_id,
-            ("transform_debit", context_id, mispredicting.transform_type),
+            ("transform_debit", context_id, mispredicting.transform_type,
+             mispredicting.presence),
             pre, None)
     channels = {}
     for ftype, d in deltas.items():

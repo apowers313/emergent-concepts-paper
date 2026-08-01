@@ -2669,3 +2669,229 @@ R4-F1-8. VALIDATION EVIDENCE (this build).
   incumbent survivor, alias, transform re-key, self-loop successor
   re-key, finite lam/theta/eta; fresh-evidence skip and its release
   one tick later. Probe runs recorded under R4-F1-9 below.
+
+R4-F1-9. FIRST-PROBE EVIDENCE AND AMENDMENT TRIGGER (runs r4-gc-3k-s1,
+  r4-ow-3k-s9, r4-ow-3k-s9-det -- kept as the amendment's evidence).
+  With the R4-F1-6 wiring as first built (IMMEDIATE near-spawn test on
+  detector-route births), OW improved (contexts 65 -> 18 at 3k) but GC
+  REGRESSED against the round-3 same-seed baseline (5 contexts / ctx
+  ARI 0.837 at 3k -> 2 contexts, one 2728-commit day+night blob): the
+  t=27 detector refinement birth was absorbed same-tick (Lambda -7.4),
+  and the tier then relocked via a confusion merge of mixed stores.
+  Root cause, mechanism-level: a bifurcation is a SPLIT carrying a
+  same-tick 5.3 certificate won on prequential evidence; the
+  store-based Lambda compares a ONE-SNAPSHOT shadow store against a
+  mature incumbent, and the split advantage scales with the newborn's
+  data mass, so the same-tick verdict is structurally merge-biased and
+  can only ratify absorption -- it annuls the certificate the detector
+  just issued. The concept tier is asymmetric in exactly this way:
+  near_spawn_test runs ONLY on the spawn route; bifurcations are never
+  near-spawn tested.
+
+R4-F1-10. AMENDMENT: DEFERRED NEAR-SPAWN FOR DETECTOR BIRTHS +
+  GENERALIZED FRESH-EVIDENCE GUARD. (i) The detector birth route now
+  REGISTERS the (newborn, birth-time strongest rival) pair into the
+  context confusion queue instead of testing same-tick; the pair is
+  tested at the next episode commit, when the newborn's store holds
+  its tenure's evidence (a redundant birth is absorbed at its first
+  commit and keeps re-entering via natural confusion events; a genuine
+  one diverges its store during tenure). This keeps "near-spawn
+  absorption for redundant detector-route births" real -- the pair is
+  seeded at birth with the birth-time partner -- while honoring 8.3's
+  reversals-pay-with-fresh-evidence clause. (ii) context_merge_test
+  gains the generalized guard: ANY pair member with provenance "split"
+  and tick <= provenance_tick defers (not only the (parent, child)
+  pair). Argmax-route births keep the immediate near-spawn test (they
+  are SPAWNS, exactly the concept-tier near_spawn_test semantics). No
+  thresholds introduced: both amendments are applications of the
+  existing fresh-evidence rule.
+
+R4-F1-11. VALIDATION (post-amendment; runs r4b-gc-3k-s1, r4b-ow-3k-s9,
+  r4b-ow-3k-s9-det; probe tmp_r4_fixer1_probe.py, selftest
+  tmp_r4_fixer1_selftest.py 24/24 PASS).
+  - BUG-11: ZERO phantom/wrong-context commits in both gyms (GC 2991
+    commits, OW 2976; every committed id a minted context node).
+    Namespace separation additionally proven synthetically (concept
+    alias 3->5 with live context 3: resolve_context(3) = 3). NOTE the
+    3k horizon: round 3's first phantom appeared at tick 11475 after a
+    mega-merge, so the synthetic test plus the 6/5 in-run concept
+    merges (0 stale keys, 0 phantoms) carry the direct evidence; the
+    full-matrix rerun is the round-4 run owners' job.
+  - BUG-12: stale member-ladder keys 0/37 (GC) and 0/281 (OW) at dump
+    with concept merges present in-run (round-3 GC s1: 10-12 stale of
+    17-21 on every incumbent).
+  - Backstop: GC 5 contexts stable at 3k (= round-3 baseline count),
+    day/night SPLIT INTACT (ctx3 = day 2031/2052 commits, ctx5 = night
+    846/893), purity 0.848, 6 redundant argmax births absorbed
+    (Lambda -0.7..-61.5), zero wrong merges of the day/night pair
+    (their Lambda is strongly positive by the divergent scene NGs;
+    selftest: +44.7). OW contexts at 3k: 65 (round 3) -> 29 live
+    (7/18/29 trajectory vs 15/40/65), 20 merges (11 near-spawn
+    argmax-route, 9 confusion incl deferred detector pairs), purity
+    0.829 vs baseline 0.915 on HALF the effective contexts (35 vs 61
+    shards; coarser-but-consolidated is the backstop's purpose --
+    auditors should re-judge on ARI at 20k). Prediction success
+    unchanged (GC 0.971, OW 0.979). No NaN/Inf anywhere in either
+    dump. Determinism: twin OW runs byte-identical events.jsonl
+    (sha256 e5a9b086...).
+
+### Fixer 2: BUG-10 concept-tier journal rollback + analysis additions
+### (journal.py / learner.py rearbitrate call site / analysis.py;
+### 2026-08-01)
+
+R4-F2-1. BUG-10 FIX VERIFIED AND COMPLETED: STATE-OBJECT EDGE KEYS AT
+  THE CONCEPT TIER. The IC-F1-11 defect (rounds 1-3: every concept-tier
+  record_edge passed bare descriptor tuples, so _split_edge_key set
+  target = None and _restore_entry was a silent no-op -- REASSIGN/
+  BIFURCATE "exact conjugate downdating" and terminal-wealth commit
+  gating never restored any state) is closed by appending the mutated
+  state object as the edge-key tail at every concept-tier write site,
+  per the journal.py module convention: learner._sculpt_match (w_e /
+  presence / NG), monitors._replay_into (presence / NG / transform
+  folds), prediction.resolve (transform presence / NG sculpts),
+  acquisition.acquire_transform (mispredicting-incumbent debit).
+  Descriptor HEADS are unchanged everywhere, so committed_view masking
+  keys are identical. Verified complete by a call-site census: the only
+  remaining record_edge calls without a state-object tail are CREATION
+  entries (pre_state None -- no posterior to restore; see R4-F2-2).
+
+R4-F2-2. CREATION-ENTRY CLEANUP ON REASSIGN/BIFURCATE (BUG-10
+  completion). acquisition's creation entries declare "pre_state None
+  marks a created structure (rollback = delete)", but nothing ever
+  deleted: a chain that founded an escape-locus feature edge (or
+  transform) on its incumbent and then re-arbitrated away left the
+  founded edge behind as a data-less husk whose records had moved to
+  another concept. _restore_entry cannot delete (it holds no container
+  handle) and rollback_chain drops the entries, so: journal gains
+  created_edge_keys(chain_id, structure_id) (descriptor keys of
+  pre-None entries), and the learner's _rearbitrate call site captures
+  them BEFORE the call and deletes the named feature edges / transforms
+  from the FROM-concept on reassign/bifurcate verdicts only. RETAIN
+  keeps them (the chain's interpretation stands). Known residuals,
+  recorded honestly, NOT handled: (i) gated episode commit
+  (commit_episode with W_end > 0) still rolls back posteriors but
+  leaves chain-founded edges in place -- spec 6.3 instance-only commit
+  arguably wants them deleted too; behavior-changing, deferred to the
+  auditors; (ii) context-tier creation entries (scene/relation/rung)
+  are likewise never deleted on context re-arbitration rollback
+  (pre-existing, IC-F1 territory); (iii) a concept CREATED by its own
+  chain that later bifurcates away is not deleted (record_created
+  cleanup has no call site; pre-existing, never observed in-run).
+
+R4-F2-3. PROBE EVIDENCE (tmp_r4_fixer2_probe.py, 23/23 PASS,
+  deterministic, no RNG). (A) Real learner fire path
+  (_identity_monitor_boundaries -> monitors.rearbitrate), frozen
+  attendance clock: a 5-record divergent chain that also founds an
+  escape-locus edge mid-chain fires and BIFURCATES; the incumbent's
+  pre-chain edge posteriors (a, b, w_e, mu, kappa, alpha, beta,
+  last_touch_event, per edge) are restored BITWISE-EXACTLY, the
+  chain-founded edge is deleted, chain records leave the incumbent,
+  committed records and transforms are untouched, the new concept
+  carries the chain's structure, zero approximate NG rollbacks.
+  (A2) Same for REASSIGN into a heavier rival (1-record chain so the
+  rival's ledger prior beats the shadow): bitwise-exact restore, record
+  moved. (B) Defect demonstrated: the round-1..3 bare-key form leaves
+  (3,1) after rollback where the object-tail form restores (2,1).
+  (C) With lazy decay interleaved between the chain's sculpts (att
+  clock advanced 3 events/sculpt), count/w_e/mu residuals are 0.0 and
+  the only residual is the UNJOURNALED decay itself (kappa -0.848
+  toward the manifold) -- correct behavior, decay is not a chain
+  sculpt and must not be rolled back; floors hold; approx_ng_rollbacks
+  counter increments (8).
+
+R4-F2-4. CANDIDATE BUG-13, FOUND WHILE VERIFYING, NOT FIXED (out of
+  fixer-2 file scope; behavior-changing): monitors.rearbitrate treats
+  journal.committed_view's return as a Concept-like object
+  ("committed = journal.committed_view(c0_id); if committed is None:
+  committed = c0_live"), but committed_view ALWAYS returns a
+  {"created", "pre"} dict, so _score_concept(committed, ...) reads
+  getattr(dict, "feature_edges", {}) = {} and the INCUMBENT SCORES
+  STRUCTURELESS (prior_weight only) at every concept-tier
+  re-arbitration -- and so do ALL RIVALS (same pattern at the rival
+  loop). Concept re-arbitration verdicts in every round have therefore
+  been prior-vs-shadow contests, never structure contests; plausibly a
+  driver of OW's 99%-bifurcate verdict mix (round-3 audit Section 7).
+  The context tier is NOT affected (rearbitrate_context scores via
+  FrozenContextView, IC-F1-8). Auditors should schedule this with
+  monitors.py ownership.
+
+R4-F2-5. ANALYSIS: UNUSABILITY CONTEXT-FIRE CLAUSE (round-3 audit item
+  4a). The 'monitor fires falling' clause read CONCEPT fires only; the
+  same trend test (last window > 0 and >= first-quarter mean, observed
+  windows only) now also runs over context_monitor_fired per window,
+  reason string "context detector fire rate not falling". OK text
+  updated to name both tiers. No thresholds added.
+
+R4-F2-6. ANALYSIS: STEADY/MOVING SPLIT FOR PER-CHANNEL PREDICTION ROWS
+  (round-3 audit item 4b). Both the persistence baseline and the
+  learner's final-quarter per-channel rows are now ALSO scored over two
+  populations split by the NOISELESS ground-truth delta of the channel
+  on the scored tick pair: moving = delta != 0.0 exactly
+  (threshold-free), steady = delta == 0.0. For scene-lit channels (GC
+  light, OW lum) the moving population IS the phase-transition ramp.
+  The IC-28 label-change definition was implemented FIRST and REJECTED
+  on probe evidence (recorded per the honesty rule): GC's light ramp
+  spans ~12 ticks while context_label flips once mid-ramp, so
+  label-tagged "transition" ticks scored 1.000 for the baseline and
+  the ramp hid inside "steady". Learner rows join to truth via the
+  chain's committed match at the emission tick (r-1); unjoinable rows
+  are excluded from both populations and counted (n_unjoined). New
+  cumulative key prediction_final_quarter_split; new report table
+  "Steady vs moving (phase-transition) ticks". VERDICT CLAUSES ARE
+  UNCHANGED (the brief asked for reporting, not re-judging); on the 3k
+  GC probe run the split shows the audit's suspicion exactly: light
+  steady learner 0.992 vs baseline 1.000, light moving learner 0.854
+  vs baseline 1.000 -- the baseline confirms even ramp-tick deltas
+  (0.046/tick) under IC-2, so light remains structurally unwinnable;
+  the split makes that visible instead of buried in a mixed rate.
+
+R4-MG-1. MULE GYM (src/gyms/mule.py, proposals/gym-mule.md; registry A-4,
+  spec 6.5 target regime). New gym "mule" (MuleYard): 12 immortal
+  individuals, 3 base kinds; the 6-member "glider" kind hides a 50/50
+  behavioral split (glider-cw vs glider-ccw: identical appearance
+  distributions and identical unsigned dynamics, mirrored turn sign).
+  All numbers in the gym are WORLD constants (GridCreatures precedent:
+  day_len, trait tables), not learner knobs; the learner, harness, and
+  analysis are untouched, and build_gym discovery (IC-22) needs no
+  registration edit. No tuned thresholds anywhere. World geometry
+  choices: gliders move on EXACT circles about checkerboard-separated
+  anchors (a heading-spring steering law was tried first and REJECTED:
+  orbit centers random-walk unboundedly -- excursion 0.6 by tick 400;
+  exact-phase circles are bounded by construction); drifters are
+  spring-steered meanderers inside a hard circular fence of radius 0.12
+  (world walls, as in GridCreatures grid clipping), after the unfenced
+  spring alone drifted to 0.35 excursion by tick 2000.
+
+R4-MG-2. SUB-KIND GROUND TRUTH LABELS. TokenTruth.kind carries the base
+  kind ("glider"); the sub-kind is carried ONLY by the object_id prefix
+  ("glider-cw#n" / "glider-ccw#n"), the GridCreatures G5 sublabel
+  pattern, so sub-kind truth reaches truth.jsonl and never the learner,
+  and the analysis kind-purity/ARI machinery keeps scoring against 3
+  base kinds (kind-tier scope ruling of 2026-08-01 respected: sub-kind
+  separation is judged only through monitor/bifurcation/split events
+  and the auditor recipes of proposals/gym-mule.md Section 4).
+
+R4-MG-3. APPEARANCE-ONLY BASELINE RECIPE. The built-in analysis.py
+  appearance baseline clusters over ALL truth channels (GridCreatures
+  precedent includes dynamics channels), and MuleYard's noiseless curl
+  column does separate the halves per tick; the mule claim ("appearance
+  cannot separate") is therefore judged by the recorded recipe of
+  gym-mule.md Section 5: k-means over the three appearance columns
+  (hue, size, shape) only, expected split-half purity ~ 0.5. The
+  built-in baseline is reported as-is and NOT altered (no analysis
+  changes in this task).
+
+R4-MG-4. EXPECTED-ARITHMETIC LEDGER RECORDED BEFORE RUNNING (gym-mule.md
+  Section 3): (i) under the AS-IMPLEMENTED identity-monitor evidence
+  stream (feature/absence events vs background only, alt_lls =
+  {"background": 0.0}, learner.py ~582-613; R4 dedup one event per
+  feature type per chain; transform outcomes never fed to identity
+  monitors, learner.py ~300-315; InstanceRecord.transform_outcomes
+  never populated, learner.py ~685) every glider chain's W_end is
+  predicted ~ -6 and NO mule fire is expected -- if the run shows
+  exactly that alongside ~1000-commit chains, the A-4 starvation is
+  demonstrated with zero gym confounds; (ii) under spec 6.5's own
+  "~3 nats per sighting" accounting the rollup fires in ~15-20 glider
+  encounters (~2-3k ticks) and SPLIT/BIFURCATE is the success readout.
+  This entry records the evidence-supply observation as AUDIT MATERIAL
+  ONLY; no learner change was made or proposed here.

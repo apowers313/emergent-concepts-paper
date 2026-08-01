@@ -644,16 +644,24 @@ class Learner:
                 log_ratio += (edge.ng.logpdf(x, sigma)
                               - self.background.log_p0(ftype))
             pre_w = self._edges.provenance_update(edge, log_ratio)
+            # BUG-10 fix (round 4): the mutated state object rides as the
+            # edge-key tail (journal.py convention) so rollback is REAL.
+            # Rounds 1-3 passed bare descriptor tuples here; target was
+            # None and every concept-tier restore silently no-opped
+            # (IC-F1-11). Descriptor heads are unchanged, so
+            # committed_view keys are identical.
             self.journal.record_edge(tr.chain_id, cid,
-                                     ("feature", ftype, "w_e"), pre_w, None)
+                                     ("feature", ftype, "w_e", edge),
+                                     pre_w, None)
             pre = edge.presence.observe(True)
             self.journal.record_edge(tr.chain_id, cid,
-                                     ("feature", ftype, "presence"),
+                                     ("feature", ftype, "presence",
+                                      edge.presence),
                                      pre, True)
             if x is not None and edge.ng is not None:
                 pre_ng = edge.ng.update(x, sigma)
                 self.journal.record_edge(tr.chain_id, cid,
-                                         ("feature", ftype, "ng"),
+                                         ("feature", ftype, "ng", edge.ng),
                                          pre_ng, x)
         for ftype, edge in concept.feature_edges.items():
             if ftype in present:
@@ -671,7 +679,8 @@ class Learner:
                 self.background.confirm_edge_type(ftype, False)  # LC-10
             pre = edge.presence.observe(False)
             self.journal.record_edge(tr.chain_id, cid,
-                                     ("feature", ftype, "presence"),
+                                     ("feature", ftype, "presence",
+                                      edge.presence),
                                      pre, False)
         concept.instances.append(InstanceRecord(
             tick=t, chain_id=tr.chain_id, features=dict(tok.features)))
@@ -1230,9 +1239,29 @@ class Learner:
                 tick=t, chain_id=tr.chain_id, concept_id=cid,
                 W=tr.monitor.terminal_wealth(),
                 boundary=tr.monitor.boundary(valence, self.config.v0)))
+            # BUG-10 completion (round 4, fixer 2): edge-level structures
+            # this chain FOUNDED on the incumbent (escape-locus feature
+            # edges, transforms; creation entries carry pre_state None)
+            # must be DELETED when the chain's evidence leaves via
+            # reassign/bifurcate -- rollback restores posteriors but
+            # cannot delete dict entries, and rounds 1-3 left the founded
+            # edge behind as a data-less husk. Keys are captured before
+            # _rearbitrate because rollback_chain drops the entries.
+            created_keys = self.journal.created_edge_keys(tr.chain_id, cid)
             r = self._rearbitrate(tr, self.ontology, self.background,
                                   self.journal, t)
             events.append(r)
+            if r.verdict in ("reassign", "bifurcate") and created_keys:
+                old = self.ontology.concepts.get(
+                    self.ontology.resolve(r.from_concept))
+                if old is not None:
+                    for key in created_keys:
+                        if not isinstance(key, tuple):
+                            continue
+                        if key[0] == "feature" and len(key) == 2:
+                            old.feature_edges.pop(key[1], None)
+                        elif key[0] == "transform" and len(key) == 3:
+                            old.transforms.pop((key[1], key[2]), None)
             if r.verdict == "bifurcate" and r.to_concept is not None:
                 events.append(Bifurcation(
                     tick=t, chain_id=tr.chain_id, parent_concept=cid,

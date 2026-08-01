@@ -361,14 +361,19 @@ def _replay_into(concept: Concept, records: list[InstanceRecord],
                     w_e=background.pi_f(ftype))
                 journal.record_created(chain_id, cid)
             else:
+                # BUG-10 fix (round 4): mutated state object appended to
+                # the edge key so rollback is real (IC-F1-11 defect;
+                # descriptor heads unchanged for committed_view).
                 pre_p = edge.presence.observe(True)
                 journal.record_edge(chain_id, cid,
-                                    ("feature", ftype, "presence"),
+                                    ("feature", ftype, "presence",
+                                     edge.presence),
                                     pre_p, True)
                 if val is not None and edge.ng is not None:
                     pre_ng = edge.ng.update(val, background.sigma_f(ftype))
                     journal.record_edge(chain_id, cid,
-                                        ("feature", ftype, "value"),
+                                        ("feature", ftype, "value",
+                                         edge.ng),
                                         pre_ng, val)
         for ftype, edge in concept.feature_edges.items():
             present, _val = rec.features.get(ftype, (False, None))
@@ -376,7 +381,8 @@ def _replay_into(concept: Concept, records: list[InstanceRecord],
                 continue
             pre_p = edge.presence.observe(False)
             journal.record_edge(chain_id, cid,
-                                ("feature", ftype, "presence"), pre_p, False)
+                                ("feature", ftype, "presence",
+                                 edge.presence), pre_p, False)
         for ttype, delta in rec.transform_outcomes.items():
             try:
                 sigma_d = math.sqrt(2.0) * background.sigma_f(ttype)
@@ -398,13 +404,14 @@ def _replay_into(concept: Concept, records: list[InstanceRecord],
             else:
                 pre_p = tr.presence.observe(True)
                 journal.record_edge(chain_id, cid,
-                                    ("transform", ttype, "presence"),
+                                    ("transform", ttype, "presence",
+                                     tr.presence),
                                     pre_p, True)
                 ng = tr.channels.get(ttype)
                 if ng is not None:
                     pre_ng = ng.update(delta, sigma_d)
                     journal.record_edge(chain_id, cid,
-                                        ("transform", ttype, "value"),
+                                        ("transform", ttype, "value", ng),
                                         pre_ng, delta)
 
 

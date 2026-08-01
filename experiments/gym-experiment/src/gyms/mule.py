@@ -1,0 +1,498 @@
+"""MuleYard: the behavior-only bifurcation stress gym (round 4).
+
+Implements the Gym protocol of src/interfaces.py per
+proposals/gym-mule.md (registry A-4; spec 6.5 target regime): twelve
+immortal individuals, three base kinds, and ONE hidden 50/50 behavioral
+split -- six "glider" individuals whose appearance channels are drawn
+from a single shared distribution but whose dynamics split into
+clockwise vs counter-clockwise orbiting (the mule among horses:
+identical look, mirrored dynamics). Appearance cannot separate the
+halves; no marginal delta distribution separates them; only
+per-instance accumulation over long chains can.
+
+Constructed guarantees (proposal Sections 1.2-1.3):
+  - tracking continuity ~1.0: slow bounded motion (gliders move on
+    EXACT circles about their anchors -- excursion == radius by
+    construction; drifters are spring-steered slow meanderers), glider
+    anchors on checkerboard-even grid slots (min glider-glider anchor
+    distance 0.41 vs radius <= 0.08), >= 5-sigma pairwise hue/size
+    separation between all individuals;
+  - long chains AND completed encounters: deterministic attention
+    window of 8/12 rotating one individual every ROTATION_PERIOD ticks
+    -> each individual is attended 1000 consecutive ticks (chains of
+    ~1000 commits), then unattended 500 (encounter completes, W_end
+    reaches the spec 6.5 rollup);
+  - context tier quiet: one situation type, no events, no occlusion,
+    valence 0, empty action space.
+
+Ground truth (kind, sub-kind via the object_id prefix glider-cw#/
+glider-ccw#, true state) lives ONLY in GymScene harness-only fields
+(GridCreatures G5 sublabel pattern). This module never imports gym_api,
+harness, analysis, or learner code. Zero quantization waivers: every
+channel's sensor noise equals its declared sigma_f.
+
+Determinism: reset(seed) derives three named child generators (init,
+policy jitter, sensor noise); the policy is otherwise closed-form.
+Identical seed => identical run (asserted in the smoke below).
+
+ASCII only. Python 3.10. numpy only.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Optional
+
+import numpy as np
+
+from ..interfaces import (
+    ExtractorSpec,
+    GymScene,
+    ObjectObs,
+    RelationObs,
+    RelationSpec,
+)
+
+# -------------------------------------------------------------------------
+# World constants (proposal Section 1; world parameters, not learner knobs)
+# -------------------------------------------------------------------------
+
+_DEFAULTS: dict = {
+    "m_att": 8,                 # attended window size (spec m_att <= 8)
+    "rotation_period": 125,     # ticks between one-step window advances
+    "glider_radius": (0.05, 0.08),    # orbit radius U-range
+    "glider_turn": (0.40, 0.50),      # |w_i| U-range, rad/tick
+    "glider_jitter": 0.05,      # phase jitter sd (rad), gliders
+    "drifter_speed": (0.008, 0.014),
+    "drifter_jitter": 0.25,     # heading jitter sd, drifters
+    "spring_gain": 1.5,         # rad per unit distance (drifters)
+    "drifter_fence": 0.12,      # hard world fence about the anchor
+    "trait_lo": 0.15,           # hue/size identity-carrier U-range
+    "trait_hi": 0.85,
+    "trait_min_sep": 0.10,      # pairwise Chebyshev min over (hue, size)
+}
+
+# Per-token channels: (lo, hi, sigma_f). quantization_step is None for
+# every channel (no waivers; sensor noise == sigma_f exactly).
+_CHANNELS: dict[str, tuple[float, float, float]] = {
+    "hue":   (0.0, 1.0, 0.02),
+    "size":  (0.0, 1.0, 0.02),
+    "shape": (0.0, 1.0, 0.02),
+    "speed": (0.0, 0.06, 0.002),
+    "hx":    (-1.0, 1.0, 0.02),
+    "hy":    (-1.0, 1.0, 0.02),
+    "curl":  (-0.9, 0.9, 0.005),
+}
+_CHANNEL_ORDER = ["hue", "size", "shape", "speed", "hx", "hy", "curl"]
+
+_RELATIONS: dict[str, tuple[float, float, float]] = {
+    "dist":  (0.0, 1.5, 0.01),
+    "ddist": (-0.12, 0.12, 0.005),
+}
+
+# shape: the kind-identifying appearance channel (mean, sd).
+_SHAPE: dict[str, tuple[float, float]] = {
+    "glider": (0.20, 0.02),
+    "pulser": (0.50, 0.02),
+    "drifter": (0.80, 0.02),
+}
+
+# Anchor grid (proposal 1.2): 4 columns x 3 rows.
+_GRID_X = (0.125, 0.375, 0.625, 0.875)
+_GRID_Y = (0.17, 0.50, 0.83)
+# Checkerboard-even slots (col + row even) for the six gliders: no two
+# gliders grid-adjacent (min anchor distance 0.41).
+_GLIDER_SLOTS = ((0, 0), (1, 1), (2, 0), (0, 2), (2, 2), (3, 1))
+_OTHER_SLOTS = ((0, 1), (1, 0), (1, 2), (2, 1), (3, 0), (3, 2))
+
+
+def _wrap(a: float) -> float:
+    """Wrap an angle to (-pi, pi]."""
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+class _Obj:
+    """One live world individual (harness-internal; never leaves the
+    gym). sublabel is the sub-kind label carried ONLY by the object id
+    prefix; kind is the base kind the learner is scored against."""
+
+    __slots__ = ("oid", "kind", "sublabel", "x", "y", "ax", "ay",
+                 "hue", "size", "shape", "mover",
+                 "phi", "radius", "turn",          # gliders (exact circle)
+                 "speed", "heading", "jitter",     # drifters (steering)
+                 "prev_x", "prev_y", "h_now", "curl_true")
+
+    def __init__(self, oid: str, kind: str, sublabel: str,
+                 anchor: tuple[float, float]) -> None:
+        self.oid = oid
+        self.kind = kind
+        self.sublabel = sublabel
+        self.ax, self.ay = anchor
+        self.x, self.y = anchor
+        self.hue = 0.0
+        self.size = 0.0
+        self.shape = 0.0
+        self.mover = False
+        self.phi = 0.0         # orbital phase (gliders)
+        self.radius = 0.0      # orbit radius (gliders)
+        self.turn = 0.0        # signed phase rate (gliders), rad/tick
+        self.speed = 0.0       # step length (drifters)
+        self.heading = 0.0     # steering state (drifters)
+        self.jitter = 0.0
+        self.prev_x, self.prev_y = anchor
+        self.h_now = 0.0       # direction of last displacement
+        self.curl_true = 0.0   # last per-tick turn of that direction
+
+
+class MuleYardGym:
+    """Implements the Gym protocol (interfaces.py Section 3)."""
+
+    def __init__(self, config: Optional[dict] = None) -> None:
+        self.cfg = dict(_DEFAULTS)
+        if config:
+            self.cfg.update(config)
+        self._tick = -1
+
+    # -- registries (spec E1 innate endowment; zero waivers) -------------
+
+    def extractor_registry(self) -> list[ExtractorSpec]:
+        return [ExtractorSpec(name=n, lo=c[0], hi=c[1], sigma_f=c[2],
+                              quantization_step=None)
+                for n, c in _CHANNELS.items()]
+
+    def relation_registry(self) -> list[RelationSpec]:
+        return [RelationSpec(name=n, lo=c[0], hi=c[1], sigma_f=c[2],
+                             quantization_step=None)
+                for n, c in _RELATIONS.items()]
+
+    def action_space(self) -> list[str]:
+        return []               # passive observer
+
+    # -- lifecycle -------------------------------------------------------
+
+    def reset(self, seed: int) -> GymScene:
+        self._rng_init = np.random.default_rng([seed, 0])   # traits, phases
+        self._rng_policy = np.random.default_rng([seed, 1])  # jitter
+        self._rng_noise = np.random.default_rng([seed, 2])  # sensor noise
+
+        self._tick = 0
+        self._attended_prev: set[str] = set()
+
+        # Attention order (proposal 1.3): interleaved so every window of
+        # 8 holds 2-3 of each glider half.
+        self._order: list[str] = []
+
+        gl_anchors = [(_GRID_X[c], _GRID_Y[r]) for c, r in _GLIDER_SLOTS]
+        ot_anchors = [(_GRID_X[c], _GRID_Y[r]) for c, r in _OTHER_SLOTS]
+
+        gliders: list[_Obj] = []
+        for i in range(6):
+            sub = "glider-cw" if i % 2 == 0 else "glider-ccw"
+            o = _Obj(f"{sub}#{i // 2}", "glider", sub, gl_anchors[i])
+            o.mover = True
+            lo, hi = self.cfg["glider_radius"]
+            o.radius = float(self._rng_init.uniform(lo, hi))
+            lo, hi = self.cfg["glider_turn"]
+            sign = -1.0 if sub == "glider-cw" else 1.0
+            o.turn = sign * float(self._rng_init.uniform(lo, hi))
+            o.jitter = self.cfg["glider_jitter"]
+            o.phi = float(self._rng_init.uniform(0.0, 2.0 * math.pi))
+            o.x = o.ax + o.radius * math.cos(o.phi)
+            o.y = o.ay + o.radius * math.sin(o.phi)
+            o.prev_x, o.prev_y = o.x, o.y
+            o.h_now = _wrap(o.phi + sign * (math.pi / 2.0))  # tangent
+            gliders.append(o)
+
+        pulsers: list[_Obj] = []
+        for j in range(3):
+            o = _Obj(f"pulser#{j}", "pulser", "pulser", ot_anchors[j])
+            pulsers.append(o)
+
+        drifters: list[_Obj] = []
+        for j in range(3):
+            o = _Obj(f"drifter#{j}", "drifter", "drifter",
+                     ot_anchors[3 + j])
+            o.mover = True
+            lo, hi = self.cfg["drifter_speed"]
+            o.speed = float(self._rng_init.uniform(lo, hi))
+            o.jitter = self.cfg["drifter_jitter"]
+            o.heading = float(self._rng_init.uniform(-math.pi, math.pi))
+            o.h_now = o.heading
+            drifters.append(o)
+
+        # hue/size identity carriers: one shared U[lo, hi] population for
+        # ALL individuals (so the glider halves share one appearance
+        # distribution); resampled until >= trait_min_sep pairwise.
+        allobjs = []
+        for k in range(3):
+            allobjs += [gliders[2 * k], pulsers[k],
+                        gliders[2 * k + 1], drifters[k]]
+        lo, hi = self.cfg["trait_lo"], self.cfg["trait_hi"]
+        sep = self.cfg["trait_min_sep"]
+        for _attempt in range(10000):
+            traits = self._rng_init.uniform(lo, hi, size=(12, 2))
+            ok = True
+            for i in range(12):
+                for j in range(i + 1, 12):
+                    if (max(abs(traits[i, 0] - traits[j, 0]),
+                            abs(traits[i, 1] - traits[j, 1])) < sep):
+                        ok = False
+                        break
+                if not ok:
+                    break
+            if ok:
+                break
+        else:
+            raise RuntimeError("trait separation failed")
+        for i, o in enumerate(allobjs):
+            o.hue, o.size = float(traits[i, 0]), float(traits[i, 1])
+            mean, sd = _SHAPE[o.kind]
+            o.shape = float(np.clip(
+                self._rng_init.normal(mean, sd), 0.0, 1.0))
+            self._order.append(o.oid)
+        self._objs = {o.oid: o for o in allobjs}
+
+        return self._observe()
+
+    def step(self, action: Optional[str]) -> GymScene:
+        if self._tick < 0:
+            raise RuntimeError("call reset(seed) before step()")
+        del action              # passive observer
+        self._tick += 1
+        g = self.cfg["spring_gain"]
+        for o in self._objs.values():
+            o.prev_x, o.prev_y = o.x, o.y
+            if not o.mover:
+                continue
+            if o.kind == "glider":
+                # Exact circle about the anchor: phase advances by the
+                # signed turn rate + phase jitter. Bounded by
+                # construction (excursion == radius, always).
+                dphi = o.turn + o.jitter * float(self._rng_policy.normal())
+                o.phi = _wrap(o.phi + dphi)
+                o.x = o.ax + o.radius * math.cos(o.phi)
+                o.y = o.ay + o.radius * math.sin(o.phi)
+            else:
+                # Drifter: slow spring-steered meander (turn bias 0).
+                d = math.hypot(o.ax - o.x, o.ay - o.y)
+                bearing = math.atan2(o.ay - o.y, o.ax - o.x)
+                err = _wrap(bearing - o.heading)
+                turn = (g * d * math.sin(err)
+                        + o.jitter * float(self._rng_policy.normal()))
+                o.heading = _wrap(o.heading + turn)
+                o.x += o.speed * math.cos(o.heading)
+                o.y += o.speed * math.sin(o.heading)
+                # Circular fence about the anchor (world geometry, like
+                # GridCreatures' grid walls): project back onto the
+                # fence when the meander crosses it.
+                fence = self.cfg["drifter_fence"]
+                d2 = math.hypot(o.x - o.ax, o.y - o.ay)
+                if d2 > fence:
+                    o.x = o.ax + (o.x - o.ax) * fence / d2
+                    o.y = o.ay + (o.y - o.ay) * fence / d2
+            # Observable motion direction = direction of the actual
+            # displacement; curl = its per-tick turn (the mule channel:
+            # ~ +-w_i for the glider halves).
+            h_new = math.atan2(o.y - o.prev_y, o.x - o.prev_x)
+            o.curl_true = _wrap(h_new - o.h_now)
+            o.h_now = h_new
+        return self._observe()
+
+    # -- attention + extraction (proposal 1.3-1.4) ------------------------
+
+    def _attended_ids(self) -> list[str]:
+        h = self.cfg["rotation_period"]
+        m = self.cfg["m_att"]
+        start = (self._tick // h) % len(self._order)
+        return [self._order[(start + j) % len(self._order)]
+                for j in range(m)]
+
+    def _observe(self) -> GymScene:
+        att_ids = self._attended_ids()
+        att = [self._objs[i] for i in att_ids]
+
+        objects: list[ObjectObs] = []
+        for o in att:
+            feats: dict[str, tuple[bool, Optional[float]]] = {}
+            seen_prev = o.oid in self._attended_prev
+            disp = math.hypot(o.x - o.prev_x, o.y - o.prev_y)
+            for ch in _CHANNEL_ORDER:
+                lo, hi, noise = _CHANNELS[ch]
+                if ch == "hue":
+                    true = o.hue
+                elif ch == "size":
+                    true = o.size
+                elif ch == "shape":
+                    true = o.shape
+                elif ch == "speed":
+                    if not seen_prev:
+                        continue          # needs correspondence
+                    true = disp
+                elif ch == "hx":
+                    if not (o.mover and seen_prev):
+                        continue          # motion property of movers
+                    true = math.cos(o.h_now)
+                elif ch == "hy":
+                    if not (o.mover and seen_prev):
+                        continue
+                    true = math.sin(o.h_now)
+                else:                     # curl = per-tick turn, wrapped
+                    if not (o.mover and seen_prev):
+                        continue
+                    true = o.curl_true
+                val = float(np.clip(
+                    true + self._rng_noise.normal(0.0, noise), lo, hi))
+                feats[ch] = (True, val)
+            objects.append(ObjectObs(
+                object_id=o.oid, kind=o.kind, features=feats,
+                occlusion_level=0.0))
+
+        relations: list[RelationObs] = []
+        for i in range(len(att)):
+            for j in range(i + 1, len(att)):
+                a, b = att[i], att[j]
+                d_now = math.hypot(b.x - a.x, b.y - a.y)
+                for name in ("dist", "ddist"):
+                    lo, hi, noise = _RELATIONS[name]
+                    if name == "dist":
+                        true = d_now
+                    else:
+                        if (a.oid not in self._attended_prev
+                                or b.oid not in self._attended_prev):
+                            continue      # needs correspondence
+                        d_prev = math.hypot(b.prev_x - a.prev_x,
+                                            b.prev_y - a.prev_y)
+                        true = d_now - d_prev
+                    val = float(np.clip(
+                        true + self._rng_noise.normal(0.0, noise), lo, hi))
+                    relations.append(RelationObs(i=i, j=j, name=name,
+                                                 value=val))
+
+        self._attended_prev = set(att_ids)
+
+        # Noiseless truth for ALL live individuals (I2 audit).
+        true_state: dict[str, dict[str, float]] = {}
+        for o in self._objs.values():
+            entry = {"hue": o.hue, "size": o.size, "shape": o.shape,
+                     "speed": math.hypot(o.x - o.prev_x, o.y - o.prev_y)}
+            if o.mover:
+                entry["hx"] = math.cos(o.h_now)
+                entry["hy"] = math.sin(o.h_now)
+                entry["curl"] = o.curl_true
+            true_state[o.oid] = entry
+
+        return GymScene(
+            tick=self._tick,
+            objects=objects,
+            relations=relations,
+            context_label="yard",         # one situation type (1.5)
+            valence=0.0,
+            events=[],
+            lineage={},
+            true_state=true_state,
+        )
+
+
+def make_gym(total_ticks: int = 30000) -> MuleYardGym:
+    """IC-22 gym-discovery factory. MuleYard has no run-length dependent
+    world parameter; total_ticks is accepted and ignored."""
+    return MuleYardGym()
+
+
+# -------------------------------------------------------------------------
+# Smoke test: 2000 ticks, construction guarantees asserted.
+#   cd tmp/gym-experiment && python3 -m src.gyms.mule
+# -------------------------------------------------------------------------
+
+
+def _smoke(seed: int = 7, ticks: int = 2000):
+    gym = MuleYardGym()
+    scene = gym.reset(seed)
+    trace = []
+    curls: dict[str, list[float]] = {}
+    speeds: dict[str, list[float]] = {}
+    max_exc: dict[str, float] = {}
+    min_pair = 1e9
+    min_glider_pair = 1e9
+    att_sets = []
+    for t in range(ticks + 1):
+        assert len(scene.objects) == gym.cfg["m_att"]
+        objs = list(gym._objs.values())
+        for i in range(len(objs)):
+            for j in range(i + 1, len(objs)):
+                a, b = objs[i], objs[j]
+                d = math.hypot(a.x - b.x, a.y - b.y)
+                min_pair = min(min_pair, d)
+                if a.kind == b.kind == "glider":
+                    min_glider_pair = min(min_glider_pair, d)
+        for o in objs:
+            exc = math.hypot(o.x - o.ax, o.y - o.ay)
+            max_exc[o.oid] = max(max_exc.get(o.oid, 0.0), exc)
+        for oid, st in gym._objs.items():
+            if st.mover and t > 0:
+                curls.setdefault(oid, []).append(st.curl_true)
+                speeds.setdefault(oid, []).append(
+                    math.hypot(st.x - st.prev_x, st.y - st.prev_y))
+        att_sets.append(tuple(o.object_id for o in scene.objects))
+        if t <= 400:
+            trace.append((scene.tick,
+                          tuple(sorted(o.object_id for o in scene.objects)),
+                          len(scene.relations),
+                          round(sum(v for st in scene.true_state.values()
+                                    for v in st.values()), 9)))
+        if t < ticks:
+            scene = gym.step(None)
+    return (gym, trace, curls, speeds, max_exc, min_pair,
+            min_glider_pair, att_sets)
+
+
+if __name__ == "__main__":
+    (gym, trace, curls, speeds, max_exc, min_pair, min_gpair,
+     att_sets) = _smoke()
+    print("== MuleYard smoke: 2000 ticks, seed 7 ==")
+
+    # Determinism (first 400 ticks trace compared).
+    _, trace2, _, _, _, _, _, _ = _smoke(ticks=400)
+    assert trace == trace2, "determinism check FAILED"
+    print("determinism: identical seed => identical trace")
+
+    # Separation guarantees (proposal 1.2).
+    print(f"min pairwise distance (all): {min_pair:.3f}")
+    print(f"min pairwise distance (glider-glider): {min_gpair:.3f}")
+    assert min_gpair > 0.10, "glider-glider separation violated"
+    worst = max(max_exc.values())
+    print("max anchor excursion: %.3f (worst individual)" % worst)
+    assert worst < 0.25, "excursion bound violated"
+
+    # Behavior split (proposal 1.1): curl means by sub-kind.
+    print("curl / speed by individual over 2000 ticks:")
+    for oid in sorted(curls):
+        m = float(np.mean(curls[oid]))
+        s = float(np.std(curls[oid]))
+        sp = float(np.mean(speeds[oid]))
+        print(f"  {oid:14s} curl mean {m:+.3f} sd {s:.3f} "
+              f"speed mean {sp:.4f}")
+        if oid.startswith("glider-cw"):
+            assert m < -0.30, "cw glider curl mean not negative"
+        if oid.startswith("glider-ccw"):
+            assert m > 0.30, "ccw glider curl mean not positive"
+
+    # Appearance identity across the halves (one distribution).
+    cw = [(o.hue, o.size, o.shape) for o in gym._objs.values()
+          if o.sublabel == "glider-cw"]
+    ccw = [(o.hue, o.size, o.shape) for o in gym._objs.values()
+           if o.sublabel == "glider-ccw"]
+    print("appearance means cw  :",
+          [round(float(np.mean([c[k] for c in cw])), 3) for k in range(3)])
+    print("appearance means ccw :",
+          [round(float(np.mean([c[k] for c in ccw])), 3) for k in range(3)])
+
+    # Attention rotation (proposal 1.3): changes only at 125-tick marks.
+    changes = [t for t in range(1, len(att_sets))
+               if set(att_sets[t]) != set(att_sets[t - 1])]
+    bad = [t for t in changes if t % gym.cfg["rotation_period"] != 0]
+    n_expected = 2000 // gym.cfg["rotation_period"]
+    print(f"attention set changes: {len(changes)} "
+          f"(expected {n_expected}), off-boundary: {len(bad)}")
+    assert not bad, "attention changed off the rotation boundary"
+    print("smoke OK")

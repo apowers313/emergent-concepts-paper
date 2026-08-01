@@ -268,12 +268,16 @@ class Predictor:
             confirmed = llr > 0.0  # IC-2, threshold-free
             if (t is not None and not getattr(t, "synthetic", False)
                     and t.transform_type != PERSISTENCE_TYPE):
+                # BUG-10 fix (round 4): mutated state object appended to
+                # the edge key so rollback is real (IC-F1-11 defect;
+                # descriptor heads unchanged -- IC-F1-8's frozen-view
+                # masking still matches on the 4-element head).
                 pre_p = _sculpt_presence(t.presence, confirmed)
                 if self._journal is not None:
                     self._journal.record_edge(
                         track.chain_id, pred.concept_id,
                         ("transform_presence", pred.context_id,
-                         t.transform_type, ch.type),
+                         t.transform_type, ch.type, t.presence),
                         pre_p, confirmed)
                 if confirmed and ng is not None and sigma_d is not None:
                     pre_ng = _sculpt_ng(ng, delta, sigma_d)
@@ -281,7 +285,7 @@ class Predictor:
                         self._journal.record_edge(
                             track.chain_id, pred.concept_id,
                             ("transform_ng", pred.context_id,
-                             t.transform_type, ch.type),
+                             t.transform_type, ch.type, ng),
                             pre_ng, delta)
             out.channels.append(ResolvedChannel(
                 type=ch.type,

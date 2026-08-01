@@ -325,6 +325,20 @@ def _load_run_config(run_dir: str) -> dict:
 # =========================================================================
 
 
+# Round-4 (round-3 audit item 4b): channels that only move at phase
+# transitions (GC light, OW lum) saturate the persistence baseline at
+# 1.000 off-transition, so the all-ticks per-channel contest is decided
+# by the handful of transition ticks. The steady/moving split is by the
+# NOISELESS ground-truth delta of the channel on that tick pair
+# (delta != 0.0 exactly -- threshold-free; for scene-lit channels the
+# moving population IS the phase-transition ramp). The IC-28
+# label-change definition was tried first and REJECTED on evidence:
+# GC's light ramp spans ~12 ticks while the label flips once mid-ramp,
+# so label-tagged "transition" ticks scored 1.000 for the baseline and
+# the ramp stayed hidden inside "steady" (see implementation-choices.md
+# R4-F2 entries).
+
+
 def persistence_baseline(run_dir: str) -> dict:
     """I4(b): replay L6 (identity deltas) against truth true/true_next
     per channel under the single IC-2 confirm rule (IC-29 predictive);
@@ -353,16 +367,27 @@ def persistence_baseline(run_dir: str) -> dict:
                 if cname not in tok["true_next"] or cname not in sigma:
                     continue
                 delta = tok["true_next"][cname] - cur
+                # Round-4 steady/moving split (see module comment above
+                # this function): by the noiseless delta, exactly.
+                pop = "moving" if delta != 0.0 else "steady"
                 ok = _persistence_confirm(delta, sigma[cname], r_f[cname])
                 ch = per_channel.setdefault(cname, {
                     "n": 0, "confirmed": 0, "n_final": 0,
                     "confirmed_final": 0, "moving": False,
-                    "quantization_step": quant.get(cname)})
+                    "quantization_step": quant.get(cname),
+                    "n_steady": 0, "confirmed_steady": 0,
+                    "n_moving": 0, "confirmed_moving": 0,
+                    "n_steady_final": 0, "confirmed_steady_final": 0,
+                    "n_moving_final": 0, "confirmed_moving_final": 0})
                 ch["n"] += 1
                 ch["confirmed"] += int(ok)
+                ch["n_" + pop] += 1
+                ch["confirmed_" + pop] += int(ok)
                 if final:
                     ch["n_final"] += 1
                     ch["confirmed_final"] += int(ok)
+                    ch["n_" + pop + "_final"] += 1
+                    ch["confirmed_" + pop + "_final"] += int(ok)
                 if delta != 0.0:
                     ch["moving"] = True
                 kd = per_kind.setdefault(tok["kind"],
@@ -374,6 +399,12 @@ def persistence_baseline(run_dir: str) -> dict:
         ch["success"] = _safe_div(ch["confirmed"], ch["n"])
         ch["success_final_quarter"] = _safe_div(ch["confirmed_final"],
                                                 ch["n_final"])
+        for pop in ("steady", "moving"):
+            ch["success_" + pop] = _safe_div(
+                ch["confirmed_" + pop], ch["n_" + pop])
+            ch["success_" + pop + "_final_quarter"] = _safe_div(
+                ch["confirmed_" + pop + "_final"],
+                ch["n_" + pop + "_final"])
     for kd in per_kind.values():
         kd["success"] = _safe_div(kd["confirmed"], kd["n"])
 
@@ -518,6 +549,60 @@ def _prediction_rows(events: list[dict], sigma: dict[str, float]
     return rows
 
 
+def _tag_moving(pred_rows: list[dict], matches: list[dict],
+                truth: list[dict]) -> None:
+    """Round-4 (round-3 audit 4b): tag each resolved prediction row's
+    population by the NOISELESS ground-truth delta of its channel on the
+    tick pair it scored (see the steady/moving comment above
+    persistence_baseline). A row resolved at tick r scores (r-1 -> r):
+    the chain's committed match at r-1 names the object; that object's
+    truth line at r-1 carries true/true_next. moving = delta != 0.0;
+    None (unjoined) when the chain had no committed match at r-1 or
+    truth lacks the channel -- excluded from both populations and
+    counted."""
+    match_obj = {(m["tick"], m["chain_id"]): m["object_id"]
+                 for m in matches}
+    tok_by = {}
+    for line in truth:
+        for t in line["tokens"]:
+            tok_by[(line["tick"], t["object_id"])] = t
+    for r in pred_rows:
+        moving = None
+        obj = match_obj.get((r["tick"] - 1, r["chain_id"]))
+        tt = tok_by.get((r["tick"] - 1, obj)) if obj is not None else None
+        if tt is not None and tt.get("true_next"):
+            cur = tt["true"].get(r["type"])
+            nxt = tt["true_next"].get(r["type"])
+            if cur is not None and nxt is not None:
+                moving = (nxt - cur) != 0.0
+        r["moving"] = moving
+
+
+def _prediction_channel_split(rows: list[dict]) -> dict:
+    """Round-4 (round-3 audit 4b): per-channel success over the STEADY
+    and MOVING (phase-transition, for scene-lit channels) populations
+    separately; rows pre-tagged by _tag_moving."""
+    out: dict[str, dict] = {}
+    for r in rows:
+        if r["status"] == "expired":
+            continue
+        d = out.setdefault(r["type"], {
+            "n_steady": 0, "confirmed_steady": 0,
+            "n_moving": 0, "confirmed_moving": 0, "n_unjoined": 0})
+        if r.get("moving") is None:
+            d["n_unjoined"] += 1
+            continue
+        pop = "moving" if r["moving"] else "steady"
+        d["n_" + pop] += 1
+        d["confirmed_" + pop] += int(r["status"] == "confirmed")
+    for d in out.values():
+        d["success_steady"] = _safe_div(d["confirmed_steady"],
+                                        d["n_steady"])
+        d["success_moving"] = _safe_div(d["confirmed_moving"],
+                                        d["n_moving"])
+    return out
+
+
 def _prediction_agg(rows: list[dict]) -> dict:
     """Success = confirmed / (confirmed + failed) over NON-expired
     channels (IC-18); expired reported separately (arch 3.3)."""
@@ -618,6 +703,7 @@ def analyze_run(run_dir: str) -> dict:
     matches = _join_matches(events, truth, resolve)
     ctx_rows = _context_rows(events, truth)
     pred_rows = _prediction_rows(events, sigma)
+    _tag_moving(pred_rows, matches, truth)  # round-4 steady/moving split
 
     counts_by_window: list[dict[str, int]] = [
         {} for _ in range(n_windows)]
@@ -688,6 +774,8 @@ def analyze_run(run_dir: str) -> dict:
     final_lo = ticks - max(ticks // 4, 1)
     prediction_final = _prediction_agg(
         [r for r in pred_rows if r["tick"] >= final_lo])
+    prediction_final_split = _prediction_channel_split(
+        [r for r in pred_rows if r["tick"] >= final_lo])
     first_q_hi = max(ticks // 4, 1)
     prediction_first = _prediction_agg(
         [r for r in pred_rows if r["tick"] < first_q_hi])
@@ -734,6 +822,7 @@ def analyze_run(run_dir: str) -> dict:
         "context_matching": context_cum,
         "prediction": prediction_cum,
         "prediction_final_quarter": prediction_final,
+        "prediction_final_quarter_split": prediction_final_split,
         "prediction_first_quarter": prediction_first,
         "late_context_rematch_rate": late_rematch,
         "tracking": tracking,
@@ -893,6 +982,16 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
         reasons.append("monitor fire rate not falling ({} last window "
                        "vs {} first-quarter mean)".format(
                            fires[-1], _fmt(float(np.mean(fires[:q1])))))
+    # Round-4 (round-3 audit 4a): the clause read CONCEPT fires only --
+    # GC s1/s2 passed "monitor fires falling" while the CONTEXT detector
+    # flared 55/40 in late windows. Same trend test, context tier.
+    cfires = [w["context_monitor_fired"] for w in windows]
+    if (len(cfires) >= 2 and cfires[-1] > 0
+            and cfires[-1] >= np.mean(cfires[:q1])):
+        reasons.append("context detector fire rate not falling ({} last "
+                       "window vs {} first-quarter mean)".format(
+                           cfires[-1],
+                           _fmt(float(np.mean(cfires[:q1])))))
     costs = [w["mean_candidates_scored"] for w in windows
              if w["mean_candidates_scored"] is not None]
     if len(costs) >= 2 and costs[0] and costs[-1] > 2.0 * np.mean(
@@ -912,8 +1011,8 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
         lines.append("UNUSABILITY: {}{} {}".format(
             "FAIL" if reasons else "OK",
             " (" + "; ".join(reasons) + ")" if reasons else
-            " (monitor fires falling or zero; matching cost stable; "
-            "contexts re-match)", cov))
+            " (concept and context monitor fires falling or zero; "
+            "matching cost stable; contexts re-match)", cov))
 
     # BASELINE NOT BEATEN (I4). ARI is the deciding matching statistic
     # (purity alone is gameable, arch 3.3); prediction compares
@@ -1086,6 +1185,45 @@ def _report(config: dict, windows: list[dict], cum: dict,
             b["quantization_step"] if b["quantization_step"]
             is not None else "-"))
     out.append("")
+
+    # Round-4 (round-3 audit 4b): steady vs moving (phase-transition)
+    # split by NOISELESS ground-truth delta. The rows above mix both
+    # populations; on channels whose steady baseline saturates at 1.000
+    # (GC light, OW lum) the mixed contest is decided by the handful of
+    # ticks the channel actually moves.
+    split = cum.get("prediction_final_quarter_split", {})
+    split_rows = []
+    for ch, b in sorted(base_p["per_channel"].items()):
+        lch = split.get(ch, {})
+        n_mv = b.get("n_moving_final", 0) + lch.get("n_moving", 0)
+        if n_mv == 0:
+            continue
+        split_rows.append("| {} | {} | {} | {} | {} | {}/{} | {}/{} |"
+                          .format(
+            ch,
+            _fmt(lch.get("success_steady")),
+            _fmt(b.get("success_steady_final_quarter")),
+            _fmt(lch.get("success_moving")),
+            _fmt(b.get("success_moving_final_quarter")),
+            lch.get("n_steady", 0), lch.get("n_moving", 0),
+            b.get("n_steady_final", 0), b.get("n_moving_final", 0)))
+    if split_rows:
+        out.append("### Steady vs moving (phase-transition) ticks, "
+                   "final quarter (round-4 split by noiseless truth "
+                   "delta)")
+        out.append("")
+        out.append("| channel | learner steady | persistence steady | "
+                   "learner moving | persistence moving | "
+                   "learner n s/m | baseline n s/m |")
+        out.append("|---|---|---|---|---|---|---|")
+        out.extend(split_rows)
+        unj = sum(v.get("n_unjoined", 0) for v in split.values())
+        if unj:
+            out.append("")
+            out.append("({} resolved learner channels unjoined to "
+                       "truth at the emission tick; excluded from "
+                       "both populations.)".format(unj))
+        out.append("")
     if p.get("by_rung"):
         out.append("Per rung (cumulative): " + "; ".join(
             "{} {} (n={})".format(r, _fmt(v["success"]), v["n"])

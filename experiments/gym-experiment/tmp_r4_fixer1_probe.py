@@ -120,14 +120,14 @@ def probe(run, baseline=None):
     return {"phantom": len(phantom), "stale": stale, "nan": len(hits)}
 
 
-r_gc = probe("r4-gc-3k-s1")
-r_ow = probe("r4-ow-3k-s9", baseline={1000: 15, 2000: 40, 3000: 65})
+r_gc = probe("r4b-gc-3k-s1")
+r_ow = probe("r4b-ow-3k-s9", baseline={1000: 15, 2000: 40, 3000: 65})
 
 print("=" * 60)
 h1 = hashlib.sha256(
-    open("%s/r4-ow-3k-s9/events.jsonl" % RUNS, "rb").read()).hexdigest()
+    open("%s/r4b-ow-3k-s9/events.jsonl" % RUNS, "rb").read()).hexdigest()
 h2 = hashlib.sha256(
-    open("%s/r4-ow-3k-s9-det/events.jsonl" % RUNS, "rb").read()).hexdigest()
+    open("%s/r4b-ow-3k-s9-det/events.jsonl" % RUNS, "rb").read()).hexdigest()
 print("determinism (events.jsonl sha256 equal): %s"
       % ("PASS" if h1 == h2 else "FAIL"))
 print(" ", h1)

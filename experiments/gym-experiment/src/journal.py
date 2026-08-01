@@ -182,6 +182,19 @@ class Journal:
     def shadow_signs(self, chain_id: int) -> list[int]:
         return list(self._shadow_signs.get(chain_id, []))
 
+    def created_edge_keys(self, chain_id: int, structure_id: int) -> list:
+        """Descriptor keys of edge-level structures this chain FOUNDED on
+        structure_id (creation entries carry pre_state None -- 'rollback =
+        delete', acquisition.py convention). _restore_entry cannot delete
+        dict entries (it holds no container handle) and rollback_chain
+        drops the entries, so the re-arbitration caller captures these
+        keys BEFORE rolling back and deletes the founded structures
+        itself (BUG-10 completion, round 4; R4-F2 entries)."""
+        return [e["key"] for e in self._entries
+                if e["chain"] == chain_id
+                and e["structure"] == structure_id
+                and e["pre"] is None]
+
     # -- restoration (mechanical inversion, no decisions) ------------------
 
     def _restore_entry(self, entry: dict[str, Any]) -> None:
