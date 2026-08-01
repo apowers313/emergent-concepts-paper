@@ -405,3 +405,109 @@ tests. Final p_new 0.396 (round-1 feedback loop drove 0.56 -> 0.99).
 
 Verification run dirs kept: ow-smoke-r2, gc-smoke-r2, ver-ow-3k-s9,
 ver-ow-3k-s9-clean, ver-det-a, ver-det-b, ver-gc-2k-s9.
+
+--------------------------------------------------------------------------
+## 8. Round 3 verify (verifier, 2026-08-01)
+--------------------------------------------------------------------------
+
+Verified the three round-3 landings (fixer A: BUG-6 localization +
+R3-L1/L2/M2; fixer B: BUG-7/BUG-9; F1-A context mechanism). NOTHING
+REVERTED; no code changed by the verifier. New probe file:
+tmp_r3v_dusktrace_s9.py (seed-9 copy of tmp_r3_f1a_dusktrace.py).
+Runs: runs/r3v-* (smokes, 3k probes, det pairs).
+
+CHECK 1, self-tests: PASS. edges 29/29, background 21/21
+(python3 -m src.edges / -m src.background).
+
+CHECK 2, 800-tick smokes seed 1 vs Round 2 verify (Section 7):
+
+  objectworld       r2       r3       reading
+  final concepts    103      54       DOWN as expected (BUG-6 + BUG-7)
+  novelty_won       131      52
+  merge events      29       6        fewer redundant spawns to absorb
+  purity / ARI      .956/.296 .962/.390  flat / up
+  contexts          5        17       F1-A births; 26 ctx fires,
+                                      8 ctx bifurcations (flagged in
+                                      R3-F4; watch at 20k)
+  ctx rate / ARI    .909/.599 .802/.357  down (context churn)
+  prediction succ   0.968    0.970    flat
+  concept monitors  1        8        engage post-BUG-6 (expected R3-F3)
+  EXPLOSION verdict FAIL     OK       ratio 1.661 -> 0.885
+
+  gridcreatures     r2       r3       reading
+  final concepts    11       8        closer to 6 true kinds
+  purity / ARI      .897/.723 .839/.561  DOWN -- investigated, see below
+  contexts (eff.)   1        5 (3 eff) context lock BROKEN: ctx ARI
+                                      0.000 -> 0.520, rate .726 -> .794
+  prediction succ   0.915    0.948    up; PREDICTION FAILURE FAIL -> OK
+  transform_acq     288      189
+  tracking cont.    0.425    0.383    mild drop, noted
+  BASELINE verdict  OK       FAIL     ARI 0.561 <= k-means 0.714
+
+  GC ARI drop investigated (concept-kind cross-tab): one skit-dominant
+  concept now blends 713 skit / 490 fuzzit (r2's counterpart was
+  517/51); fuzzit commits absorbed into it. This is the documented
+  round-3 dominant defect (R3-F3 "absorption replaces churn":
+  localized-prior mass advantage + broad edges), surfacing in GC as
+  kind mixing -- KNOWN, not a new break; belongs to the round-3
+  audit's absorption question.
+
+CHECK 3, 3000-tick GC probe seed 9 (runs/r3v-gc-3k-s9): PASS -- the
+context tier now splits day/night. 7 contexts acquired, 4 effective;
+committed-context vs truth-phase cross-tab: ctx3 = day (1630 day / 75
+night), ctx2 = night (543 night / 45 day), ctx4 day-leaning mixed;
+headline ctx rate 0.862, ctx ARI 0.520 (r2 baseline: 1 context, 0.000).
+Birth routes: a DETECTOR bifurcation birth BEFORE first dusk (t8:
+W 7.29 crosses boundary 6.91, verdict bifurcate -> ctx3, which becomes
+the day context); at the FIRST DUSK (gym ticks 100-112) the ARGMAX
+handles the transition (scene terms): ctx5 born t107 via the argmax
+route, commits re-route to ctx2 which becomes the night context; the
+detector then does the dawn-side refinement (t155 fire W 16.35 ->
+REASSIGN 2 -> 3). Detector wealth trajectory (tmp_r3v_dusktrace_s9.py):
+day chains drift negative under the bounded transform tax (to ~-146
+nats by late day, ~260 events, IC-F1-15 shape); at dusk W falls -49 ->
+-114 in 6 ticks but the argmax switches before any fire; night chain
+hovers -8..+2; at dawn wealth climbs +0.5 -> +1.5 -> +6.5 and fires
++16.3 at t155. Fires FALLING: t5, 8, 155, 781, 1725, then none for the
+final 1275 ticks; verdicts 2 retain / 2 reassign / 1 bifurcate.
+So: second-context birth happens at t8 (detector) and the dusk regime
+split lands via argmax + detector refinement -- the A-2 cure target
+(day/night separation) is achieved at this seed/horizon.
+
+CHECK 4, 3000-tick OW probe seed 9 (runs/r3v-ow-3k-s9) vs round 2
+(ver-ow-3k-s9): concept spine IMPROVED, context tier now CHURNS.
+  concepts at 3k        278 -> 168   (novelty_won 409 -> 168)
+  concepts/individuals  1.30 -> 0.75 (224 individuals attended)
+  creation per window   89->146 RISING -> 65/60/61 FLAT
+  p_new at 1k/2k/3k     .47/.60/.56 saturating -> .27/.44/.22 lower,
+                        non-monotone (spike 0.44 at t2000)
+  candidates at 3k      1668 -> 1176; t/s 47.4/40.5/30.5 (r2-like)
+  contexts at 3k        23 -> 65 (~3x r2); creation NOT falling
+                        (6,9,12,13,11,14 per 500 ticks); 120 ctx fires,
+                        verdicts 40 bifurcate / 43 reassign / 37
+                        retain; ctx ARI 0.196
+  verdicts: EXPLOSION OK (was the round-2 headline FAILURE);
+  FRAGMENTATION FAIL (inv purity 0.204 -- individuals, the A-6
+  question); UNUSABILITY FAIL at this horizon (fires not falling,
+  candidates growing).
+  FLAG for the 20k rerun + auditors: F1-A in OW converts the round-2
+  context picture (23 at 3k -> 139-144 at 20k churn) into MORE births
+  EARLIER (65 at 3k, 25 of 65 via detector bifurcation); whether it
+  saturates by 20k or explodes is the key open question; context merge
+  backstop (IC-F1-20 item v) is the scheduled counterweight.
+
+CHECK 5, hygiene: PASS on all three.
+  - NaN/inf: zero NaN/Infinity JSON tokens across events/ontology/
+    metrics of all six r3v runs (earlier grep hits were the substring
+    "nan" inside "provenance").
+  - Determinism: 300-tick pairs per gym, seed 5, PYTHONHASHSEED 17 vs
+    4242 (r3v-det-{gc,ow}-{a,b}): events.jsonl, truth.jsonl,
+    ontology.json, config.json byte-identical.
+  - Firewall: no learner-module import of gyms/harness/analysis; no
+    ground-truth field references (all grep hits are docstring
+    disclaimers); all src/ and src/gyms/ files pure ASCII.
+
+VERDICT: round-3 landings verified end-to-end; no reverts. Two items
+carried to round-3 audit: (i) GC kind-blending absorption (ARI 0.561 <
+k-means 0.714 at smoke; blend concept skit/fuzzit), (ii) OW context
+birth rate not falling at 3k under F1-A.
