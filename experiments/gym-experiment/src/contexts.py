@@ -198,23 +198,45 @@ class ContextMatcher:
             q_r = edge.rel.q_r(s_now)
             values = obs_rel.get(key)
             if values:
-                # Measured: VALUE ratio only (the R3-M2 / rounds-3-5
-                # form, kept per the remediation directive "keep
-                # decision behavior as close to current as the
-                # restructure allows"). A crit/q_r presence factor was
-                # TRIED here and REVERTED on run evidence
-                # (r5r1b-gc-1500-s2 probe): it scales with the number
-                # of aggregations a context holds -- the A-2 "O(m^2)
-                # incumbent wall" quantity -- and weakened the GC s2
-                # day/night split (night-context commit share fell vs
-                # the r5c baseline). Presence semantics are carried by
-                # the absence terms below and by derived membership.
+                # Measured: the full symmetric spec 3.1 form -- presence
+                # gain log(crit/q_r) once per snapshot (presence is a
+                # per-snapshot statement) inside the w_e mixture, plus
+                # the value ratio; additional pooled same-key
+                # measurements score value-only. (Value-only was RUN
+                # and rejected: r5r1c collapsed GC seed 1 to a single
+                # day+night blob.) crit and q_r are the same unit
+                # (snapshot rates), so the R3-M2 unit mismatch that
+                # forced rounds 3-5 to value-only does not apply.
                 lp0 = bg.log_p0(rtype)
                 sig = bg.sigma_f(rtype)
-                for x in values:
+                total += present_gain(edge, values[0], q_r, lp0, sig)
+                for x in values[1:]:
                     total += _w_rel_value(edge.w_e, edge.ng, x, lp0, sig)
-            else:
+            elif counts.get(key[0], 0) > 0 and counts.get(key[1], 0) > 0:
+                # Both participants bound, relation unmeasured: the
+                # genuinely-absent relation (geometry changed) takes
+                # the per-relation absent term against q_r.
                 total += absent_term(edge, q_r)
+        # MISSING PARTICIPANTS (ruling #11, the literal composition):
+        # each derived member absent from the snapshot is priced ONCE
+        # through its relations' absence terms -- log prod(1 - p_r)
+        # over its active aggregations = log(1 - derived crit) --
+        # against the member's snapshot background q_C. One term per
+        # missing member, not one per relation: a per-relation absence
+        # sweep was RUN first (r5r1b) and measurably starves minority-
+        # regime contexts (the night context's relation family fell to
+        # -21.8 nats by t1250 on GC s2 because q_r's denominator runs
+        # globally while m_meas freezes when the context is not
+        # committed -- the argmax-probe decomposition in
+        # implementation-choices.md R5-R1).
+        for cid in context.derived_members():
+            if counts.get(cid, 0) > 0:
+                continue
+            crit_c = context.derived_member_crit(cid)
+            if crit_c is None:
+                continue
+            q_c = min(max(bg.q_C(cid), 1e-12), 1.0 - 1e-12)
+            total += math.log(1.0 - crit_c) - math.log(1.0 - q_c)
         return total
 
     def _transition_terms(
