@@ -105,6 +105,7 @@ class Learner:
         self.ontology = Ontology()
         self.journal = Journal()
         self.matcher = Matcher(self.ontology, self.background)
+        self.matcher._set_v0(config.v0)  # M-1 plumbing (wired round 3)
         self.scene_layer = SceneLayer(config.m_att)
         self.ctx_matcher = ContextMatcher(self.ontology, self.background)
         self.predictor = Predictor(self.ontology, self.background)
@@ -155,15 +156,28 @@ class Learner:
                    for tok in scene.tokens]
 
         # -- steps 3-4: candidates + scene insertion (spec 2.3-2.4).
+        # M-1 plumbing, wired round 3 (R3-L1): rounds 1-2 never called
+        # _set_active_context, so the scan's priming, count-ladder, and
+        # relation terms were silently 0 and the BUG-6 localized prior
+        # would have had no context to localize to. The active context
+        # at scan time is the PREVIOUS tick's committed context (the
+        # context argmax runs at step 6e), which is spec 2.3/3.1's
+        # active context.
+        self.matcher._set_active_context(self.active_context)
         fast_path = self._fast_path_concepts()
         live = list(self.tracks)
         anchored: list[tuple[int, Interpretation]] = []
         per_token_interps: list[list[Interpretation]] = []
         total_scored = 0
         for idx, tok in enumerate(scene.tokens):
+            # M-2 contract (R3-L2): the caller passes the relations
+            # involving the CURRENT token; the matcher scores those
+            # whose other endpoint is already anchored (IC-10).
+            tok_rels = [r for r in scene.relations
+                        if r.i == idx or r.j == idx]
             interps, n_scored = self.matcher.interpretations(
                 tok, weights[idx], live, fast_path, anchored,
-                scene.relations, valence)
+                tok_rels, valence)
             total_scored += n_scored
             provisional = self.scene_layer.insert(idx, interps)
             anchored.append((idx, provisional))

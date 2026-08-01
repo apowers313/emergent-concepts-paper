@@ -16,7 +16,12 @@ q_f * P0_f on both sides, absent types (1 - q_f) on both sides -- so the
 novelty likelihood is IDENTICALLY 0 and only the prior and valence terms
 appear: w(g, nu) = log p_new + log(1 + |v|/v0), with the decayed
 first-attendance Good-Turing prior p_new = (N1~+1)/(n~+2) read from the
-concept attendance ledger (spec E4).
+concept attendance ledger (spec E4). ROUND-3 BUG-6: with an active
+context X, the scan uses the LOCALIZED ledger state instead -- novelty
+mass log p_new|X and the context-localized tempered prior
+log[(1-p_new|X)(a~_{C,X} + 2*pi(C))/(n~_X+2)] per spec 8.2 mechanism (i)
+/ E4 (graph.local_scan_state / local_prior_weight_at; falls back exactly
+to the global ledger when no active context or no context mass; R3-F1).
 
 CANDIDATE RETRIEVAL (IC-5): reference FULL SCAN over all live (non-alias)
 concepts, fast-path candidates scored first. Spec 3.4's positive-set
@@ -134,10 +139,25 @@ class Matcher:
         # they are read ONCE here instead of once per candidate inside
         # prior_weight. With the ledger's epoch-cached Z this makes the
         # scan O(N) in live concepts instead of O(N^2).
-        p_new, z_scan = ledger.scan_state()
+        # BUG-6 (round 3): with an ACTIVE CONTEXT the scan prices every
+        # candidate and the novelty mass with the context-LOCALIZED
+        # ledger state (p_new|X, a~_{C,X}, local normalizer n~_X + 2)
+        # per spec 8.2 mechanism (i) / E4 per-context ledgers; where
+        # spec 3.1's scoring equation writes the global Z, 8.2(i)/E4
+        # govern (recorded spec tension, R3-F1). With no active context
+        # -- or a context with no ledger mass yet -- the expressions
+        # reduce exactly to the global ledger (the spec's fallback).
         ctx = None
+        ctx_id: Optional[int] = None
         if self._active_context_id is not None:
             ctx = onto.contexts.get(self._active_context_id)
+            if ctx is not None:
+                ctx_id = self._active_context_id
+        if ctx_id is not None:
+            p_new_x, n_x, p_new, z_scan = ledger.local_scan_state(ctx_id)
+        else:
+            p_new, z_scan = ledger.scan_state()
+            p_new_x, n_x = p_new, 0.0
 
         # Anchored tokens' committed concepts (novelty-anchored tokens
         # carry concept_id None and anchor nothing).
@@ -159,7 +179,11 @@ class Matcher:
                 return None
             n_scored += 1
             comp: dict[str, float] = {}
-            comp["prior"] = ledger.prior_weight_at(rid, p_new, z_scan)
+            if ctx_id is not None:
+                comp["prior"] = ledger.local_prior_weight_at(
+                    rid, ctx_id, p_new_x, n_x, p_new, z_scan)
+            else:
+                comp["prior"] = ledger.prior_weight_at(rid, p_new, z_scan)
             comp["llr"] = self.llr(concept, token.features, weights)
             comp["priming"] = self._priming(ctx, rid) if via_fast else 0.0
             comp["count"] = self._count_delta(ctx, rid, anchored_concept)
@@ -206,12 +230,15 @@ class Matcher:
 
         # The generative novelty hypothesis: likelihood identically 0 by
         # the symmetric construction (module docstring); prior + valence
-        # only. Unlimited pool, price 0 (spec ledger).
+        # only. Unlimited pool, price 0 (spec ledger). Novelty mass is
+        # the LOCALIZED p_new|X when an active context exists (BUG-6;
+        # spec E4 "per-context ledgers ... localize the novelty rate").
         out.append(Interpretation(
             kind="novelty",
-            weight=math.log(p_new) + math.log(1.0 + abs(valence) / self._v0),
+            weight=(math.log(p_new_x)
+                    + math.log(1.0 + abs(valence) / self._v0)),
             concept_id=None, track_id=None, via_fast_path=False,
-            components={"p_new": p_new}))
+            components={"p_new": p_new, "p_new_x": p_new_x, "n_x": n_x}))
 
         out.sort(key=lambda i: i.weight, reverse=True)
         return out, n_scored

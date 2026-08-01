@@ -169,7 +169,15 @@ class AttendanceLedger:
         self._n1_stamp = 0
         # structure_id -> entry dict (see class docstring)
         self._structures: dict[int, dict[str, Any]] = {}
-        # context_id -> {"n_raw", "n_stamp", "n1_raw", "n1_stamp"}
+        # context_id -> {"n_raw", "n_stamp", "n1_raw", "n1_stamp",
+        #                "a": {structure_id: [a_raw, a_stamp]}}
+        # The "a" sub-dict is the per-context per-structure attendance
+        # mass a~_{C,X} (spec E4 per-context ledgers / 8.2 mechanism (i);
+        # round-3 BUG-6 fix). Invariant: sum over structures of the
+        # decayed a~_{C,X} equals the context's decayed n~_X exactly
+        # (each attendance event in X adds 1 to both; both decay on the
+        # shared clock; merge transfers preserve the sum), so the local
+        # normalizer is n~_X + 2 and needs no separate maintenance.
         self._contexts: dict[int, dict[str, Any]] = {}
         # Incrementally maintained normalizer Z (spec E4/6.1; BUG-2 fix,
         # round 2): epoch cache. _z_dirty is set by every ledger mutation
@@ -257,9 +265,27 @@ class AttendanceLedger:
         ctx = self._contexts.get(context_id)
         if ctx is None:
             ctx = {"n_raw": 0.0, "n_stamp": self.clock.events,
-                   "n1_raw": 0.0, "n1_stamp": self.clock.events}
+                   "n1_raw": 0.0, "n1_stamp": self.clock.events,
+                   "a": {}}
             self._contexts[context_id] = ctx
         return ctx
+
+    def _a_local(self, structure_id: int, context_id: int) -> float:
+        """Decayed per-context attendance mass a~_{C,X} (spec E4/8.2(i);
+        BUG-6). NOT floored: the E4 floor a~_C >= 1 is the GLOBAL
+        plasticity floor tied to the acquisition event; local mass
+        decays to 0, at which point the localized prior falls back
+        smoothly to the hierarchically smoothed global share (R3-F1).
+        Flooring locally would make the local normalizer grow with
+        every structure ever attended in X, defeating 8.2(i)'s
+        "log Z_X stays small"."""
+        ctx = self._contexts.get(context_id)
+        if ctx is None:
+            return 0.0
+        ent = ctx["a"].get(structure_id)
+        if ent is None:
+            return 0.0
+        return self._decayed(ent[0], ent[1])
 
     # -- contract methods (interfaces section 7) -------------------------
 
@@ -287,6 +313,50 @@ class AttendanceLedger:
         BETWEEN scans, and the epoch cache invalidates then), so
         hoisting is value-identical to reading them per candidate."""
         return self.p_new(), self._Z()
+
+    def local_scan_state(self, context_id: int
+                         ) -> tuple[float, float, float, float]:
+        """(p_new|X, n~_X, p_new, Z) frozen once for a candidate scan in
+        active context X (BUG-6, round 3; spec 8.2 mechanism (i) / E4
+        per-context ledgers). p_new|X is the hierarchically smoothed
+        per-context novelty rate (N1~_X + 2*p_new)/(n~_X + 2) (spec 4.1
+        smoothing form, applied at the concept tier per 8.2(i)/E4).
+        A context with no ledger mass returns (p_new, 0.0, p_new, Z):
+        the localized expressions then reduce EXACTLY to the global
+        ledger (the spec's fallback, R3-F1)."""
+        p_global, z = self.p_new(), self._Z()
+        ctx = self._contexts.get(context_id)
+        if ctx is None:
+            return p_global, 0.0, p_global, z
+        n_x = self._decayed(ctx["n_raw"], ctx["n_stamp"])
+        n1_x = max(0.0, self._decayed(ctx["n1_raw"], ctx["n1_stamp"]))
+        return ((n1_x + 2.0 * p_global) / (n_x + 2.0), n_x, p_global, z)
+
+    def local_prior_weight_at(self, structure_id: int, context_id: int,
+                              p_new_x: float, n_x: float,
+                              p_new: float, z: float) -> float:
+        """Context-localized tempered assignment prior (BUG-6, round 3):
+
+          log[(1 - p_new|X) * (a~_{C,X} + 2 * pi(C)) / (n~_X + 2)]
+
+        where pi(C) = (a~_C + 1)/Z is the concept's GLOBAL tempered
+        share -- the hierarchical smoothing base measure, with the same
+        pseudo-count 2 as spec 4.1's p_new|X smoothing (no new
+        constants). Normalized: sum_C a~_{C,X} = n~_X (class invariant)
+        and sum_C pi(C) = 1, so the shares sum to 1 and the full
+        interpretation prior p_new|X + (1 - p_new|X)*1 is a
+        distribution. IN-CONTEXT recall pays the local normalizer
+        log(n~_X + 2) ~ episode-roster scale (spec 8.2(i) "the local
+        log Z_X, which stays small"); a structure with no mass in X
+        pays the smoothed global share (the declared out-of-context
+        churn-floor regime, spec 8.2 gap 16). At n~_X = 0 this is
+        EXACTLY the global prior_weight_at (R3-F1)."""
+        a_eff = self._a_eff(structure_id)
+        z_g = max(z, a_eff + 1.0)  # guard: unregistered structure
+        pi_glob = (a_eff + 1.0) / z_g
+        a_loc = self._a_local(structure_id, context_id)
+        return math.log(
+            (1.0 - p_new_x) * (a_loc + 2.0 * pi_glob) / (n_x + 2.0))
 
     def prior_weight_at(self, structure_id: int, p_new: float,
                         z: float) -> float:
@@ -339,6 +409,15 @@ class AttendanceLedger:
             ctx = self._context_entry(context_id)
             ctx["n_raw"] = self._decayed(ctx["n_raw"], ctx["n_stamp"]) + 1.0
             ctx["n_stamp"] = self.clock.events
+            # Per-context per-structure mass a~_{C,X} (BUG-6, round 3):
+            # the same attendance event feeds n~_X and a~_{C,X}, on the
+            # same clock, preserving sum_C a~_{C,X} = n~_X.
+            ent = ctx["a"].get(structure_id)
+            if ent is None:
+                ctx["a"][structure_id] = [1.0, self.clock.events]
+            else:
+                ent[0] = self._decayed(ent[0], ent[1]) + 1.0
+                ent[1] = self.clock.events
         if entry["att"] == 1 and entry["n1_held"] and context_id is not None:
             # Attribute the singleton mass to the context of first sight.
             contrib = self.rho_ret ** (
@@ -374,6 +453,20 @@ class AttendanceLedger:
         survivor["att"] += absorbed["att"]
         if survivor["att"] >= 2:
             self._remove_n1_contribution(survivor)
+        # Per-context mass transfer (BUG-6, round 3): the absorbed
+        # structure's a~_{C,X} masses move to the survivor in every
+        # context, preserving sum_C a~_{C,X} = n~_X per context.
+        for ctx in self._contexts.values():
+            ent = ctx["a"].pop(absorbed_id, None)
+            if ent is None:
+                continue
+            surv_ent = ctx["a"].get(survivor_id)
+            if surv_ent is None:
+                ctx["a"][survivor_id] = ent
+            else:
+                surv_ent[0] = (self._decayed(surv_ent[0], surv_ent[1])
+                               + self._decayed(ent[0], ent[1]))
+                surv_ent[1] = self.clock.events
 
     # -- dump (for Ontology.dump) ----------------------------------------
 
@@ -399,6 +492,14 @@ class AttendanceLedger:
                     "n_x": self._decayed(c["n_raw"], c["n_stamp"]),
                     "n1_x": max(0.0, self._decayed(c["n1_raw"],
                                                    c["n1_stamp"])),
+                    # Per-structure local masses (BUG-6); entries whose
+                    # decayed mass is below 1e-9 are omitted from the
+                    # DUMP ONLY (JSON size; never a decision input).
+                    "a_local": {
+                        str(sid): m
+                        for sid, ent in c["a"].items()
+                        if (m := self._decayed(ent[0], ent[1])) >= 1e-9
+                    },
                 }
                 for cid, c in self._contexts.items()
             },
