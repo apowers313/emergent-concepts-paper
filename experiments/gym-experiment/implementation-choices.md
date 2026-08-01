@@ -1969,3 +1969,29 @@ R3-F2. SANITY EVIDENCE (tmp_r3_bug6_sanity.py, all PASS): global
   objectworld smoke through the real harness (19 novelty wins / 18
   live concepts / p_new 0.179 at tick 300; round-2 OW burned ~144
   spawns in its first 1000 ticks). Validation run: ow-2k-s9-r3-bug6.
+
+R3-M2. RELATION TERM UNIT MISMATCH (found by activating the dormant M-2
+  term; matching.py _relation_terms). The round-1 code (never executed
+  until R3-L1 wired the context) scored each anchored-pair relation
+  with present_gain, whose crit/q_f presence factor reads
+  q_f(relation type) from the PER-BOUND-TOKEN presence counter --
+  which sculpt_token never increments for relation names, so
+  q_f(rel) = 1/(2+T) ~ 1/T and every relation carried a spurious
+  +log(crit*T) (~+7.5 nats at T = 2000; x ~14 relations/token =
+  +60..+150 nats per token, measured: tmp_r3_bug6_attrib.py showed
+  relations as the dominant wrong-kind driver, median +29 / p90 +102
+  nats over the best same-kind candidate; 37.3% of commits wrong-kind;
+  one concept absorbed 95 objects and 51.5% of commits =
+  collapse-mode trajectory). FIX ([D] by spec 4.1's substitution
+  table: "Value terms -> relation ValueEdges: pairwise
+  distance/orientation values scored by their Student-t predictives
+  against relation-type base measures" -- VALUE terms, no presence
+  ratio): w_rel = log[w_e * St_e(x)/P0_rel(x) + (1 - w_e)] --
+  provenance-mixed and bounded exactly like G_e's value part; relation
+  PRESENCE structure stays context-tier work (4.1/4.3), M-2 unchanged.
+  After the fix wrong-kind commits fell 37.3% -> 17.1% (1200-tick
+  probe). NOTE FOR AUDITORS: contexts.py scores context-tier relation
+  values through its own path (not this function); whether the A-2
+  incumbent-wall's +172..+280-nat pairwise relation-value sum contains
+  the same q_f(rel) unit mismatch was NOT examined here (out of
+  fixer-A scope; flagged to the F1-A owner).
