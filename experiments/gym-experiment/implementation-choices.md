@@ -2022,3 +2022,245 @@ R3-F3. BUG-6 VALIDATION EVIDENCE (ow-2k-s9-r3-bug6, 2000-tick OW seed 9,
   starved views are absorbed quietly into the local-mass monopolist
   instead of spawning loudly. Context tier side effect: OW now holds 2
   contexts at 2k (baseline 15), i.e. near-lock instead of churn.
+
+## Round 3 (F1-A implementer: contexts.py / monitors.py / graph.py /
+## background.py / acquisition.py / learner.py / journal.py /
+## interfaces.py; 2026-08-01)
+
+Blueprint: proposals/f1-evaluation.md Section 4 (spine = f1-novelty-side;
+grafts: f1-evidence-scope chain unit + pre-commit spending; f1-reference
+transform-outcome events). Excluded per the plan and NOT built: the 6.5
+rollup port, context merge (8.3 one level up), concept-tier dedup
+changes, gym changes. The concept-tier 4.1 argmax and the zero-overlap
+context-birth path are unchanged.
+
+IC-F1-1. NEW EVENT TYPES / FIELDS (interfaces.py). ContextRearbitration
+  (ev "context_rearbitration": chain_id, verdict retain|reassign|
+  bifurcate, from/to_context, s_incumbent/s_winner/s_shadow,
+  certificate) added as the 17th event type; ContextMonitorFired gains
+  chain_id, boundary, n_events, and family_wealth (the per-event-family
+  wealth decomposition -- f1-blind's per-term probe adopted per the
+  blueprint's step 4). A BIFURCATE birth also emits ContextAcquired so
+  context-creation-rate metrics count it. analysis.py dispatches by ev
+  tag and ignores unknown tags (verified), so no analysis change was
+  needed for the smokes.
+
+IC-F1-2. SCENE EVIDENCE (part A). ContextNode gains scene_edges and
+  scene_delta_edges (type-keyed ValueEdges; no concept keying, ruling
+  #11 untouched). Pooled reading = MEAN over attended tokens carrying
+  the channel, one datum per (type, snapshot); pooled delta = x_f(t) -
+  x_f(t-1) when both snapshots carry the channel. Scene backgrounds
+  q_sf/q_sdf are per-type counters on Background with row-1 semantics
+  (innate Beta(1,1), (1+n)/(2+S)), sculpted once per snapshot BEFORE
+  the context argmax (the sculpt-then-score order of sculpt_token);
+  deltas keep their own denominator counting delta-scorable snapshots.
+  Argmax terms use the 3.1 G_e/O_e forms verbatim against q_sf/q_sdf.
+  Acquisition: escape-locus EDGE rung acquire_scene_edge (rows 2/4);
+  row-6 birth seeds scene edges from the founding snapshot's pooled
+  readings; bifurcation births inherit the shadow's scene edges.
+
+IC-F1-3. Pooled deltas run ACROSS tenure/episode boundaries (a delta is
+  a property of the world stream, not of the tenure).
+
+IC-F1-4. DEDUP BUCKET WIDTH = max(Delta_f, sigma_f), bucket =
+  round(value / width), dedup key = (kind, key, bucket). This FILLS
+  SPEC 6.1's UNDEFINED "delta bucket" width; recorded here as an
+  implementation choice, NOT claimed as ruled (per the evaluation's
+  explicit instruction). Delta channels use the same per-type width.
+
+IC-F1-5. ALPHA PER CHAIN. Chain = current tenure INTERSECT episode
+  (f1-evidence-scope graft): a chain ends at fire-resolution, tenure
+  end (argmax switch or REASSIGN), or episode commit (switch-triggered
+  or the IC-1 500-tick valve), whichever first; on end the null is
+  refrozen from committed state, the shadow reseeds, W := 0. alpha_s0
+  spent per CHAIN -- a declared amendment of the ledger's "per context
+  tenure" line (vacuous under eternal tenure). Membership arrivals are
+  re-armed at every chain start (_prev_member_set reset) so the
+  chain-opening snapshot re-founds the shadow's member structure; an
+  earlier build without this produced a 0-member bifurcation birth.
+
+IC-F1-6. JOURNAL CHAIN TAGS. Context chains get unique negative journal
+  tags (-2, -3, ... allocated per chain; -1 remains the legacy scene
+  sentinel). ALL context sculpts (ladders, relations, scene, scene
+  delta, significance) journal under the current chain tag WITH the
+  mutated state object appended to the edge key, making rollback REAL
+  (see IC-F1-11) and giving committed_view maskable descriptor keys.
+
+IC-F1-7 / IC-F1-18. RELATION-VALUE UNIT MISMATCH (the R3-M2 flag,
+  examined as instructed). contexts.py scored context relation values
+  with present_gain's crit/q_f(relation type) factor, but sculpt_token
+  never counts relation names, so q_f(rel) ~ 1/T and every measured
+  relation value carried a spurious +log(crit*T) (~+7..+10 nats at the
+  probed T). This was the dominant component of the A-2 incumbent wall
+  (registry: "+172->+280 nats, 100 percent relation-value sum") and it
+  made context re-match insensitive to fit: in an 800-tick GC probe a
+  bifurcated mixed-blob context locked the argmax because relation-set
+  size swamped every scene term. FIX ([D] by spec 4.1's substitution
+  table, the same clause as R3-M2: "Value terms -> relation ValueEdges
+  ... Student-t predictives against relation-type base measures";
+  presence terms are the count-ladder terms): measured values now score
+  w_rel = log[w_e*St_e(x)/P0_rel(x) + (1-w_e)] in BOTH the context
+  argmax (_relation_terms) and the detector; the expected-but-absent
+  branch keeps its bounded absent term (ruling #11's presence-AND-value
+  reading retained via ladders + absence). AUDITORS: this changes
+  round-3 argmax scores vs round 2; the A-2 wall magnitude is not
+  comparable across rounds.
+
+IC-F1-8. FROZEN NULL MASKING. FrozenContextView copies K_act's scoring
+  state (ladders, relation/scene/scene-delta edges as (w_e, crit, NG),
+  strongest (*, K_act) transform per (concept, channel)) and applies
+  journal committed_view pre-states by descriptor key; structures whose
+  creation entry (pre = None) is in the episode journal are DROPPED
+  (born this episode = no committed state). Transform masking is best
+  effort: presence pre-states are matched via ("transform_presence",
+  K, sem, channel) keys and the debit key is preferred when both exist
+  (committed_view returns earliest-per-key, not a global order); a
+  materialized (bifurcated) context is not journal-tracked at birth, so
+  its first chain's null is its birth state.
+
+IC-F1-9. RIVAL SCORING. Challenger mixture components and
+  re-arbitration candidates score from LIVE structure (the concept tier
+  scores rivals live/committed-fallback too); masses are frozen at
+  chain start. Per the adjudicated blueprint the MIXTURE rivals are the
+  episodic successors of K_act at (a~_j + 1) (not all contexts);
+  Z_mix = sum m_j + 2 frozen; contexts born after chain start
+  contribute nothing (conservative, spec 6.1 rule (i)). Re-arbitration
+  candidates are ALL live contexts (reference full scan = the
+  index-retrieval superset, IC-5 one level up).
+
+IC-F1-10. m_j = ledger._a_eff(j) + 1 read directly (the decayed floored
+  tempered mass), avoiding a round-trip through prior_weight.
+
+IC-F1-11. INERT-ROLLBACK DISCOVERY (pre-existing, round 1-2, NOT fixed
+  at the concept tier here). journal.record_edge's restoration path
+  requires the mutated state object as the edge-key tail; EVERY
+  round-1/2 learner/monitors/prediction call passed bare descriptor
+  tuples, so target = None and _restore_entry was a silent no-op:
+  concept-tier REASSIGN/BIFURCATE "exact conjugate downdating" and
+  terminal-wealth commit gating never actually restored any state in
+  rounds 1-2. Round 3 fixes this for ALL CONTEXT-TIER writes (learner
+  sculpts, acquisition folds) but deliberately leaves the concept tier
+  as-is to avoid confounding the F1-A verdict -- FLAGGED for round-3
+  auditors as a standing defect (candidate BUG-10).
+
+IC-F1-12. BIFURCATION MATERIALIZATION. The new context IS the shadow's
+  state: 1-rung member ladders (the shadow tracks rung-1 membership
+  only; deeper rungs re-acquire through the ordinary escape locus),
+  relation/scene edges moved directly, (C, K_new) transforms seeded
+  from the shadow's per-(concept, channel) states. Touch clocks are
+  restamped (BUG-3 companion) including the new scene-edge and ladder
+  containers.
+
+IC-F1-13. RE-ARBITRATION RECORD = the chain's deduplicated record
+  (single event per (kind, key, bucket), INCLUDING spent pre-commit
+  and null-uncovered events, which return at re-arbitration per 6.1);
+  S(X) = prior + sum r_X(o); priors mirror MM-9 (incumbents at context
+  ledger prior_weight, shadow at log p_new); verdict precedence
+  mirrors monitors.rearbitrate (rival >= incumbent and >= shadow ->
+  REASSIGN; shadow > incumbent -> BIFURCATE; else RETAIN).
+
+IC-F1-14. NULL-COVERAGE DISCIPLINE. Events on keys the frozen null
+  carries no structure for are ACQUISITION evidence, not identity
+  evidence (concept-tier rule; f1-reference restricts (R)/(T)
+  identically): they update the shadow and enter the record but score
+  no wealth (scoring them would ratchet against a null that cannot
+  lose less than 0 on them). Member events are always scored (spec 4.2
+  lists them unconditionally; one arrival per cid per chain, bounded).
+  An earlier build applied the restriction BEFORE the shadow could
+  learn uncovered keys; bifurcated contexts were then born structurally
+  impoverished, lost the argmax, and a fire-reassign flapping loop
+  followed (59 fires/300 ticks) -- the restriction lives inside
+  ContextMonitor.observe now, and the loop is gone (3 fires/300).
+
+IC-F1-15. CORRELATION WEIGHTS w_corr: the 3.2 pair-counter token
+  weights over pooled-present scene types for scene value/delta
+  events; 1.0 for member/relation/transform events (no co-change
+  counters exist at the context tier; the concept-tier monitors also
+  run unweighted in this codebase). Observed consequence (recorded
+  honestly): the transform-outcome channel contributes a bounded but
+  large mean-negative mixture tax early in long chains (~-64 nats by
+  first dusk in the seed-7 trace, one -0.4-ish tax per (concept x
+  channel x new delta bucket) while the frozen null keeps predicting
+  behavior well); it is bounded by #keys x #buckets (it plateaued by
+  ~tick 60) but can delay a first fire past the first dusk when the
+  chain unit (500-tick valve) makes the pre-dusk window long.
+
+IC-F1-16. TERMINAL-WEALTH GATING AT THE CONTEXT TIER = spec 6.3's
+  CHANNEL granularity exactly: at chain end with W_end > 0, VALUE
+  ("ng") sculpts on channels whose net shadow-vs-null sign favors the
+  shadow are selectively rolled back (journal.rollback_chain_keys) and
+  so stay instance-only; presence/absence counts commit normally.
+  Both cruder readings were tried and REJECTED on probe evidence:
+  whole-chain gating rolls back every fired chain's sculpts, the
+  incumbent's edges never mature, and the misspecified null refires
+  forever (starvation loop); no gating lets a mixed day/dusk/night
+  tenure blob the incumbent's scene edges and lock the argmax.
+
+IC-F1-17. JOURNAL RESTORE FLOORS. Delta-inversion rollback interacts
+  with UNJOURNALED lazy decay (spec 8.2 decay-on-touch): counts can
+  cross the innate floor. Restores now clamp Beta counts at the innate
+  (1,1) (spec 1.1: b >= 1 always) and NG at (kappa >= 1, alpha >= 1,
+  beta > 0). Without this the first real context rollback produced
+  theta = 1 rungs and a math domain error.
+
+IC-F1-19. FIRING PATH. Step-8 ordering unchanged (context detector
+  first, then identity chains). On REASSIGN/BIFURCATE: the fired
+  chain's overlays are rolled back (6.3 cleanup), the episode commits,
+  the episodic + action edge K_act -> K' is written, the tenure
+  switches, and a fresh chain starts under a pre-allocated tag (the
+  REASSIGN record replay is journaled under that tag so it belongs to
+  the new chain). On RETAIN: fresh chain against the committed null;
+  the backstop is IC-F1-16's gating at the chain's end.
+
+IC-F1-20. AUTHOR-RULING ASKS (from f1-evaluation.md; proposals only,
+  the author decides; recorded verbatim for the theory record):
+  (i)  Scene value/delta ValueEdges on Contexts, generalizing the
+       tex's Context ~> Significance sculpted ValueEdge (spec 4.1) to
+       all scene-level channels, plus unary pooling of member readings
+       (4.3 pooling extended from pairs to types).
+  (ii) Context-tier bifurcation/reassign as a first-class acquisition
+       route: spec 4.2 currently says context-monitor firing "never
+       evicts by itself" and only re-runs the argmax; F1-A firing
+       re-arbitrates and can switch tenure or birth the materialized
+       shadow (birth = the shadow winning that argmax; ruling #12's
+       comparison-against-reserved-novelty is preserved, and ruling
+       #12 explicitly leaves the context construction open).
+  (iii) alpha_s0 spent per CHAIN (tenure intersect episode) instead of
+       per tenure (the ledger line is vacuous under eternal tenure).
+  (iv) The evidence re-arm bucket width max(Delta_f, sigma_f) as an
+       implementation choice filling spec 6.1's undefined "delta
+       bucket" (not claimed as [D]).
+  (v)  Context merge (8.3 one level up) promoted to a required
+       backstop against continuum-drift banding -- scheduled follow-up,
+       deliberately NOT in this rerun.
+
+R3-F4. SMOKE EVIDENCE (this build; runs/f1a-gc-800-s1,
+  runs/f1a-ow-800-s1, runs/f1a-gc-smoke300, tmp_r3_f1a_dusktrace.py).
+  - GC 800 ticks seed 1: no crash, 80 t/s flat; 5 contexts for 4
+    ground-truth phase types; 9 fires falling after the first cycle;
+    verdicts 4 retain / 4 reassign / 1 bifurcate; committed-context vs
+    truth phase cross-tab: ctx4 = day (449 day vs 5 night commits),
+    ctx5 = night (140 night vs 27 day), majority-label purity 0.769
+    over 796 committed snapshots (round-2 baseline: ONE effective
+    context, ARI 0.000). p_new_ctx 0.045 (falling).
+  - First-transition trace (seed 7, 400 ticks): during day the chain
+    wealth drifts mildly negative (the bounded cancellation tax,
+    measured -0.1..-0.4 per event); at dusk (gym ticks 100-112) the
+    ARGMAX itself re-routes day->night context at snapshot cadence via
+    the scene terms (part A working as the re-match instrument), with
+    detector fires reserved for refinements (a reassign at 227, a
+    birth at 267). At seed 7's earlier build (no relation fix) the
+    detector instead carried the first split: wealth climbed
+    monotonically ~+62 nats across dusk+night (+1..+4 per ramp
+    bucket, exactly the blueprint's shape) against a -64-nat
+    transform-tax floor, firing at 186 with BIFURCATE.
+  - OW 800 ticks seed 1: no crash; zero-overlap context births on
+    fresh rosters preserved (17 contexts; births at roster changes);
+    26 fires with verdicts 12 bifurcate / 11 retain / 3 reassign;
+    concept tier: 54 concepts, p_new 0.138, candidates/tick 270 --
+    within the post-BUG-6 baseline band at this horizon. A late-run
+    fire cluster (ticks 748-793, one context churn window) is flagged
+    for the full 20k rerun.
+  - Context events well-formed: context_monitor_fired /
+    context_rearbitration / context_acquired serialize with the new
+    fields; analysis.py ignores the new tag without error.
