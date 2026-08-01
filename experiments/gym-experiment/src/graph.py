@@ -171,6 +171,16 @@ class AttendanceLedger:
         self._structures: dict[int, dict[str, Any]] = {}
         # context_id -> {"n_raw", "n_stamp", "n1_raw", "n1_stamp"}
         self._contexts: dict[int, dict[str, Any]] = {}
+        # Incrementally maintained normalizer Z (spec E4/6.1; BUG-2 fix,
+        # round 2): epoch cache. _z_dirty is set by every ledger mutation
+        # that touches Z's terms (register, attendance boost, merge
+        # membership/mass changes); _z_stamp detects lazy-decay clock
+        # advances (the shared clock moves when EITHER ledger takes an
+        # attendance event, IC-16, decaying this ledger's masses without
+        # any of its own methods running). See _Z().
+        self._z_cache = 0.0
+        self._z_stamp = -1
+        self._z_dirty = True
 
     # -- lazy-decay helpers (IC-16) --------------------------------------
 
