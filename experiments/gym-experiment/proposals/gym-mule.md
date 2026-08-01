@@ -23,38 +23,62 @@ observer (empty action space), valence 0 always.
 
 ### 1.1 Kinds (3 base kinds; one hides a 50/50 behavioral split)
 
-- glider x6 -- THE SPLIT KIND. Each orbits its own fixed anchor under a
-  smooth steering law: heading += sign_i * w_i + spring + jitter, with
-  turn magnitude w_i ~ U[0.40, 0.50] rad/tick, speed_i ~ U[0.026, 0.038],
-  heading jitter sd 0.05.
+- glider x6 -- THE SPLIT KIND. Each moves on an EXACT circle about its
+  own fixed anchor (radius r_i ~ U[0.05, 0.08]); the orbital phase
+  advances by sign_i * w_i + jitter per tick, w_i ~ U[0.40, 0.50]
+  rad/tick, phase jitter sd 0.25.
     - sub-kind glider-cw  (3): sign_i = -1 (clockwise)
     - sub-kind glider-ccw (3): sign_i = +1 (counter-clockwise)
-  Both halves share EVERY sampling distribution (appearance, speed, turn
-  magnitude, radius); they differ ONLY in the sign of the turn rate --
-  the mule among horses: identical look, mirrored dynamics.
+  Both halves share EVERY sampling distribution (appearance, radius,
+  turn magnitude, hence speed); they differ ONLY in the sign of the
+  turn rate -- the mule among horses: identical look, mirrored
+  dynamics. Heading is the body facing (tangent in the individual's
+  orbit sign), so curl = the applied phase step exactly:
+  curl ~ N(sign_i * w_i, 0.25).
 - pulser x3: static (position constant). Control kind with no dynamics.
-- drifter x3: slow meanderer (speed ~ U[0.008, 0.014], turn bias 0,
-  heading jitter sd 0.25, same spring). Control kind with unimodal
-  dynamics.
+- drifter x3: slow spring-steered meanderer (speed ~ U[0.008, 0.014],
+  turn bias 0, heading jitter sd 0.25) inside a hard circular fence of
+  radius 0.12 about its anchor (world geometry, like GridCreatures'
+  grid walls). Control kind with unimodal dynamics, curl ~ N(0, ~0.27).
 
-Appearance channels hue, size ~ U[0.15, 0.85] iid per INDIVIDUAL for all
-twelve (identity carriers for learner-side tracking; resampled at init
-until all pairwise max(|dhue|,|dsize|) >= 0.10, i.e. >= 5 sigma_f).
-Kind-identifying appearance: shape ~ N(0.20, 0.02) gliders,
-N(0.50, 0.02) pulsers, N(0.80, 0.02) drifters. The two glider halves are
-appearance-identical by construction: same U[0.15,0.85] hue/size, same
-shape population.
+Appearance: tight KIND-level populations, sd 0.02 (= sigma_f) on every
+channel -- glider hue/size/shape ~ N(0.45/0.55/0.20, 0.02), pulser
+N(0.70/0.30/0.50, 0.02), drifter N(0.25/0.75/0.80, 0.02). All six
+gliders (both halves) are drawn from ONE tight population: individuals
+of a kind are appearance-identical up to the noise floor, so the kind
+pools into a single concept and re-encounters re-match it.
+
+THE AMBIGUITY CALIBRATION (R4-MG-5, learned from the first smoke run
+r4-mule-smoke1k-s1): a first build used per-individual unique hue/size
+(5 sigma apart) and razor-sharp curl modes (jitter 0.05 -> 90-sigma
+separation). The learner then separated the halves at ACQUISITION --
+16 novelty wins, every concept sub-kind-pure at birth, one concept per
+individual per encounter -- i.e. the split leaked through ordinary
+matching, the route this gym exists to exclude. The recorded negative
+result: A MULE NEEDS PER-TICK AMBIGUITY. Calibration now: curl modes
++-0.45 vs jitter sd 0.25 (~1.8 sigma): one tick is suggestive (2.7-4.1
+percent of ticks land on the wrong side of zero), never decisive; the
+wrong-half curl penalty under a one-mode incumbent (~ -1.3..-4.6 nats)
+is dwarfed by ~ +7 nats of shared tight-appearance evidence, so the
+argmax keeps binding both halves to the pooled concept, while a
+hundreds-of-commits chain carries an overwhelming cumulative signal
+(~0.5-1.6 nats/tick of component-vs-pooled log-ratio) that only
+per-instance accumulation can spend.
 
 ### 1.2 Layout: no-swap tracking by construction
 
 Anchors on a 4x3 grid (x in {.125,.375,.625,.875}, y in {.17,.50,.83}).
 Gliders occupy the six checkerboard-even slots, so no two gliders are
-grid-adjacent: min glider-glider anchor distance 0.41 vs orbit excursion
-<= ~0.15 and per-tick step <= 0.038 + noise. Identical-appearance
-individuals therefore never come near each other; pulsers (static) and
-drifters (excursion ~0.05) sit between them and are appearance-distinct
-from gliders by 10-15 sigma on shape. Slow motion + spatial separation +
-5-sigma trait separation = tracking continuity ~1.0 by construction.
+grid-adjacent: min glider-glider anchor distance 0.41 vs orbit radius
+<= 0.08 (measured min glider-glider distance 0.289 over 2000 ticks);
+pulsers (static) and drifters (fenced at 0.12) sit between them and are
+appearance-distinct from gliders by 10+ sigma. Slow bounded motion plus
+spatial separation gives near-perfect tracking; note that with
+kind-tight appearance, WITHIN-kind swaps are possible in principle --
+same-half swaps are harmless at the sub-kind level, cross-half swaps
+are resisted by the curl/speed/heading state, and chain purity is
+MEASURED (tmp_r4_mule_probe.py reports per-chain individual purity and
+sub-kind majority), not assumed.
 
 ### 1.3 Attention: long chains AND completed encounters
 
@@ -75,25 +99,25 @@ each glider half. Consequences, exact by construction:
 
 ### 1.4 Channels (ExtractorSpec: lo, hi, sigma_f; quantization None)
 
-  hue    0 .. 1     0.02   appearance (identity carrier)
-  size   0 .. 1     0.02   appearance (identity carrier)
+  hue    0 .. 1     0.02   appearance (kind carrier)
+  size   0 .. 1     0.02   appearance (kind carrier)
   shape  0 .. 1     0.02   appearance (kind carrier)
   speed  0 .. 0.06  0.002  |displacement|; present iff attended prev tick
   hx    -1 .. 1     0.02   cos(heading); movers only, iff attended prev
   hy    -1 .. 1     0.02   sin(heading); movers only, iff attended prev
-  curl  -0.9 .. 0.9 0.005  per-tick turn rate d(heading), wrapped; movers
+  curl  -1.5 .. 1.5 0.005  per-tick turn rate d(heading), wrapped; movers
                            only, iff attended prev tick
 
 Relations (RelationSpec): dist 0..1.5 sigma 0.01 (pairwise distance);
 ddist -0.12..0.12 sigma 0.005 (present iff both attended prev tick).
 Sensor noise = the declared sigma_f exactly, on every channel.
 
-curl is THE mule channel: glider-cw values ~ -(w_i + spring) ~ -0.53,
-glider-ccw ~ +0.53, within-mode wobble ~ 0.05. Single-tick curl is
-sharply informative about the half (spec 6.5's "moderately separated"
-mule: per-sighting evidence vs the pooled model = log of the true
-component density over the pooled bimodal density ~ 2.7 nats -- the
-spec's own "~3 achievable nats per sighting"). No marginal DELTA
+curl is THE mule channel: glider-cw values ~ N(-w_i, 0.25), glider-ccw
+~ N(+w_i, 0.25), w_i in [0.40, 0.50]. Per-sighting evidence of the true
+component against the fully-pooled posterior (scale ~ sqrt(0.45^2 +
+0.25^2) ~ 0.51) is ~ log(N(0.45,0.25)(x)/pooled(x)) ~ 0.5-1.6 nats,
+and up to ~4.6 nats against a one-mode incumbent early on -- bracketing
+spec 6.5's "~3 achievable nats per sighting". No marginal DELTA
 distribution separates the halves (time-reversal symmetry): d(curl) ~ 0
 for both, d(hx)/d(hy) oscillate identically -- so transforms and
 matching cannot shortcut the split; only per-instance accumulation can.

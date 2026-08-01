@@ -79,12 +79,20 @@ _DEFAULTS: dict = {
     "m_att": 8,                 # attended window size (spec m_att <= 8)
     "rotation_period": 125,     # ticks between one-step window advances
     "glider_radius": (0.05, 0.08),    # orbit radius U-range
-    "glider_turn": (0.40, 0.50),      # |w_i| U-range, rad/tick
-    "glider_jitter": 0.25,      # phase jitter sd (rad): the AMBIGUITY
+    "glider_turn": (0.12, 0.16),      # |w_i| U-range, rad/tick
+    "glider_jitter": 0.08,      # phase jitter sd (rad): the AMBIGUITY
                                 # calibration (R4-MG-5) -- single-tick
-                                # curl is ~1.8 sigma suggestive only
+                                # curl is ~1.8 sigma suggestive only.
+                                # The mode/jitter RATIO fixes the
+                                # per-sighting evidence (scale-free);
+                                # the absolute scale is set slow so
+                                # per-tick hx/hy drift (~0.15 rad) keeps
+                                # identical-appearance tracks bindable
+                                # (R4-MG-6: at w ~ 0.45 the harness
+                                # smoke showed glider chains breaking to
+                                # median-2 commits)
     "drifter_speed": (0.008, 0.014),
-    "drifter_jitter": 0.25,     # heading jitter sd, drifters
+    "drifter_jitter": 0.15,     # heading jitter sd, drifters
     "spring_gain": 1.5,         # rad per unit distance (drifters)
     "drifter_fence": 0.12,      # hard world fence about the anchor
 }
@@ -98,7 +106,7 @@ _CHANNELS: dict[str, tuple[float, float, float]] = {
     "speed": (0.0, 0.06, 0.002),
     "hx":    (-1.0, 1.0, 0.02),
     "hy":    (-1.0, 1.0, 0.02),
-    "curl":  (-1.5, 1.5, 0.005),
+    "curl":  (-0.6, 0.6, 0.005),
 }
 _CHANNEL_ORDER = ["hue", "size", "shape", "speed", "hx", "hy", "curl"]
 
@@ -494,11 +502,11 @@ if __name__ == "__main__":
         print(f"  {oid:14s} curl mean {m:+.3f} sd {s:.3f} "
               f"speed mean {sp:.4f}")
         if oid.startswith("glider-cw"):
-            assert m < -0.30, "cw glider curl mean not negative"
-            assert 0.15 < s < 0.40, "curl ambiguity calibration broken"
+            assert m < -0.09, "cw glider curl mean not negative"
+            assert 0.05 < s < 0.15, "curl ambiguity calibration broken"
         if oid.startswith("glider-ccw"):
-            assert m > 0.30, "ccw glider curl mean not positive"
-            assert 0.15 < s < 0.40, "curl ambiguity calibration broken"
+            assert m > 0.09, "ccw glider curl mean not positive"
+            assert 0.05 < s < 0.15, "curl ambiguity calibration broken"
     # Single-tick overlap: a nontrivial fraction of each half's curl
     # samples lands on the wrong side of zero.
     for pref, sign in (("glider-cw", 1.0), ("glider-ccw", -1.0)):
