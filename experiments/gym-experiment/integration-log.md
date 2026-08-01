@@ -315,3 +315,93 @@ ARI, prediction number, or verdict changed. Materially unchanged.
 Timing probes (3000 ticks, seed 9, run ids ow-timing-3k-s9 /
 gc-timing-3k-s9): see those run dirs' timing.jsonl for per-window
 ticks_per_sec.
+
+--------------------------------------------------------------------------
+## 7. Round 2 verify (verifier, 2026-07-31)
+--------------------------------------------------------------------------
+
+Verified the three round-2 fixer deliveries (fixer 1: learner/merge/edges
+MM-20/MM-21/LC-15..17; fixer 2: graph/matching R2-F2-1..3; fixer 3:
+harness/analysis R2-H1/H2, R2-A1..A4). NOTHING REVERTED; no integration
+breaks found; no code changed by the verifier.
+
+CHECK 1, self-tests: PASS. edges.py 29/29 golden anchors; background.py
+21/21 checks (run as `python3 -m src.background`; direct-file invocation
+fails on the relative import, pre-existing and cosmetic).
+
+CHECK 2, 800-tick smokes seed 1 (runs/ow-smoke-r2, runs/gc-smoke-r2)
+vs the prep-pass baseline (Section 6):
+
+  objectworld       prep      r2       reading
+  final concepts    139       103      29 merges now fire (expected)
+  merge events      0         29       26 near-spawn, 3 same-kind
+                                       with history, 0 cross-kind
+  novelty_won       138       131
+  purity            0.956     0.956    flat
+  ARI               0.289     0.296    slightly up
+  context rate/ARI  .886/.526 .909/.599 slightly up, 5 contexts both
+  prediction succ   0.965     0.968    flat
+  monitor_fired     1         1        no storm
+
+  gridcreatures     prep      r2       reading
+  final concepts    14        11       merges 2 -> 5 (all sane)
+  purity            0.917     0.897    slight mix change
+  inverse purity    0.826     0.858    up (less fragmentation)
+  ARI               0.683     0.723    up; k-means no longer ahead
+  prediction succ   0.936     0.915    mix shift, see below
+  transform_acq     191       288      decay lowers incumbent
+                                       criteriality -> more rivals
+
+  EXPLAINED VERDICT FLIP (not a regression): gc-smoke-r2 PREDICTION
+  FAILURE flips OK -> FAIL via analysis.py's not-improving clause
+  (final-quarter 0.886 <= first-quarter 0.905, plus tint 0.983 vs
+  baseline 0.987 -- the SAME 0.004 below-margin prep had). The
+  final-quarter decline is channel-mix shift from LC-15 presence decay:
+  L1 emissions rise 2390 -> 2811, speed-channel predictions 233 -> 662,
+  and speed still beats its persistence baseline decisively (final
+  quarter 0.857 vs 0.571). The learner is doing MORE real prediction on
+  hard channels, which lowers the raw average. Verifier ruling: leave
+  the analysis clause alone (changing it now would be post-hoc verdict
+  shopping); flag for the 20k rerun auditors that the not-improving
+  clause is mix-sensitive at smoke scale.
+
+CHECK 3, throughput (3000-tick objectworld seed 9): PASS with a noted
+caveat. Two runs -- ver-ow-3k-s9 (contended by parallel checks) and
+ver-ow-3k-s9-clean (isolated) -- agree:
+  clean windows: 39.76 / 40.86 / 28.22 ticks/sec.
+Round 1 died at ~3.1-3.8k ticks with t/s collapsing (O(N^2) BUG-2);
+now the run completes and the window-3 decline (1.4x) tracks LINEAR
+candidate-set growth (mean candidates scored 52 -> 150 -> 252 as OW
+concepts reach 278), i.e. the fixed O(N) scan times a growing N, not
+quadratic blowup. Residual concern is the OW concept growth itself
+(creation rate RISING 89 -> 146 per window at 3k, concepts 278 vs 214
+individuals attended) -- that is the registry's A-1/A-6 architecture
+question for the 20k reruns, not a matching-cost defect.
+
+CHECK 4, determinism: PASS. Two 300-tick objectworld runs, seed 5,
+PYTHONHASHSEED=17 vs 4242 (runs/ver-det-a, ver-det-b): events.jsonl,
+truth.jsonl, ontology.json all byte-identical. timing.jsonl differs
+(wall-clock seconds; reporting-only, inherently nondeterministic).
+
+CHECK 5, cross-fix interaction (2000-tick gridcreatures seed 9,
+runs/ver-gc-2k-s9): PASS. No NaN/inf anywhere in events or metrics
+(also scanned ow-smoke-r2, gc-smoke-r2, ver-ow-3k-s9: all clean).
+No monitor storm: 0 concept-monitor fires, 1 context-monitor fire.
+Merges sane: 7 total (6 near-spawn absorptions of fresh redundant
+spawns -- the re-enabled backstop working -- and 1 same-kind
+grass<-grass with history; 0 cross-kind). 15 concepts / 2 contexts /
+761 individuals; creation rate falls 21 -> 1 per window; prediction
+0.922 cumulative, final quarter 0.939 improving; all verdicts OK
+except BASELINE NOT BEATEN (ARI 0.338 vs k-means 0.704) -- the known
+A-3 fragmentation trend at horizon, already registered for post-fix
+re-test, not a fix interaction.
+
+MERGE-BACKSTOP PROBE (tmp_audit_merge_r2.py, 1200-tick OW): per-pair
+eta fix confirmed at mechanism level. 334 merge_verdict calls, 45
+merge-eligible (Lambda < theta_m), 45 merged, 0 eta-suppressed
+(round 1: 68 eligible, 0 merged, all suppressed by the global-eta
+median of 160.6 nats). eta used: median 0.0, zero-eta in 300/334
+tests. Final p_new 0.396 (round-1 feedback loop drove 0.56 -> 0.99).
+
+Verification run dirs kept: ow-smoke-r2, gc-smoke-r2, ver-ow-3k-s9,
+ver-ow-3k-s9-clean, ver-det-a, ver-det-b, ver-gc-2k-s9.

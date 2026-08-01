@@ -1509,3 +1509,27 @@ LC-17. DECAY-CLOCK CONSEQUENCES AND STAMP HYGIENE (recorded, not
   decay is owed at creation); (b) merge-pooled transforms
   (merge._pool_transforms) -- the pooled BetaCount carries the
   members' latest stamp forward instead of 0.
+
+## Round 2 (verifier; 2026-07-31)
+
+R2-V1. NO-REVERT RULING ON THE GC SMOKE PREDICTION-VERDICT FLIP. The
+  gc-smoke-r2 PREDICTION FAILURE verdict (OK -> FAIL vs prep) was traced
+  to analysis.py's not-improving clause reacting to a channel-mix shift
+  caused by LC-15 presence decay (more L1 speed predictions at lower raw
+  success, though speed beats its persistence baseline 0.857 vs 0.571;
+  tint's below-baseline margin is unchanged from prep). CHOICE: neither
+  fixer 1's decay wiring nor fixer 3's verdict clause is reverted or
+  adjusted -- adjusting the clause after seeing the verdict it produces
+  would be verdict shopping, and the decay behavior is the spec 8.2 fix
+  working. Recorded in integration-log.md Section 7 for the 20k rerun
+  auditors: the not-improving clause is mix-sensitive at smoke scale.
+
+R2-V2. THROUGHPUT ACCEPTANCE BASIS. The 3000-tick OW seed-9 windows
+  (39.8/40.9/28.2 t/s, reproduced in isolation) are accepted as "roughly
+  flat" because the window-3 decline is proportional to LINEAR growth of
+  the candidate set (mean candidates 52 -> 252), which is the documented
+  O(N) scan bound times a growing N -- growing N being the registry's
+  A-1/A-6 explosion question, out of scope for the BUG-2 fix. The
+  round-1 comparison point is qualitative (runs formerly died at
+  ~3.1-3.8k ticks); no per-window round-1 numbers exist because the
+  round-1 code never completed 3k ticks.
