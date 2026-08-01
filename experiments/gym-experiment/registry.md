@@ -137,6 +137,24 @@ reopened for a materially new mechanism, invariant, or construction.
   timeline (ordered, successor stats derived, lossy-reconstruction probe),
   BUG-13 + re-lock fixes, then GATE -> SMALL RUNS -> full matrix -> audits.
   All prior run conclusions are provisional until re-derived on this build.
+- GATE pass 1 (2026-08-01): FAIL on R5-G-1 -- attendance-ledger DOUBLE
+  ACCOUNTING at every birth since round 1 (acquisition/monitors/merge called
+  on_created/on_first_binding AND the learner repeated them; N1~ +2 per birth
+  with one unremovable unit, founding n~ +2; p_new -- the ruling-#12 reserved
+  mass -- inflated at both tiers in proportion to birth rate). REMEDIATED
+  same day (R5-GR-1..4): learner.py is now the SOLE ledger-call owner (LC-4
+  as written; rearbitrate/rearbitrate_context sites moved learner-side),
+  birth = one atomic on_created + founding on_first_binding pair (E4), and
+  the dead escape_locus tier-3/4 rungs aligned (R5-G-2). Probe: 0/10 double
+  counts (was 10/10). Small-run matrix re-run clean on the fixed build
+  (r5d-*): OW churn indicators improve (concepts 146 -> 115, eff contexts
+  36 -> 15, monitor fires 38 -> 4, creation now falling), GC same family,
+  seed-dependent context count. EVERY p_new-derived number from rounds 1-5c
+  is biased evidence; re-derive from r5d-or-later runs. GATE PASS 2
+  (2026-08-01, audits/tex-gate-round5-pass2.md): PASS -- R5-G-1/2 verified
+  fixed by probe; all primitives re-verified on the landed build; two new
+  minors recorded (R5-G2P-1/2, both waiver-class); launch cleared on the
+  build at src/ mtimes 13:02-13:29; any later src/ change re-opens the gate.
 
 ## Architectural-defect ledger (design-level; no tuned counterweights allowed)
 

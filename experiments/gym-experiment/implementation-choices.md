@@ -3653,3 +3653,156 @@ R5-G-3. WAIVERS RECORDED BY THE GATE (author-facing; previously only in
       (concept, channel) -> [n, sum_delta] within a span (R5-R2-1)
       rather than per instance pair. Ratify the representation or
       require literal per-instance edges.
+
+### Gate remediation: R5-G-1 + R5-G-2 (acquisition.py / monitors.py /
+### merge.py / learner.py; probe tmp_r5_gate_ledgerprobe.py; runs
+### r5d-*; 2026-08-01)
+
+R5-GR-1. R5-G-1 FIXED: SINGLE LEDGER-CALL OWNERSHIP, LC-4 AS WRITTEN.
+  All AttendanceLedger on_created/on_first_binding call sites now live
+  in learner.py and nowhere else. Stripped: acquisition.acquire_concept
+  (on_created + founding on_first_binding + the paired
+  journal.record_ledger_event), acquisition.acquire_context (same),
+  monitors.rearbitrate (reassign on_first_binding; bifurcate on_created
+  + on_first_binding), monitors.rearbitrate_context (reassign
+  on_first_binding; bifurcate on_created + on_first_binding -- these
+  were the single-called monitor-side sites the gate flagged; they
+  MOVED learner-side rather than being left), and
+  merge._retrospective_split (on_created + on_first_binding; path is
+  currently uncalled -- the live rollup route is
+  learner._retrospective_split, LC-9 -- so a comment marks ledger
+  accounting as the caller's duty). Learner-side single owners:
+  _acquire_novelty (concept spawn), _context_step (context spawn +
+  tenure switch), _identity_monitor_boundaries (concept
+  reassign/bifurcate, on_first_binding added where only on_created
+  existed), _context_monitor_boundary (context reassign/bifurcate,
+  calls added at the same point in the sequence the monitor-side calls
+  occupied: after the verdict returns, before episode commit),
+  _retrospective_split (trial spawn, on_created only -- see R5-GR-3).
+  journal.record_created stays acquisition-side (never duplicated;
+  needed by committed_view/created_structures).
+
+R5-GR-2. ATOMIC BIRTH PAIR (consequence of the fix, no new constants).
+  Removing the double calls exposed an ordering boundary: with
+  single-count accounting, on_created alone leaves the ledger in a
+  half-applied birth state (N1~ incremented, founding attendance not
+  yet applied), and at the first-ever birth that state reads p_new =
+  (N1~+1)/(n~+2) = 2/2 = 1.0 exactly, so any prior_weight read in the
+  window (e.g. _new_track's monitor challenger masses, LC-8; the
+  context near-spawn merge test) takes log(1 - p_new) = log 0 -> crash.
+  Resolution follows E4's own reading (the acquisition event IS the
+  N1~ increment AND the first attendance -- the sentence that lived in
+  acquire_concept's docstring since round 1): the learner applies
+  on_created and the founding on_first_binding ADJACENTLY at both
+  birth sites, before anything reads the ledger. Consequently (a) the
+  generic per-encounter binding block skips novelty births (their
+  founding binding already applied; guard `interp.kind != "novelty"`),
+  and (b) the context tenure-switch attendance is skipped on the
+  snapshot that birthed the context (born_this_snapshot flag): the
+  founding attendance IS the tenure-start event, and if the near-spawn
+  test absorbs the newborn the unit transfers to the survivor via
+  merge_reaccount. Exactly one attendance per encounter start / tenure
+  start, including birth snapshots. The founding binding now carries
+  the ACTIVE context id for concept spawns (previously None from
+  acquisition.py; the learner-side duplicate already passed
+  active_context, and the per-context sub-ledger BUG-6 masses are the
+  reason the argument exists), and None at the context tier (tenure
+  events carry no parent context), matching the pre-fix learner-side
+  calls.
+
+R5-GR-3. LEDGER SEMANTICS AT NON-BINDING BIRTHS (recorded choice).
+  learner._retrospective_split's trial concept gets on_created ONLY
+  (N1~ unit, att = 0): the trial is materialized from an
+  already-attended retained record, no instance binds to it at
+  creation, and its founding datum's attendance was already counted
+  when the record was live -- a founding on_first_binding here would
+  re-count that instance. If the trial survives (SPLIT) its first real
+  match binds normally; if absorbed, merge_reaccount removes its N1~
+  unit. Re-arbitration verdicts DO get an attendance event
+  (on_first_binding, context None) exactly as the pre-fix monitor-side
+  code gave them: the chain re-binds to the winner (reassign) or the
+  materialized shadow (bifurcate), which is a real binding of a
+  tracked instance. Counts per event are now exactly one; the pre-fix
+  build gave bifurcation winners on_created x2 + on_first_binding x1
+  and spawns on_created x2 + on_first_binding x2.
+
+R5-GR-4. R5-G-2 FIXED BY ALIGNMENT (not deletion). escape_locus tier 4
+  now passes the payload's pooled scene_values/scene_deltas into
+  acquire_context (row-6 seeding identical to the live _context_step
+  birth path), and its ledger double-call is gone with R5-GR-1. The
+  rung stays because spec 5.1's ladder names it; it remains unexercised
+  by the landed learner (which births contexts in _context_step and
+  never passes "nu_context") -- a comment marks that and the LC-4
+  caller duty for any future caller. Tier 3 (concept birth via
+  escape_locus, equally unexercised) got the same LC-4 comment.
+
+R5-GR-5. VALIDATION (fixed build). (a) tmp_r5_gate_ledgerprobe.py
+  re-run (GC 300 ticks, seed 11): 0 of 10 acquired structures with
+  on_created > 1 (was 10 of 10); 0 created structures without a
+  founding on_first_binding; structural demo shows acquire_concept
+  alone touches NO ledger state, learner-side pair gives att=1,
+  n1_held=True, N1~ = 0.99 (one decayed unit), n~ = 1. The probe's
+  structural tail was also repaired (it crashed on pre-existing API
+  drift: Journal(onto), ExtractorSpec p_occ, LearnerToken idx).
+  (b) Selftests re-run clean: src.edges 29/29, tmp_r5_r1_selftest.py
+  ALL PASS, tmp_r5_fixer_a_selftest.py 0 failures,
+  tmp_r5_bug13_probe.py clean. (c) Timeline checks re-derived on
+  fresh fixed-build runs (r5d-tl-{gc,ow}-1500-s1 + -det,
+  tmp_r5d_timeline_probe.py): derived-adjacency == stored successor
+  view and byte-identical determinism duplicates; check A
+  (byte-identity vs the r5t pre-change baseline) is NOT applicable
+  across this fix -- the ledger change legitimately moves decisions --
+  and its certification of the R2 provenance change stands for the
+  build pair it was run on. (d) Small-run matrix re-run on the fixed
+  build: r5d-gc-3k-s{1,2,3}, r5d-ow-3k-s9 (results in those run dirs;
+  every derived p_new/prior number quoted in R5-A-9/12 and R5-R1-7
+  predates this fix and must be re-derived from r5d-or-later runs
+  before being read as build evidence, per the gate's condition 3).
+
+### Tex-consistency gate, round 5 pass 2 (adversarial gate agent;
+### report audits/tex-gate-round5-pass2.md; 2026-08-01)
+
+R5-G2P-0. VERDICT: PASS (zero blocking, zero unrecorded major). Both
+  pass-1 REMEDIATE items verified fixed in code and by probe re-run:
+  R5-G-1 (ledger call census: all on_created/on_first_binding sites in
+  learner.py only; tmp_r5_gate_ledgerprobe.py 0/10 double counts, atomic
+  birth pair demonstrated) and R5-G-2 (tier-4 aligned, no ledger calls,
+  LC-4 caller-duty comments). All primitives re-verified on the landed
+  build (ruling #11 structures intact post-R5-GR; tex Beta/NG update
+  equations verbatim; timeline probe re-run PASS on the fixed build;
+  valence, ruling #9/#10/#12/#13 checks, Dirichlet screen, gym
+  sensory-story check all clean; determinism duplicates sha256
+  identical). Launch may proceed; any src/ change after mtimes
+  2026-08-01 13:02-13:29 re-opens the gate.
+
+R5-G2P-1. NEW MINOR (WAIVER_CANDIDATE, E4 family): when the context
+  near-spawn test absorbs a just-born context, merge_reaccount
+  transfers its founding-attendance unit to the survivor; if the
+  survivor IS the active context (no tenure switch), the active context
+  carries one extra attendance unit with no tenure start. Same shape
+  pre-dated the R5-G-1 fix (minus the doubling); bounded by near-spawn
+  merge rarity; E4-internal accounting nuance within the
+  already-author-facing attendance-ledger waiver family.
+
+R5-G2P-2. NEW MINOR (presentational): graph.py on_first_binding's
+  docstring describes an episode-commit deferral discipline while the
+  learner applies calls immediately and journals record_ledger_event
+  for provenance -- the applied-immediately reading is LC-4/LC-11's
+  convention since round 1. Docstring/spec-wording tension only; no
+  mechanism deviation.
+
+R5-GR-6. SMALL-RUN SANITY COMPARISON (r5d fixed build vs r5c pre-fix
+  build, same gyms/seeds/ticks; descriptive only -- the pass-2 gate and
+  the auditors judge). All 4 matrix runs + 4 timeline runs completed
+  with no crashes and byte-identical determinism duplicates. OW 3k s9:
+  concepts 115 (r5c 146), effective contexts 15 (r5c 36), concept
+  monitor fires last window 4 (r5c 38), creation falling 52 -> 38
+  (r5c flat 53 -> 55), PREDICTION flips FAIL -> OK; FRAGMENTATION and
+  UNUSABILITY still FAIL (open OW phenomena, now to be re-judged on
+  un-biased p_new). GC 3k: same verdict family as r5c with
+  seed-dependent context count (s1 1 eff ctx + light-channel
+  PREDICTION FAIL vs r5c-s1 3 eff ctx OK; s3 3 eff ctx OK vs r5c-s3
+  1); consistent with the expected direction (p_new no longer inflated
+  by phantom singleton mass -> less reserved mass -> fewer/later
+  births), and the GC context re-lock family (R5-A-13) remains the
+  open author-facing item it already was.
