@@ -143,29 +143,43 @@ class ContextMatcher:
         counts: dict[int, int],
     ) -> float:
         """Pooled relation LLRs: presence AND value (ruling #11).
-        Present: every pooled measured value scores the spec 3.1 present
-        gain on the context's relation ValueEdge. Expected-but-absent
-        (both endpoint concepts present, relation unmeasured): the exact
-        absent term. An endpoint concept absent from the scene leaves the
-        edge unscorable -- occlusion degrades through the count ladder,
-        never disqualifies (spec 4.1). Measured relations with no edge
-        are free extras (open world; the escape locus acquires them)."""
-        present_gain, absent_term = _edge_terms()
+        Present: every pooled measured value scores the VALUE-ONLY form
+
+          w_rel = log[w_e * St_e(x)/P0_rel(x) + (1 - w_e)]
+
+        (round 3, IC-F1-18 -- the R3-M2 unit-mismatch fix applied at the
+        context tier, [D] by spec 4.1's substitution table: 'Value terms
+        -> relation ValueEdges: pairwise distance/orientation values
+        scored by their Student-t predictives against relation-type base
+        measures'; presence terms are the COUNT-LADDER terms. The
+        round-1 present_gain call charged crit/q_f(relation type) where
+        q_f(rel) ~ 1/T because sculpt_token never counts relation names:
+        a spurious +log(crit*T) ~ +7..+10 nats PER MEASURED VALUE, the
+        dominant component of the measured A-2 incumbent wall, and it
+        made context re-match insensitive to fit -- observed as
+        mixed-blob context lock in the round-3 800-tick probe).
+        Expected-but-absent (both endpoint concepts present, relation
+        unmeasured): the exact absent term, bounded (presence semantics
+        of ruling #11 retained). An endpoint concept absent from the
+        scene leaves the edge unscorable -- occlusion degrades through
+        the count ladder, never disqualifies (spec 4.1). Measured
+        relations with no edge are free extras (open world; the escape
+        locus acquires them)."""
+        _present_gain, absent_term = _edge_terms()
         bg = self.background
         total = 0.0
         for key, edge in context.relation_edges.items():
             if edge.w_e < 0.5:
                 continue  # inactive edges are non-edges (spec 3.1)
             ca, cb, rtype = key
-            q_r = bg.q_f(rtype)
             values = obs_rel.get(key)
             if values:
                 lp0 = bg.log_p0(rtype)
                 sig = bg.sigma_f(rtype)
                 for x in values:
-                    total += present_gain(edge, x, q_r, lp0, sig)
+                    total += _w_rel_value(edge.w_e, edge.ng, x, lp0, sig)
             elif counts.get(ca, 0) > 0 and counts.get(cb, 0) > 0:
-                total += absent_term(edge, q_r)
+                total += absent_term(edge, bg.q_f(rtype))
         return total
 
     def _transition_terms(
@@ -763,6 +777,9 @@ class ContextMonitor:
         self.record: list[tuple] = []
         self.family_wealth: dict[str, float] = {}
         self._scored: set = set()
+        # Per-(kind, key) net shadow-vs-null sign over scored events
+        # (spec 6.3 terminal-wealth gating at CHANNEL granularity).
+        self.shadow_signs: dict[tuple, int] = {}
 
     # -- evidence --------------------------------------------------------
 
@@ -837,6 +854,24 @@ class ContextMonitor:
         self.n_events += 1
         kind = event[0]
         self.family_wealth[kind] = self.family_wealth.get(kind, 0.0) + inc
+        chan = (kind, event[1])
+        if r_sh > r_null:
+            self.shadow_signs[chan] = self.shadow_signs.get(chan, 0) + 1
+        elif r_sh < r_null:
+            self.shadow_signs[chan] = self.shadow_signs.get(chan, 0) - 1
+
+    def shadow_won_value_keys(self) -> list[tuple]:
+        """Journal descriptor keys of the VALUE sculpts on channels where
+        the shadow out-predicted the frozen null (net sign > 0) -- the
+        spec 6.3 terminal-wealth gating set: value sculpts on these
+        channels commit instance-only; presence/absence counts commit
+        normally ('visibility statistics must keep sculpting')."""
+        keys = []
+        for (kind, key), sign in sorted(self.shadow_signs.items(),
+                                        key=lambda kv: str(kv[0])):
+            if sign > 0 and kind in ("relation", "scene", "scene_delta"):
+                keys.append((kind, key, "ng"))
+        return keys
 
     # -- boundary --------------------------------------------------------
 

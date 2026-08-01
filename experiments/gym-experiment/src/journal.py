@@ -274,6 +274,25 @@ class Journal:
             self._restore_entry(entry)
         self._drop_chain(chain_id, structure_id)
 
+    def rollback_chain_keys(self, chain_id: int, structure_id: int,
+                            keys: list) -> None:
+        """Selective inversion (spec 6.3 terminal-wealth gating at
+        CHANNEL granularity, round 3 F1-A): restore and drop this
+        chain's entries on structure_id whose descriptor key is in
+        keys, in reverse chronological order. Used to keep VALUE sculpts
+        instance-only on exactly the channels where the shadow
+        out-predicted the frozen null, while presence/absence counts
+        commit normally."""
+        keyset = set(keys)
+        selected = [e for e in self._entries
+                    if e["chain"] == chain_id
+                    and e["structure"] == structure_id
+                    and e["key"] in keyset]
+        for entry in reversed(selected):
+            self._restore_entry(entry)
+        drop = set(map(id, selected))
+        self._entries = [e for e in self._entries if id(e) not in drop]
+
     def commit_episode(self, gating: dict[int, bool]) -> None:
         """Commit all overlays under final interpretations (spec E7, 9).
         gating maps chain_id -> (W_end > 0): a gated chain's generality

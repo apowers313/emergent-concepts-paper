@@ -1202,10 +1202,22 @@ class Learner:
         """spec 2.9: journal commits under the final interpretation with
         terminal-wealth gating (6.3); merge tests at recorded confusion
         events (8.3) with the fresh-evidence rule via provenance tags.
-        F1-A round 3: the episode commit also ends the context CHAIN
-        (the caller starts a fresh one). Context chains are NOT
-        terminal-wealth gated (IC-F1-16 deviation: whole-chain gating
-        starves the null -- see _context_monitor_boundary)."""
+        F1-A round 3 (IC-F1-16): the episode commit also ends the
+        context CHAIN (the caller starts a fresh one). The ending
+        chain's terminal-wealth gating is CHANNEL-scoped, the spec 6.3
+        semantics exactly: if W_end > 0, VALUE sculpts on the channels
+        where the shadow out-predicted the frozen null stay
+        instance-only (selective rollback); presence/absence counts
+        commit normally. (Whole-chain gating was tried and starves the
+        null; no gating at all lets mixed tenures blob the incumbent --
+        both observed in 300/800-tick probes and recorded.)"""
+        mon = self.ctx_monitor
+        if mon is not None and mon.terminal_wealth() > 0.0:
+            won = mon.shadow_won_value_keys()
+            if won:
+                self.journal.rollback_chain_keys(
+                    mon.chain_tag, self.ontology.resolve(mon.context_id),
+                    won)
         self.journal.commit_episode(dict(self._gating))
         p_new = self.ontology.concept_ledger.p_new()
         for (a_id, b_id) in sorted(self._confusions):
