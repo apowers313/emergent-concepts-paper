@@ -198,13 +198,20 @@ class ContextMatcher:
             q_r = edge.rel.q_r(s_now)
             values = obs_rel.get(key)
             if values:
+                # Measured: VALUE ratio only (the R3-M2 / rounds-3-5
+                # form, kept per the remediation directive "keep
+                # decision behavior as close to current as the
+                # restructure allows"). A crit/q_r presence factor was
+                # TRIED here and REVERTED on run evidence
+                # (r5r1b-gc-1500-s2 probe): it scales with the number
+                # of aggregations a context holds -- the A-2 "O(m^2)
+                # incumbent wall" quantity -- and weakened the GC s2
+                # day/night split (night-context commit share fell vs
+                # the r5c baseline). Presence semantics are carried by
+                # the absence terms below and by derived membership.
                 lp0 = bg.log_p0(rtype)
                 sig = bg.sigma_f(rtype)
-                # Presence gain once per snapshot (presence is a
-                # per-snapshot statement); additional pooled same-key
-                # measurements score value-only.
-                total += present_gain(edge, values[0], q_r, lp0, sig)
-                for x in values[1:]:
+                for x in values:
                     total += _w_rel_value(edge.w_e, edge.ng, x, lp0, sig)
             else:
                 total += absent_term(edge, q_r)
