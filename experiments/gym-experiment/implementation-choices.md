@@ -1533,3 +1533,19 @@ R2-V2. THROUGHPUT ACCEPTANCE BASIS. The 3000-tick OW seed-9 windows
   round-1 comparison point is qualitative (runs formerly died at
   ~3.1-3.8k ticks); no per-window round-1 numbers exist because the
   round-1 code never completed 3k ticks.
+
+## Round 2 (run owner: gridcreatures 20k seed 2; 2026-07-31)
+
+R2-GC2-1. STRUCTURED-SUMMARY DERIVATIONS (probe tmp_r2_gc20k_s2_probe.py;
+  reporting only, no learner code touched). (i) "Resolved channel" =
+  prediction_resolved channel with status confirmed or failed; expired
+  channels are excluded, matching the report's IC-18 treatment. (ii) The
+  rung of a resolved channel is joined from the prediction_emitted event
+  via (emit tick + 1, chain_id); bold_pred_share = resolved channels at
+  rungs L1-L2 over all resolved channels, bold_pred_success = confirmed
+  fraction within L1-L2. (iii) Prediction-success quarters partition the
+  OBSERVED tick span 1..last_observed_tick by resolve tick. (iv)
+  creation_first_2k / creation_last_2k = novelty_won event counts with
+  tick in [1, 2000] and (last_observed - 2000, last_observed]
+  respectively (novelty_won is emitted for concept births only; context
+  births are context_acquired).
