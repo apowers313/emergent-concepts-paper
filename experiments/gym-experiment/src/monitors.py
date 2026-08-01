@@ -536,7 +536,10 @@ def rearbitrate(track: Track, ontology: Ontology, background: Background,
     updated; track.monitor is cleared on every verdict and the caller
     re-arms it (monitor restart, MM-10). On bifurcate the Bifurcation
     event is attached as the private attribute _bifurcation_event
-    (MM-11)."""
+    (MM-11). AttendanceLedger MUTATIONS (on_created for the bifurcation
+    winner, on_first_binding for the re-bound chain) are the LEARNER's,
+    per verdict (LC-4; R5-G-1 fix) -- this function only READS the
+    ledger (priors, p_new)."""
     c0_id = ontology.resolve(track.concept_id)
     c0_live = ontology.concepts[c0_id]
     # BUG-13 fix (round 5): committed_view returns a mask DICT; wrap it
@@ -573,8 +576,8 @@ def rearbitrate(track: Track, ontology: Ontology, background: Background,
     if (best_rival_id is not None and best_rival_score >= s_incumbent
             and best_rival_score >= s_shadow):
         # 1. REASSIGN (spec 6.3): rollback this chain's overlays, replay
-        # R into the rival with ordinary sculpting, link the instances,
-        # ledger attendance for the rival.
+        # R into the rival with ordinary sculpting, link the instances;
+        # ledger attendance for the rival is the learner's (LC-4).
         journal.rollback_chain(track.chain_id)
         c0_live.instances = [r for r in c0_live.instances
                              if r.chain_id != track.chain_id]
@@ -582,7 +585,6 @@ def rearbitrate(track: Track, ontology: Ontology, background: Background,
         _replay_into(target, records, background, journal, track.chain_id)
         target.instances.extend(records)
         del target.instances[:-_RETAINED_CAP]
-        ledger.on_first_binding(target.concept_id, None)
         track.concept_id = target.concept_id
         track.monitor = None
         return Rearbitration(
@@ -594,15 +596,15 @@ def rearbitrate(track: Track, ontology: Ontology, background: Background,
     if s_shadow > s_incumbent:
         # 2. BIFURCATE (spec 6.3): materialize the shadow as the new
         # concept -- its summaries are the replay of R -- with the 5.3
-        # certificate; same cleanup of C0.
+        # certificate; same cleanup of C0. Ledger birth accounting
+        # (on_created + founding on_first_binding) is the learner's
+        # (LC-4).
         journal.rollback_chain(track.chain_id)
         c0_live.instances = [r for r in c0_live.instances
                              if r.chain_id != track.chain_id]
         new_c = _materialize_from_records(records, ontology, background,
                                           type(c0_live), tick, c0_id)
         new_c.instances = list(records[-_RETAINED_CAP:])
-        ledger.on_created(new_c.concept_id)
-        ledger.on_first_binding(new_c.concept_id, None)
         track.concept_id = new_c.concept_id
         track.monitor = None
         certificate = (
@@ -807,9 +809,11 @@ def rearbitrate_context(monitor: Any, ontology, background: Background,
 
     Side effects here: journal rollback of the fired chain's overlays
     and, per verdict, record replay into the rival / shadow
-    materialization + ledger accounting. Tenure bookkeeping (episodic +
-    action edge, active-context switch, episode commit, fresh chain) is
-    the LEARNER's (it owns that state). Returns a ContextRearbitration
+    materialization. Tenure bookkeeping (episodic + action edge,
+    active-context switch, episode commit, fresh chain) AND all
+    AttendanceLedger mutations (on_created for a bifurcation birth,
+    on_first_binding for the new tenure) are the LEARNER's (it owns
+    that state; LC-4, R5-G-1 fix). Returns a ContextRearbitration
     event record."""
     from .interfaces import ContextRearbitration
     ctxmod = _ctx()
@@ -843,12 +847,12 @@ def rearbitrate_context(monitor: Any, ontology, background: Background,
             and best_rival_score >= s_shadow):
         # REASSIGN: downdate K_act's chain-tagged overlays, replay the
         # record into K' with ordinary sculpting; ledger attendance for
-        # K' (the learner switches the tenure and commits the episode).
+        # K' is the LEARNER's (LC-4; R5-G-1 fix), which also switches
+        # the tenure and commits the episode.
         journal.rollback_chain(monitor.chain_tag)
         target = ontology.contexts[best_rival]
         _replay_context_record(target, record, ontology, background,
                                journal, new_chain_tag)
-        ledger.on_first_binding(best_rival, None)
         return ContextRearbitration(
             tick=tick, chain_id=monitor.chain_tag, verdict="reassign",
             from_context=k0, to_context=best_rival,
@@ -857,13 +861,12 @@ def rearbitrate_context(monitor: Any, ontology, background: Background,
 
     if s_shadow > s_incumbent:
         # BIFURCATE: the new Context IS the materialized shadow, with
-        # the spec 5.3 certificate; ledger N1~ + attendance (a real
-        # birth); same cleanup of K_act's chain overlays.
+        # the spec 5.3 certificate; same cleanup of K_act's chain
+        # overlays. Ledger N1~ + founding attendance (a real birth) are
+        # the LEARNER's (LC-4; R5-G-1 fix).
         journal.rollback_chain(monitor.chain_tag)
         node = _materialize_context_from_shadow(monitor.shadow, ontology,
                                                 tick, k0, background)
-        ledger.on_created(node.context_id)
-        ledger.on_first_binding(node.context_id, None)
         certificate = (
             "shadow context out-predicted the frozen incumbent on the "
             "chain record before the context existed (spec 5.3): "

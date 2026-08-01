@@ -275,8 +275,13 @@ class Learner:
 
             # First binding per encounter = one attendance event (E4);
             # journaled, committed at episode close. Learner owns ALL
-            # AttendanceLedger calls (LC-4).
-            if new_track:
+            # AttendanceLedger calls (LC-4). Novelty births are excluded
+            # here: their founding on_created + on_first_binding pair is
+            # applied ATOMICALLY inside _acquire_novelty (R5-G-1 fix --
+            # E4 reads the acquisition as one event: the N1~ increment
+            # AND the first attendance; splitting them leaves a window
+            # where p_new reads exactly 1).
+            if new_track and interp.kind != "novelty":
                 self._att_clock += 1
                 self.ontology.concept_ledger.on_first_binding(
                     cid, self.active_context)
@@ -574,7 +579,16 @@ class Learner:
         # this the newborn concepts are invisible to the context layer
         # and every fresh roster births an empty context. IG-3.
         v.interpretation.concept_id = cid
-        self.ontology.concept_ledger.on_created(cid)  # LC-4
+        # LC-4 single owner (R5-G-1 fix): the acquisition event is ONE
+        # ledger event pair per E4 -- the N1~ increment (on_created) and
+        # the founding attendance (on_first_binding) -- applied
+        # atomically BEFORE anything (e.g. _new_track's monitor masses)
+        # reads the ledger, so p_new never reads a half-applied birth.
+        self.ontology.concept_ledger.on_created(cid)
+        self._att_clock += 1
+        self.ontology.concept_ledger.on_first_binding(
+            cid, self.active_context)
+        self.journal.record_ledger_event(chain, cid, self.active_context)
         tr = self._new_track(cid, tok, t)
         best_id, best_w = self._runner_up(interps, v.interpretation)
         events.append(NoveltyWon(
@@ -806,12 +820,25 @@ class Learner:
             a, b = best_kid, second_kid
             if a != b:
                 self._ctx_confusions.add((min(a, b), max(a, b)))
+        born_this_snapshot = False
         if ctx_id is None:  # nu_K won -> one-shot context (spec 4, 5.2)
             node = self._acq.acquire_context(
                 verdicts, relations, self.ontology, self.background,
                 self.journal, t, scene_values, scene_deltas)
             ctx_id = node.context_id
-            self.ontology.context_ledger.on_created(ctx_id)  # LC-4
+            # LC-4 single owner (R5-G-1 fix): the birth is ONE ledger
+            # event pair per E4 -- N1~ increment + founding attendance,
+            # applied atomically before any read (the near-spawn merge
+            # test below reads p_new; a half-applied birth reads 1).
+            # The tenure-switch attendance below is SKIPPED for this
+            # snapshot: the founding attendance IS the tenure start (and
+            # if the near-spawn test absorbs the newborn, that unit
+            # transfers to the survivor via merge_reaccount).
+            self.ontology.context_ledger.on_created(ctx_id)
+            self._att_clock += 1
+            self.ontology.context_ledger.on_first_binding(ctx_id, None)
+            self.journal.record_ledger_event(-1, ctx_id, None)  # LC-11
+            born_this_snapshot = True
             events.append(ContextAcquired(
                 tick=t, context_id=ctx_id,
                 n_members=len(self._multiplicities(verdicts))))
@@ -867,9 +894,14 @@ class Learner:
         if switched:
             self.active_context = ctx_id
             self._prev_member_set = set()
-            self._att_clock += 1
-            self.ontology.context_ledger.on_first_binding(ctx_id, None)
-            self.journal.record_ledger_event(-1, ctx_id, None)  # LC-11
+            # Tenure-start attendance (E4), unless this tenure's ledger
+            # pair was already applied atomically at birth above
+            # (R5-G-1 fix: exactly one attendance per tenure start).
+            if not born_this_snapshot:
+                self._att_clock += 1
+                self.ontology.context_ledger.on_first_binding(
+                    ctx_id, None)
+                self.journal.record_ledger_event(-1, ctx_id, None)  # LC-11
             # New tenure -> new chain: null frozen at the committed
             # state, shadow reseeded, W = 0 (F1-A).
             self._start_context_chain(ctx_id)
@@ -1213,6 +1245,20 @@ class Learner:
                                       self.journal, t, next_tag)
         events.append(r)
 
+        # LC-4 single owner (R5-G-1 fix): the per-verdict context-ledger
+        # accounting that used to live inside rearbitrate_context, at
+        # the same point in the sequence (before episode commit).
+        # REASSIGN: one attendance event for the winning rival.
+        # BIFURCATE: birth N1~ + founding attendance for the new node
+        # (context argument None, as on every context-tier tenure call).
+        if r.verdict == "reassign":
+            self.ontology.context_ledger.on_first_binding(
+                r.to_context, None)
+        elif r.verdict == "bifurcate":
+            self.ontology.context_ledger.on_created(r.to_context)
+            self.ontology.context_ledger.on_first_binding(
+                r.to_context, None)
+
         if r.verdict == "retain":
             # RETAIN restarts the chain against the committed null. The
             # spec 6.3 anti-absorption backstop (shadow-won events
@@ -1326,13 +1372,23 @@ class Learner:
                     certificate="s_shadow=%.4f s_incumbent=%.4f"
                                 % (r.s_shadow, r.s_incumbent)))
                 tr.concept_id = r.to_concept
+                # LC-4 single owner (R5-G-1 fix): birth N1~ + the
+                # chain's re-binding attendance for the bifurcation
+                # winner (context None: re-arbitration is not a scene
+                # binding, matching the pre-fix monitors-side calls).
                 self.ontology.concept_ledger.on_created(r.to_concept)
+                self.ontology.concept_ledger.on_first_binding(
+                    r.to_concept, None)
                 newc = self.ontology.concepts.get(
                     self.ontology.resolve(r.to_concept))
                 if newc is not None:
                     self._stamp_touch_clock(newc)  # BUG-3 companion
             elif r.verdict == "reassign" and r.to_concept is not None:
                 tr.concept_id = r.to_concept
+                # LC-4 single owner (R5-G-1 fix): the chain re-binds to
+                # the winning rival -- one attendance event.
+                self.ontology.concept_ledger.on_first_binding(
+                    r.to_concept, None)
             # Firing spends the boundary: a fresh monitor guards the
             # (possibly new) commitment (spec 6.1/6.3).
             new_cid = self.ontology.resolve(tr.concept_id)

@@ -297,11 +297,13 @@ def acquire_concept(token: LearnerToken, ontology,
     feature (founding (2,1), w_e = pi_f, NG = the one-datum novelty
     posterior (x, 1, 1, sigma_f^2)); the founding instance record (the
     instance edge, row 3 semantics); absent types remain implicit in the
-    background, which the same event sculpts (learner step 1). The
-    ledger records the acquisition as the concept's first attendance and
-    its N1~ increment (E4). Membership and relation edges into the
-    committed context follow the same snapshot's context verdict
-    (IC-15), via the scene-level escape_locus call."""
+    background, which the same event sculpts (learner step 1).
+    AttendanceLedger accounting (on_created N1~ increment + founding
+    on_first_binding, E4) is the CALLER's -- learner.py owns ALL ledger
+    calls (LC-4; R5-G-1 fix: the calls that lived here double-counted
+    every birth). Membership and relation edges into the committed
+    context follow the same snapshot's context verdict (IC-15), via the
+    scene-level escape_locus call."""
     cid = ontology.new_concept_id()
     concept = Concept(concept_id=cid)
     concept.provenance = "spawn"
@@ -320,11 +322,9 @@ def acquire_concept(token: LearnerToken, ontology,
     concept.instances.append(InstanceRecord(
         tick=tick, chain_id=chain_id, features=dict(token.features)))
     ontology.concepts[cid] = concept
-    ontology.concept_ledger.on_created(cid)
-    # first attendance; committed context unknown at birth (IC-15)
-    ontology.concept_ledger.on_first_binding(cid, None)
+    # Ledger accounting (on_created + founding on_first_binding) and the
+    # paired journal.record_ledger_event are the learner's (LC-4).
     journal.record_created(chain_id, cid)
-    journal.record_ledger_event(chain_id, cid, None)
     return concept
 
 
@@ -373,10 +373,9 @@ def acquire_context(verdicts: list[Verdict], relations: list[RelationObs],
         acquire_scene_edge(context, ftype, d, True, background, journal,
                            SCENE_CHAIN_ID, tick)
     ontology.contexts[kid] = context
-    ontology.context_ledger.on_created(kid)
-    ontology.context_ledger.on_first_binding(kid, None)
+    # Ledger accounting (on_created + tenure-start on_first_binding) and
+    # the paired journal.record_ledger_event are the learner's (LC-4).
     journal.record_created(SCENE_CHAIN_ID, kid)
-    journal.record_ledger_event(SCENE_CHAIN_ID, kid, None)
     return context
 
 
@@ -570,6 +569,11 @@ def escape_locus(verdicts: list[Verdict], unexplained: dict[int, Any],
                 transform_type=d["transform_type"]))
 
     # -- TIER 3: CONCEPTS (novelty won the token argmax) -----------------
+    # NOTE (R5-G-1): like tier 4, this rung is unexercised by the landed
+    # learner (novelty births happen at verdict time via
+    # _acquire_novelty). AttendanceLedger accounting for any birth here
+    # is the learner's duty (LC-4): acquisition.py never touches the
+    # ledger.
     for idx, loc in token_items:
         nv = loc.get("novel")
         if not nv:
@@ -588,9 +592,17 @@ def escape_locus(verdicts: list[Verdict], unexplained: dict[int, Any],
             best_existing_score=nv.get("best_existing_score")))
 
     # -- TIER 4: CONTEXT (nu_K won the context argmax) -------------------
+    # NOTE (R5-G-2): the landed learner births contexts directly in
+    # _context_step and never passes "nu_context", so this rung is
+    # currently unexercised. It is kept ALIGNED with the live birth
+    # path (row-6 scene value/delta seeding from the payload's pooled
+    # readings); AttendanceLedger accounting for the newborn context is
+    # the caller's duty (LC-4), exactly as on the live path.
     if scene.get("nu_context"):
         context = acquire_context(verdicts, scene.get("scene_relations", []),
-                                  ontology, background, journal, tick)
+                                  ontology, background, journal, tick,
+                                  dict(scene.get("scene_values", [])),
+                                  dict(scene.get("scene_deltas", [])))
         events.append(ContextAcquired(
             tick=tick, context_id=context.context_id,
             n_members=len(context.member_ladders)))

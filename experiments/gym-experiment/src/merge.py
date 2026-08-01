@@ -558,7 +558,8 @@ def _retrospective_split(ontology: Ontology, concept: Concept,
     Lambda > theta_m + eta (the symmetric boundary of 8.3's dead zone).
     Either verdict resets W_C to 0 and spends alpha. A split materializes
     the new concept from the seed instances' records (record replay, as
-    in bifurcation) with ledger bookkeeping. Private: interfaces.py
+    in bifurcation); ledger bookkeeping is the caller's (LC-4). Private:
+    interfaces.py
     declares no public entry point for this test (MM-12). Hysteresis
     keys on the self-pair (C, C) -- the concept under repeated
     reopenings (MM-20, round-2 BUG-1 fix)."""
@@ -582,8 +583,9 @@ def _retrospective_split(ontology: Ontology, concept: Concept,
                                       tick, concept_id)
     new_c.instances = sorted(seed, key=lambda r: r.tick)[-_RETAINED_CAP:]
     concept.instances = rest
-    ontology.concept_ledger.on_created(new_c.concept_id)
-    ontology.concept_ledger.on_first_binding(new_c.concept_id, None)
+    # Ledger birth accounting for new_c is the CALLER's (LC-4; R5-G-1
+    # fix). NOTE: this private path is currently uncalled -- the live
+    # rollup route is learner._retrospective_split (LC-9).
     return SplitEvent(tick=tick, concept_id=concept_id,
                       new_concept_id=new_c.concept_id, lam=lam)
 

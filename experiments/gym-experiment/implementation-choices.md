@@ -3483,3 +3483,173 @@ R5-R1-7. VALIDATION (landed build; selftest tmp_r5_r1_selftest.py
     clock q_r reduces to q_r == crit identically, i.e. rejected form
     R5-R1-5(b)), so any real cure needs an author ruling on what the
     relation base measure conditions on.
+
+### Remediation R2: episodic timeline (graph.py / learner.py;
+### probe tmp_r5_timeline_probe.py; 2026-08-01)
+
+R5-R2-1. STRUCTURE. The fidelity audit's "timeline aggregated away into
+  bare successor counts" is reversed (author directive 3; tex l.254-341
+  Episodic Timeline; ruling #10). graph.py gains (i) TimelineEntry: a
+  reference to the (re)matched CONTEXT NODE id (shared sculpted
+  structure, per ruling #10), the tick span [tick_start, tick_end], the
+  incoming before/after action edge (in_action / has_in_edge), the
+  salient-event reason that opened the entry, per-action within-span
+  dwell counts, member arrivals/departures at the opening snapshot, and
+  the transform outcomes observed in the span aggregated per
+  (concept, channel) -> [n, sum_delta] (the tex's "that ordering plus
+  the transforms"); (ii) EpisodicTimeline: the ORDERED entry list --
+  before/after intrinsic to list order, no absolute-time semantics
+  beyond the recorded span (tex l.243 "merely before / after").
+  Ontology.timeline owns it; Ontology.dump() serializes it.
+
+R5-R2-2. CADENCE (no new thresholds). Entries are appended exactly at
+  events the learner ALREADY detects: (a) committed-context transitions
+  (step-6e argmax commit differing from the open entry's context);
+  (b) monitor re-arbitration transitions (reason "rearbitration",
+  always a fresh entry -- a mid-tick tenure flip yields two same-tick
+  entries with overlapping spans, the honest record); (c) relationship-
+  set changes: member arrivals/departures computed as the IDENTICAL
+  diff _feed_context_monitor receives (against the pre-update
+  _prev_member_set; includes chain re-arm re-arrivals, which are the
+  monitor's own event stream). All other ticks extend the open entry
+  (tick_end advances, dwell[action] += 1). This reads tex l.243's
+  "cadence that new relationships are created, dictated by salience"
+  through the events already in the build; pure value drift and
+  multiplicity-only changes do not open entries. Measured density at
+  1500 ticks: GC 889 entries (1.7x compression; GC attention churns
+  membership nearly every other tick), OW 360 (4.2x).
+
+R5-R2-3. SUCCESSOR PROVENANCE. ContextNode.successors is now a
+  MATERIALIZED VIEW maintained by EpisodicTimeline.record_step: both
+  learner write sites (step 6e; the re-arbitration episodic edge) now
+  route through the timeline, which performs the bit-identical
+  BetaCount observe (same key, same construction, same call-site
+  order) rounds 1-4 performed directly. derived_successor_counts()
+  recomputes the same tallies from entry adjacency alone (one
+  observation per entry-opening in-edge + dwell self-loops).
+  PRE-EXISTING QUIRK PRESERVED (deliberately, for value parity): a
+  successor write issued after a same-tick merge absorbed the source
+  node lands on the absorbed node's emptied successor dict and stays
+  parked there, invisible to reads (_transition_terms scans live
+  nodes) -- identical in the baseline build (r5t-base-* dumps show the
+  same parked rows, a=2). The timeline's adjacency honestly records
+  those steps, so the derived-view check counts parked rows. Minor
+  author-facing note, not remediated here: whether such writes should
+  redirect to the merge survivor is a spec 8.3 reading no round has
+  changed.
+
+R5-R2-4. DUMP BOUND. The in-memory timeline is complete (an entry is
+  ~40-1100 bytes; 50k ticks worst-case ~50k entries, trivially held).
+  ontology.json serializes the LAST 2000 entries plus n_entries /
+  n_serialized / first_serialized_index (EpisodicTimeline.DUMP_TAIL;
+  bounded-serialization choice sanctioned by the remediation brief).
+  1500-tick dumps are complete (889/889, 360/360); size cost GC
+  0.6M -> 1.6M, OW 6.7M -> 7.3M.
+
+R5-R2-5. JOURNAL SCOPE. Timeline appends are instance-first and never
+  journaled or rolled back -- exactly the provenance of the successor
+  edges they now source ("written immediately and unconditionally",
+  spec 0.5 as read since round 1). Entries reference context ids AS
+  COMMITTED AT WRITE TIME; merges never rewrite history -- readers
+  resolve through the context alias table at read time. That the
+  referenced nodes keep being sculpted/merged after the entry is
+  written is not a defect: it is the tex l.205 lossiness (ruling #10:
+  Contexts are shared sculpted structure; the episodic record is the
+  ordering plus the transforms).
+
+R5-R2-6. VALIDATION + PROBE RESULT (tmp_r5_timeline_probe.py; runs
+  r5t-base-{gc,ow}-1500-s1 pre-change vs r5t-tl-{gc,ow}-1500-s1 +
+  -det duplicates, seed 1, 1500 ticks). (A) stored successor counts
+  bit-identical to the pre-change baseline in BOTH gyms; stronger:
+  events.jsonl is BYTE-IDENTICAL base vs timeline build in both gyms
+  (every learner decision unchanged). (B) derived-from-adjacency ==
+  stored view: GC 1508 observations / 1 pooled key, OW 1530 / 49 keys,
+  exact (alias-resolved, parked rows included). (C) determinism:
+  duplicate-seed ontology.json byte-identical, both gyms. (D) lossy
+  reconstruction (GC, T=100): timeline entry 48 [100,102] references
+  context 3 -> resolves to context 1 (merged since); reconstructed
+  scene light = current sculpted mean 0.6417 vs 0.8000 actually
+  observed at T (day tick; the mean has been sculpted by later dusk/
+  night-adjacent commits); reconstruction lists 8 derived members of
+  which 6 were never committed at T (concepts 3,5,8,9,11,12 sculpted
+  in on other visits) -- the drapes-are-different phenomenon: the
+  reconstruction reflects the context's CURRENT sculpted state, not
+  the historical raw observation, which is the tex l.205 property the
+  brief asked to demonstrate.
+
+### Tex-consistency gate, round 5 pass 1 (adversarial gate agent;
+### report audits/tex-gate-round5-pass1.md; probe
+### tmp_r5_gate_ledgerprobe.py; 2026-08-01)
+
+R5-G-1. GATE FINDING (major, REMEDIATE; gate FAIL): ATTENDANCE-LEDGER
+  DOUBLE ACCOUNTING AT EVERY BIRTH. LC-4 declares "learner.py owns ALL
+  AttendanceLedger calls; acquisition.py and monitors.py must NOT call
+  the ledger, or events double-count" -- but acquisition.acquire_concept
+  (acquisition.py:323-325), acquisition.acquire_context (376-377),
+  monitors.rearbitrate bifurcation (monitors.py:604-605), and
+  merge.py:585-586 DO call on_created (+ on_first_binding), and the
+  learner then repeats on_created (learner.py:578 via _acquire_novelty,
+  814, 1329, 1445) and, for spawns, on_first_binding (learner.py:281,
+  871). Probe (tmp_r5_gate_ledgerprobe.py, GC 300 ticks): 10 of 10
+  acquired structures got on_created x2; founding-only structures got
+  on_first_binding x2. Effects vs the declared E4 mechanism: N1~ gets
+  +2 per birth and the first contribution's n1_held flag is destroyed
+  by the second _register (that unit can never be removed by second
+  attendance or merge re-accounting -- it only decays); att resets to
+  0, so singleton-mass removal is delayed one attendance; the founding
+  binding contributes n~ += 2 and two decay-clock advances. This
+  systematically inflates the reserved novelty mass p_new =
+  (N1~+1)/(n~+2) that ruling #12's comparison prices, at both tiers,
+  since round 1 (all call sites predate round 5; every prior run and
+  p_new measurement carries the bias). Remediation: make one side own
+  the calls (LC-4 as written: strip them from acquisition.py,
+  monitors.py, merge.py, keeping learner-side calls, including the
+  monitors.rearbitrate_context sites the learner does NOT duplicate --
+  those must then move learner-side too), then re-run the small-run
+  matrix before any launch.
+
+R5-G-2. GATE FINDING (minor, REMEDIATE or delete): the escape_locus
+  TIER-4 context-birth path (acquisition.py:591-596) is DEAD CODE in
+  the landed build (the learner births contexts directly in
+  _context_step and never passes "nu_context") and has drifted from the
+  live path: it calls acquire_context without scene_values/scene_deltas
+  (no row-6 scene seeding) and would double the ledger calls of R5-G-1
+  differently. Delete or align; a future caller would silently get the
+  degraded birth.
+
+R5-G-3. WAIVERS RECORDED BY THE GATE (author-facing; previously only in
+  audits/tex-fidelity-audit.md or the spec, not in this file):
+  (a) MEREOLOGY (ruling #2): no gym emits part-of/connected-to/
+      separate-from relation types (gridcreatures/objectworld/mule
+      relation registries are geometric only), and additive reification
+      (tex l.456-458) is not implemented (IC-13 L4 empty; pair_wealth
+      never accrued). The relation machinery is type-generic, so no
+      mechanism misrepresents the tex; the COVERAGE gap means the
+      experiment cannot exercise ruling #2. Author to ratify as
+      out-of-scope for this experiment (consistent with the
+      2026-08-01 scope directive) or require a mereology-bearing gym.
+  (b) PREDICTION FALLBACK LADDER: rungs L5 (sculpted WORLD_PRIOR type)
+      and L6 (persistence transform) are tex-absent structures; spec
+      7.2 itself marks persistence AUTHOR-RULING-REQUIRED as a named
+      primitive. Threshold-free and evidence-gated (trigger = graph
+      emptiness only); construction recorded in IC-P2/IC-P3.
+  (c) SUCCESSOR TRANSITION SMOOTHING, honest reading (rulings #4/#7
+      screen): P_trans(K) = a_(act,K)/(sum a + 1) (IC-19b) normalizes
+      per-successor Beta counts into a Dirichlet-multinomial-LIKE
+      predictive over successor identities. Reading recorded: this is
+      an aggregation of the tex l.355 per-successor episodic edges over
+      rival STRUCTURES (like the ledger priors), not a categorical
+      value law on a feature; no Dirichlet state exists; values remain
+      NG-only. Also: the l.355 edge is drawn as a ValueEdge in the tex
+      but carries only a presence Beta here (no value law named for an
+      action edge). Author may ratify or rename.
+  (d) PER-INSTANCE EDGE COLLAPSE: tex l.348-349/353 draw Concept
+      -dashrightarrow-> FeatureGroup, FeatureGroup ~> Feature, and
+      source FG ~> Transform ~> destination FG as sculpted edges;
+      the build stores InstanceRecords (raw FeatureMaps +
+      transform_outcomes, FIFO 64) and type-level channels instead
+      (fidelity audit Q-A "RESTRUCTURED, behavior preserved").
+      Timeline entries aggregate observed transforms per
+      (concept, channel) -> [n, sum_delta] within a span (R5-R2-1)
+      rather than per instance pair. Ratify the representation or
+      require literal per-instance edges.
