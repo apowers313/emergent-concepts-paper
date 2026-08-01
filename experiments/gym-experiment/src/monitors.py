@@ -630,6 +630,12 @@ def _materialize_context_from_shadow(shadow: Any, ontology,
     from .graph import ContextNode
     kid = ontology.new_context_id()
     node = ContextNode(context_id=kid)
+    # Action-provenance tag one level up (spec E8; round 4): supports
+    # the context-merge fresh-evidence rule (a split-created pair is
+    # never near-spawn tested against its parent).
+    node.provenance = "split"
+    node.provenance_counterpart = parent_id
+    node.provenance_tick = tick
     for cid, counts in shadow.ladders.items():
         rid = ontology.resolve(cid)
         node.member_ladders.setdefault(rid, [counts])
@@ -671,7 +677,10 @@ def rearbitrate_context(monitor: Any, ontology, background: Background,
     from .interfaces import ContextRearbitration
     ctxmod = _ctx()
     record = list(monitor.record)
-    k0 = ontology.resolve(monitor.context_id)
+    # BUG-11 fix (round 4): the fired CONTEXT id resolves through the
+    # context alias table, never the concept table (the round-3 k0
+    # site silently rewrote context ids after concept mega-merges).
+    k0 = ontology.resolve_context(monitor.context_id)
     ledger = ontology.context_ledger
     p_new = ledger.p_new()
 
@@ -724,11 +733,18 @@ def rearbitrate_context(monitor: Any, ontology, background: Background,
             "S_shadow %.3f > S_incumbent %.3f; monitor wealth %.3f nats "
             "over %d events at firing"
             % (s_shadow, s_incumbent, monitor.W, monitor.n_events))
-        return ContextRearbitration(
+        rearb = ContextRearbitration(
             tick=tick, chain_id=monitor.chain_tag, verdict="bifurcate",
             from_context=k0, to_context=node.context_id,
             s_incumbent=s_incumbent, s_winner=s_shadow,
             s_shadow=s_shadow, certificate=certificate)
+        # Private attrs (MM-11 pattern; not serialized): the strongest
+        # rival at this re-arbitration is by construction the most
+        # confusable existing context -- the near-spawn merge partner
+        # for the detector birth route (round 4, IC-F1-20(v)).
+        rearb._best_rival_id = best_rival
+        rearb._best_rival_score = best_rival_score
+        return rearb
 
     # RETAIN: the anti-absorption backstop is enacted by terminal-wealth
     # commit gating on the chain tag at episode commit (whole-chain

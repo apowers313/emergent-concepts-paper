@@ -426,6 +426,24 @@ class ContextRearbitration(EventRecord):
 
 
 @dataclass
+class ContextMergeEvent(EventRecord):
+    """Round 4: context-merge backstop outcome MERGE (spec 8.3 one
+    level up, IC-F1-20(v) promoted to required by the round-3 audit).
+    DELIBERATELY a distinct ev tag from the concept-tier "merge":
+    analysis.py builds its concept alias map from "merge" events, and
+    context ids collide numerically with concept ids (the BUG-11
+    lesson applied to the event stream). route: near_spawn | confusion."""
+
+    ev: ClassVar[str] = "context_merge"
+    survivor_id: int = 0
+    absorbed_id: int = 0
+    lam: float = 0.0
+    theta_m: float = 0.0
+    eta: float = 0.0
+    route: str = "near_spawn"
+
+
+@dataclass
 class TickSummary(EventRecord):
     """arch 3.1 tick_summary; emitted once per tick, always."""
 
@@ -444,7 +462,8 @@ ALL_EVENT_TYPES: tuple[type, ...] = (
     MonitorFired, Rearbitration, Bifurcation, MergeEvent, RollupFired,
     SplitEvent, ContextMonitorFired, TickSummary,
     ContextRearbitration,  # round-3 F1-A addition (17th; IC-F1 series)
-)  # the 16 of arch 3.1 + the F1-A context rearbitration event
+    ContextMergeEvent,  # round-4 context-merge backstop (18th)
+)  # the 16 of arch 3.1 + F1-A context rearbitration + context merge
 
 
 # =========================================================================

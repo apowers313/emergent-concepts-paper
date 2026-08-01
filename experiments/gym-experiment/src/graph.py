@@ -126,7 +126,11 @@ class ContextNode:
       tick-to-tick delta. Keyed by feature type, NEVER by concept, so no
       Concept-Context membership edge exists (ruling #11 untouched); the
       species generalizes the Context ~> Significance ValueEdge of spec
-      4.1 (author-ruling ask (i), f1-evaluation.md)."""
+      4.1 (author-ruling ask (i), f1-evaluation.md).
+    provenance / provenance_counterpart / provenance_tick (round 4,
+      R4-F1): the action-provenance tag (spec E8) one level up,
+      supporting the fresh-evidence rule for the context-merge backstop
+      (IC-F1-20(v)); detector bifurcation stamps "split"."""
 
     context_id: int
     member_ladders: dict[int, list[BetaCount]] = field(default_factory=dict)
@@ -135,6 +139,9 @@ class ContextNode:
     significance: Optional[ValueEdge] = None
     scene_edges: dict[str, ValueEdge] = field(default_factory=dict)
     scene_delta_edges: dict[str, ValueEdge] = field(default_factory=dict)
+    provenance: str = "spawn"  # spawn | split | merge (spec E8 tag)
+    provenance_counterpart: Optional[int] = None
+    provenance_tick: int = 0
     alias_of: Optional[int] = None
 
 
@@ -477,6 +484,42 @@ class AttendanceLedger:
                                + self._decayed(ent[0], ent[1]))
                 surv_ent[1] = self.clock.events
 
+    def merge_context_bucket(self, survivor_ctx: int,
+                             absorbed_ctx: int) -> None:
+        """Context-MERGE re-accounting for the per-context sub-ledgers
+        (round 4, context-merge backstop): the absorbed CONTEXT's
+        localization bucket (n~_X, N1~_X, and every per-structure
+        a~_{C,X}) pools into the survivor context's bucket, preserving
+        the invariant sum_C a~_{C,X} = n~_X per context; n1_ctx
+        attributions repoint. Called on the ledger whose _contexts dict
+        is keyed by the merged context ids (the CONCEPT ledger; the
+        context ledger's own structure-count re-accounting is the
+        ordinary merge_reaccount)."""
+        absorbed = self._contexts.pop(absorbed_ctx, None)
+        if absorbed is None:
+            return
+        surv = self._context_entry(survivor_ctx)
+        surv["n_raw"] = (self._decayed(surv["n_raw"], surv["n_stamp"])
+                         + self._decayed(absorbed["n_raw"],
+                                         absorbed["n_stamp"]))
+        surv["n_stamp"] = self.clock.events
+        surv["n1_raw"] = (
+            max(0.0, self._decayed(surv["n1_raw"], surv["n1_stamp"]))
+            + max(0.0, self._decayed(absorbed["n1_raw"],
+                                     absorbed["n1_stamp"])))
+        surv["n1_stamp"] = self.clock.events
+        for sid, ent in absorbed["a"].items():
+            surv_ent = surv["a"].get(sid)
+            if surv_ent is None:
+                surv["a"][sid] = ent
+            else:
+                surv_ent[0] = (self._decayed(surv_ent[0], surv_ent[1])
+                               + self._decayed(ent[0], ent[1]))
+                surv_ent[1] = self.clock.events
+        for entry in self._structures.values():
+            if entry.get("n1_ctx") == absorbed_ctx:
+                entry["n1_ctx"] = survivor_ctx
+
     # -- dump (for Ontology.dump) ----------------------------------------
 
     def _dump(self) -> dict:
@@ -555,7 +598,12 @@ class Ontology:
         self._next_context_id = 1
 
     def resolve(self, concept_id: int) -> int:
-        """Follow alias pointers to the surviving node (spec 8.3)."""
+        """Follow CONCEPT alias pointers to the surviving node (spec
+        8.3). CONCEPT ids only: concept and context ids are allocated by
+        separate counters and collide numerically, so passing a context
+        id here silently rewrites it to an unrelated concept's survivor
+        (round-3 BUG-11, 11.4% phantom context commits on GC s1) --
+        context ids go through resolve_context()."""
         seen: set[int] = set()
         while True:
             node = self.concepts.get(concept_id)
@@ -565,6 +613,22 @@ class Ontology:
                 return concept_id
             seen.add(concept_id)
             concept_id = node.alias_of
+
+    def resolve_context(self, context_id: int) -> int:
+        """Follow CONTEXT alias pointers to the surviving context node
+        (BUG-11 fix, round 4). Contexts alias only through the
+        context-merge backstop (spec 8.3 one level up, IC-F1-20(v));
+        before any context has merged this is the identity, which is
+        exactly the correct resolution the round-3 audit prescribed."""
+        seen: set[int] = set()
+        while True:
+            node = self.contexts.get(context_id)
+            if node is None or node.alias_of is None:
+                return context_id
+            if context_id in seen:  # defensive: aliasing never cycles
+                return context_id
+            seen.add(context_id)
+            context_id = node.alias_of
 
     def live_concepts(self) -> list[Concept]:
         """All non-alias concepts (reference full-scan candidate set,

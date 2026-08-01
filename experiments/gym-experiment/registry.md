@@ -70,9 +70,55 @@ reopened for a materially new mechanism, invariant, or construction.
 - A-5 downgraded to DORMANT/WATCH. A-1 churn is CONDITIONAL on BUG-6 until
   localization is built and OW re-measured (round 3).
 
+### Round-3 evidence (2026-08-01; audits/round3-audit-*.md)
+- BUG-6 localization VERIFIED: OW churn treadmill dead (novelty wins/individual
+  3.0 -> 0.58-0.60; redundant spawns 66-70% -> 3%; creation flat; p_new off the
+  ceiling; EXPLOSION verdict OK; concepts/individuals 0.56). A-1 CLOSED.
+- F1-A VERIFIED where uncontaminated: day/night context born by bifurcation
+  within ~300 ticks in ALL GC seeds; shared-evidence cancellation confirmed
+  (incumbent wall 27-42 nats absent from W; fires at W 8.6-10.2 vs 6.91
+  boundary); round-2 GC lock broken every seed. Seed s3 (uncontaminated by
+  BUG-11) MEETS the cure criteria; s1/s2 late-run context churn traced to
+  BUG-11 phantom commits (11.4%/3.6%) -- bug-driven, NOT architectural.
+- Kind ARI beats appearance k-means for the FIRST time: GC s1 0.620 vs 0.592,
+  s4-50k 0.653 vs 0.581 (rising within-run); channel-matched prediction beats
+  persistence in ALL SIX runs; OW bold share 12% -> 75-81% at 0.97 success.
+- OW context tier WORSENED (392-397 contexts / 6 types): detector births with
+  NO context-merge backstop; conditional on BUG-11/12; backstop (IC-F1-20(v))
+  promoted to REQUIRED.
+- GC s4 50k is the first single artifact consistent with the full mission
+  criterion; claim does not yet survive the seed matrix.
+- NEW BUGS: BUG-11 cross-tier alias resolution (concept alias table applied to
+  context ids; phantom/wrong-context commits; drives GC late churn). BUG-12
+  concept merges/bifurcations never re-key context-tier member ladders /
+  pooled relations / (C,K) transform keys (erodes oldest contexts, feeds
+  detector false evidence). BUG-10 (candidate, confirmed silent): concept-tier
+  journal rollback a no-op in all rounds. Hygiene: r3-ow-20k-s2 completed but
+  never analyzed. Analysis: UNUSABILITY clause ignores context-tier fires;
+  light-channel criterion nearly unwinnable as built (transition ticks need
+  separate scoring).
+- ROUND-2 AUDIT CORRECTION: the "-log Z_mix grows with ontology mass" monitor
+  tax does NOT exist in code (normalized challenger masses; z_mix = 3 - p_new
+  ~ 1 nat/event, all rounds). A-4 starvation re-attributed to CHAIN LENGTH
+  (GC chains median 2 commits under ~0.4 tracking continuity). OW monitors now
+  engage (160-165 fires/run, first rollup/splits). Raw-vs-normalized mixture
+  masses = genuine open spec reading (AUTHOR-FACING).
+- NEW DEFECT (conditional, author-facing): ABSORPTION COMPLEX -- localized
+  priors are rich-get-richer in a~_{C,X}; broad-edge attractor concepts absorb
+  starved views (wrong-kind commits to ~29% late; purity 0.974 -> 0.849);
+  contaminated stores flip merge Lambda into cross-kind big-store merges.
+  Rests on the localized-prior FORM (spec names localization, writes no
+  per-structure formula). Re-measure after BUG-11/12.
+- NEW (author-facing): LOCALIZATION HORIZON -- per-context masses decay on the
+  shared global attendance clock; a context inactive ~100 events loses all
+  local mass; cross-tenure in-context recall unprotected.
+
 ## Architectural-defect ledger (design-level; no tuned counterweights allowed)
 
-- A-2 CONTEXT ACQUISITION UNREACHABILITY (OD-3) -- CONFIRMED on valid runs.
+- A-2 CONTEXT ACQUISITION: GC lock face CURED by F1-A (round 3, verified);
+  GC late-run churn = BUG-11, not architecture. OW explosion face OPEN,
+  conditional on BUG-11/12 fixes + the REQUIRED context-merge backstop
+  (IC-F1-20(v)). Original round-1 finding, for history:
   Driving quantity identified: incumbent context score grows O(m^2 x
   relation-types) per snapshot via the pairwise relation-value sum (+172->+280
   nats measured) while S(nu_K) = log p_new|prev stays -5..-9; situation types
@@ -80,12 +126,13 @@ reopened for a materially new mechanism, invariant, or construction.
   context; context score carries no scene-level discriminating term; context
   monitor cannot cure it (re-runs same argmax; per-tenure dedup freezes wealth
   at -0.36 in an endless tenure). Independent design exploration OPEN (F1.x).
-- A-1 novelty re-acquisition churn under appearance drift: individuals
-  re-acquired ~5x each. PARTLY explained by BUG-1; residual unknown until
-  reruns. Status: RE-TEST AFTER BUGFIX.
-- A-3 fragmentation without consolidation (GC): parallel concepts per
-  interchangeable individual never merge; kind ARI loses to k-means. PARTLY
-  BUG-1; kind-tier question below. Status: RE-TEST AFTER BUGFIX.
+- A-1 novelty re-acquisition churn: CLOSED round 3 (cured by spec 8.2(i)
+  prior localization + BUG-7 gym fix; novelty wins/individual 3.0 -> 0.58).
+- A-3 fragmentation without consolidation: impossibility claim RETIRED round
+  3 (same-kind big-store merges pass; kind ARI beats k-means 2/4 GC runs).
+  Re-scoped: absorption-gated kind recovery, seed-fragile. Watch: gc-s4
+  terminal window-ARI dip; s3 cross-kind big-store merges from contaminated
+  stores.
 - A-5 merge-boundary procyclicality: theta_m = log(1/p_new) -> 0 exactly when
   p_new -> 1 (brake weakest during spawn bursts; spec 8.3 gap 1 declared
   unanalyzed). Status: OPEN EMPIRICAL QUESTION after BUG-1 fix.
@@ -132,6 +179,21 @@ reopened for a materially new mechanism, invariant, or construction.
     listed in f1-evaluation.md (scene edges, bifurcation birth route, alpha
     per chain, bucket width, merge backstop).
 
+- F2 (kind/abstraction tier): CLOSED BY AUTHOR SCOPE RULING 2026-08-01 --
+  "kind acquisition" is part of ABSTRACTION, not acquisition; in scope for the
+  theory, OUT of scope for this experiment. Do not implement; do not relaunch.
+  The four blind design proposals (proposals/f2-*.md) are retained as
+  theory-side material only; adjudication was stopped before evaluation.
+  Notable for the author: all four designers independently converged on kind
+  birth as a THIRD VERDICT of the spec-8.3 merge arbitration (full pool vs
+  separate vs partial pool = parent with shared structure + overriding
+  children). Consequence for verdicts: OW FRAGMENTATION-vs-kinds and
+  linear-scan UNUSABILITY are re-scoped to REPORTED PHENOMENA (they measure
+  out-of-scope machinery); in-scope explosion checks use the OD-1 individuals
+  denominator.
+
 ## Blocked-route ledger
 
-(none yet)
+- Kind/abstraction tier (any mechanism): OUT OF EXPERIMENT SCOPE by author
+  ruling 2026-08-01. Not blocked on merit; blocked on scope. Reopen only if
+  the author widens scope.

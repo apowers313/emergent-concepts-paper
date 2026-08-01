@@ -195,15 +195,25 @@ class ContextMatcher:
         no edges for this action -> ({}, 0.0): no structure, no term."""
         if previous_context is None:
             return {}, 0.0
-        prev_id = self.ontology.resolve(previous_context)
+        # BUG-11 fix (round 4): context ids resolve through the CONTEXT
+        # alias table, never the concept table.
+        prev_id = self.ontology.resolve_context(previous_context)
         prev = self.ontology.contexts.get(prev_id)
         if prev is None:
             return {}, 0.0
-        masses = {
-            succ: bc.a
-            for (act, succ), bc in prev.successors.items()
-            if act == previous_action
-        }
+        # Successor ids resolve through the context alias table too;
+        # edges pointing at merged-away successors pool onto the
+        # survivor, one innate unit retained per pooled group (the spec
+        # 8.3 counts-add convention; round 4).
+        masses: dict[int, float] = {}
+        for (act, succ), bc in prev.successors.items():
+            if act != previous_action:
+                continue
+            succ = self.ontology.resolve_context(succ)
+            if succ in masses:
+                masses[succ] += bc.a - 1.0
+            else:
+                masses[succ] = bc.a
         if not masses:
             return {}, 0.0
         total = sum(masses.values()) + 1.0  # one unit of escape mass
@@ -263,9 +273,16 @@ class ContextMatcher:
         valence: float,
         scene_values: Optional[dict[str, float]] = None,
         scene_deltas: Optional[dict[str, float]] = None,
-    ) -> tuple[Optional[int], float, float, int]:
+    ) -> tuple[Optional[int], float, float, int,
+               Optional[int], Optional[float], Optional[int],
+               Optional[float]]:
         """Returns (winning context id or None if nu_K won, winning
-        score, novelty score, n_candidates_scored) (spec 4.1).
+        score, novelty score, n_candidates_scored, best_existing_id,
+        best_existing_score, second_existing_id, second_existing_score)
+        (spec 4.1; the trailing four support the round-4 context-merge
+        backstop -- best existing = the near-spawn merge partner when
+        nu_K wins, spec 8.3's argmax runner-up one level up; top two
+        both beating s_nu = a context-tier confusion event).
 
         S(K) = prior + transition + sum w_count + sum relation LLRs
              + sum scene value/delta terms          (F1-A part A)
@@ -279,7 +296,7 @@ class ContextMatcher:
         p_new_global = ledger.p_new()
         if previous_context is not None:
             p_new_prev = ledger.p_new_in_context(
-                self.ontology.resolve(previous_context))
+                self.ontology.resolve_context(previous_context))
         else:
             p_new_prev = p_new_global
 
@@ -289,7 +306,7 @@ class ContextMatcher:
         scene_values = scene_values or {}
         scene_deltas = scene_deltas or {}
 
-        prev_resolved = (self.ontology.resolve(previous_context)
+        prev_resolved = (self.ontology.resolve_context(previous_context)
                          if previous_context is not None else None)
         candidate_ids = sorted(
             kid for kid, node in self.ontology.contexts.items()
@@ -301,6 +318,8 @@ class ContextMatcher:
 
         best_id: Optional[int] = None
         best_score = -math.inf
+        second_id: Optional[int] = None
+        second_score: Optional[float] = None
         n_scored = 0
         for kid in candidate_ids:
             node = self.ontology.contexts[kid]
@@ -312,16 +331,23 @@ class ContextMatcher:
             score += self._scene_terms(node, scene_values, scene_deltas)
             n_scored += 1
             if score > best_score:
+                second_id, second_score = best_id, (
+                    best_score if best_id is not None else None)
                 best_score = score
                 best_id = kid
+            elif second_score is None or score > second_score:
+                second_id, second_score = kid, score
 
         s_nu = (math.log(p_new_prev)
                 + math.log(1.0 + abs(valence) / self.v0)
                 + escape)
 
+        best_out = best_score if best_id is not None else None
         if best_id is not None and best_score >= s_nu:
-            return best_id, best_score, s_nu, n_scored
-        return None, s_nu, s_nu, n_scored
+            return (best_id, best_score, s_nu, n_scored,
+                    best_id, best_out, second_id, second_score)
+        return (None, s_nu, s_nu, n_scored,
+                best_id, best_out, second_id, second_score)
 
 
 # =========================================================================
@@ -761,10 +787,14 @@ class ContextMonitor:
         # Successor challengers at frozen tempered ledger masses.
         node = ontology.contexts[context_id]
         ledger = ontology.context_ledger
+        # BUG-11 fix (round 4): successor CONTEXT ids resolve through
+        # the context alias table, never the concept table.
         succ_ids = sorted({
-            ontology.resolve(succ) for (_act, succ) in node.successors
-            if ontology.resolve(succ) != context_id
-            and ontology.contexts.get(ontology.resolve(succ)) is not None})
+            ontology.resolve_context(succ)
+            for (_act, succ) in node.successors
+            if ontology.resolve_context(succ) != context_id
+            and ontology.contexts.get(
+                ontology.resolve_context(succ)) is not None})
         # m_j = (a~_j + 1), the tempered ledger mass, frozen now
         # (spec 6.1; ledger._a_eff is the decayed floored a~, IC-F1-10).
         self.rival_masses: dict[int, float] = {

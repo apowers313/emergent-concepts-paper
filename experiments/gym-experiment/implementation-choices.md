@@ -2264,3 +2264,267 @@ R3-F4. SMOKE EVIDENCE (this build; runs/f1a-gc-800-s1,
   - Context events well-formed: context_monitor_fired /
     context_rearbitration / context_acquired serialize with the new
     fields; analysis.py ignores the new tag without error.
+
+## Round 3 (run owner: gridcreatures 50k seed 4; 2026-08-01)
+
+R3-GC4-1. RUN IDENTITY. Run id r3-gc-50k-s4 (runs/r3-gc-50k-s4), kept
+  distinct from the round-1 and round-2 seed-4 dirs so their evidence
+  stays auditable. Command: setsid nohup python3 -m src.harness --gym
+  gridcreatures --ticks 50000 --seed 4 --run-id r3-gc-50k-s4 (detached
+  per the round-2 I-R2-b lesson; console log
+  runs/r3-gc-50k-s4-console.log). PYTHONHASHSEED not pinned: the
+  round-3 verifier's determinism check (r3v-det-* pairs) showed
+  byte-identical artifacts across hash seeds 17 vs 4242, so pinning is
+  not load-bearing; recorded rather than silently assumed.
+
+R3-GC4-2. STRUCTURED-SUMMARY DERIVATIONS (reporting only, no learner
+  code touched; probe tmp_r3_gc50ks4_probe.py, conventions inherited
+  from R2-GC2-1/R2-GC4-1). (i) bold = rungs L1+L2 over RESOLVED
+  (confirmed|failed; expired excluded per IC-18) channels, rung joined
+  via (emit tick + 1, chain_id). (ii) Quarter prediction successes
+  from the analysis cumulative block (prediction_first_quarter /
+  prediction_final_quarter). (iii) creation_first_2k / creation_last_2k
+  = novelty_won counts in observed ticks [1,2000] and (48000,50000].
+  (iv) distinct_individuals = distinct truth-token object_ids (the
+  literally-attended set); the analysis verdict denominator
+  distinct_individuals_attended also recorded where it differs.
+
+R3-GC4-3. NEW ROUND-3 FIELD DEFINITIONS (context tier / F1-A cure
+  criteria; same probe). (a) context_bifurcations = count of
+  context_rearbitration events with verdict == "bifurcate" (the
+  detector-route context births/splits); context_acquired total and
+  argmax-route births reported alongside. (b) "context count STABLE
+  3-6" judged on BOTH final n_contexts and the count of distinct
+  contexts actually committed in context_matched over the last
+  quarter (effective contexts), since dead contexts can inflate the
+  nominal count. (c) "detector fires falling" judged on
+  context_monitor_fired counts per 5000-tick block. (d) "light-channel
+  prediction >= persistence" from the cumulative row's
+  prediction_final_quarter.by_type.light vs
+  baselines.persistence.per_channel.light.success_final_quarter (the
+  BUG-9/IC-32 per-channel fair test, not the aggregate clause).
+  (e) p_new / p_new_ctx trajectory sampled from tick_summary every
+  5000 ticks (localization-cure reporting).
+
+## Round 3 (run owner: r3-gc-20k-s3; GC 20k seed 3 rerun; 2026-08-01)
+
+RO-GC3-1. Launch: setsid-detached `python3 -m src.harness --gym
+  gridcreatures --ticks 20000 --seed 3 --run-id r3-gc-20k-s3` with
+  PYTHONHASHSEED=0 pinned (determinism verified hash-seed-insensitive in
+  r3v-det pairs; pinning is belt-and-braces, not load-bearing).
+  Console log runs/r3-gridcreatures-s3.log. Completed 20000/20000 in
+  216 s wall; analysis run separately (runs/r3-gc-20k-s3-analysis.log).
+
+RO-GC3-2. Probe tmp_r3_gc20k_s3_probe.py re-derives creation counts,
+  context birth ticks, rearbitration verdicts and p_new trajectories
+  from events.jsonl. NOTE: its "bifurcations" field double-counts (a
+  concept rearbitration verdict=bifurcate always co-emits a bifurcation
+  event; 4+4=8). The correct concept-tier bifurcation count is 4
+  (report.md structure count), verified by tag-split recount. Context
+  bifurcations = context_rearbitration verdict=bifurcate = 1 (tick 23).
+
+RO-GC3-3. Bold prediction share/success reported as L1+L2 over all
+  scored channels from the report's per-rung cumulative row:
+  (236416+1421)/241366 = 0.985 share at weighted success 0.964.
+
+## Round 3 (run owner: gridcreatures 20k seed 2; 2026-08-01)
+
+R3-GC2-1. RUN IDENTITY. Launched detached without --run-id, so the
+  harness auto-named the dir: runs/gridcreatures-s2-t20000-20260801-
+  074238 (console log runs/r3-gridcreatures-s2.log, empty on a clean
+  run). Distinct by timestamp from the round-1/round-2 seed-2 dirs.
+  Command: setsid nohup python3 -m src.harness --gym gridcreatures
+  --ticks 20000 --seed 2. Completed 20000/20000 in 169.7 s wall
+  (198.5 t/s first window, 108.8 t/s last; 7 sibling round-3 runs
+  shared the machine, so per-window t/s reflects contention, not
+  learner slowdown -- candidate set stayed 13-19 mean).
+
+R3-GC2-2. STRUCTURED-SUMMARY DERIVATIONS (reporting only; probe
+  tmp_r3_gc_s2_probe.py; conventions inherited from R2-GC2-1 and
+  R3-GC4-2). (i) bold = rungs L1+L2 over resolved non-expired
+  channels, rung recovered by the analysis join (latest
+  prediction_emitted per chain_id). (ii) creation_first_2k /
+  creation_last_2k = novelty_won event counts in ticks [1,2000] and
+  (18000,20000] (18 and 5), matching the sibling convention; the
+  report's per-window "new concepts" column sums higher (45) because
+  it counts a different event mix. (iii) distinct_individuals = the
+  EXPLOSION verdict denominator (6112 distinct individuals attended).
+  (iv) context_bifurcations = context_rearbitration events with
+  verdict=bifurcate (1); context_monitor_fired total 116.
+  (v) channels_beating_persistence read from the report per-channel
+  final-quarter rows (BUG-9 fair test), moving channels only.
+
+R3-GC2-3. F1-A CURE-CRITERIA READING (numbers, not judgment calls):
+  windowed context ARI from metrics.jsonl context_matching.ari is the
+  instrument for "3-6 stable contexts with ARI > 0.5" because the
+  cumulative ARI (0.198) mixes two regimes: windows 0-12 hold 3-5
+  matched contexts at ARI 0.60-0.88 (criterion met mid-run), windows
+  13-18 collapse to ~0.0 with context births accelerating (11 -> 24
+  acquired) and a detector flare (40 fires in window 16), window 19
+  recovers to 0.825. Verdict mix 113 reassign / 2 retain / 1
+  bifurcate. Recorded as late-run context churn, not lock: the
+  round-2 A-2 GC signature (1 effective context, ARI 0.000 always)
+  is gone on this seed.
+
+## Round 3 (runner: r3-gridcreatures-s1; 2026-08-01)
+
+R3-RUN-GC1. RUN CONVENTIONS for runs/r3-gridcreatures-s1 (GC, 20k ticks,
+  seed 1, detached setsid launch; harness defaults otherwise; analysis =
+  python3 -m src.analysis, unmodified). Reporting choices for the
+  structured summary returned to the orchestrator:
+  - wall_seconds = sum of timing.jsonl window seconds (162.7); excludes
+    analysis time.
+  - creation_first_2k / creation_last_2k = novelty_won events with
+    tick <= 2000 / tick > 18000 (13 / 2).
+  - monitor_fired = CONCEPT-tier monitor_fired count (2); the F1-A
+    context detector's 87 fires are reported separately in anomalies
+    (they are a different mechanism and the summary schema has one
+    field).
+  - context_bifurcations = context_rearbitration events with verdict
+    bifurcate (1); note context_acquired total is 20 (argmax
+    zero-overlap births + the bifurcation birth both emit
+    context_acquired per IC-F1-1).
+  - bold prediction = rungs L1+L2 over scored channels (share 0.990,
+    success 0.967), same convention as the round-2 audits.
+  - Top-concept-share cross-check: the COLLAPSE line's 0.758 is the
+    end-label (post-merge alias) share of the merged fuzzit
+    super-concept; cumulative per-commit top share is 0.318, last-window
+    0.544; fuzzit alone is 64% of commit mass, so 0.758 is
+    concentration of the dominant kind's mass, not cross-kind collapse.
+
+## Round 3 (runner: r3-objectworld-s1-t20000; OW 20k seed 1; 2026-08-01)
+
+R3-RUN-OW1. RUN CONVENTIONS for runs/r3-objectworld-s1-t20000 (OW, 20k
+  ticks, seed 1, detached setsid launch with explicit
+  --run-id r3-objectworld-s1-t20000; harness defaults otherwise;
+  analysis = python3 -m src.analysis, unmodified; field probe
+  tmp_r3_ow20k_s1_extract.py plus an inline ev-counter). Reporting
+  choices for the structured summary returned to the orchestrator,
+  matching R3-RUN-GC1 conventions:
+  - wall_seconds = sum of timing.jsonl window seconds (2242.0);
+    excludes analysis time. Run completed 20000/20000 with a clean
+    ontology dump (no SIGTERM; 37.4 min, under the 3-hour cap).
+  - creation_first_2k / creation_last_2k = report per-window "new
+    concepts" for windows 0-1 / 18-19 (64+56=120 / 48+41=89), i.e.
+    novelty_won counts by tick bucket.
+  - concept_count = final n_concepts 778 (verdict-line denominator);
+    the matching table's "clusters used" 720 is concepts that ever
+    matched a commit.
+  - context_count = context_acquired total 397; 326 of them ever
+    matched (report context line). Truth reference = 6 situation
+    types.
+  - monitor_fired = CONCEPT-tier monitor_fired count (160); the F1-A
+    context detector's 1206 fires are reported in anomalies (single
+    schema field, two mechanisms).
+  - context_bifurcations = context_rearbitration verdict=bifurcate
+    count (264; verdicts 346 retain / 596 reassign / 264 bifurcate).
+  - bold prediction = rungs L1+L2 over cumulative scored channels
+    (share (282510+18134)/371979 = 0.808, weighted success 0.978),
+    same convention as the round-2 audits.
+  - p_new trajectory read from event-stream p_new samples, 5k-tick
+    quarter means 0.260/0.218/0.172/0.278 (round 2: saturated ~0.5);
+    p_new_ctx quarter means 0.521/0.418/0.394/0.385.
+  - Context-detector fire trend = context_monitor_fired per 1k window;
+    first-5-window mean 74.4 vs last-5-window mean 69.8 (flat, NOT
+    falling; spikes 134 at w16).
+
+## Round 3 (run owner: r3-ow-20k-s3; objectworld 20k seed 3; 2026-08-01)
+
+R3-RUN-OW3-1. LAUNCH/POLL PROTOCOL. Detached via setsid nohup with
+  explicit --run-id r3-ow-20k-s3 (console at runs/r3-ow-20k-s3-console.log);
+  polled by pid liveness + timing.jsonl. Completed 20000/20000 ticks in
+  2437 s wall (~40.6 min), no truncation. CAVEAT for cross-round wall
+  time / t/s comparisons: SIX sibling round-3 runs (OW s1/s2, GC
+  20k s1/s2/s3, GC 50k s4) ran concurrently on the same machine, so
+  absolute ticks_per_sec (38.7 -> 5.0) understates single-run speed;
+  the within-run DECAY and mean-candidates growth (58 -> 795) are the
+  valid usability signals.
+R3-RUN-OW3-2. REPORTING DEFINITIONS (summary fields; probe
+  tmp_r3_ow20k_s3_extract.py, output runs/r3-ow-20k-s3-extract.json):
+  creation_first_2k / last_2k = sum of concept_creation over the 1k
+  metrics windows fully inside the first / last 2000 ticks (137 / 63);
+  bold = L1+L2 cumulative from the report rung table (share 0.7458,
+  success 0.9712); context_bifurcations = context_rearbitration events
+  with verdict "bifurcate" (245 of 1445 fires; 853 reassign, 347
+  retain); distinct individuals = analysis cumulative summary
+  distinct_individuals_attended (1431); channels_beating_persistence =
+  final-quarter per-channel rows (IC-2 confirm / IC-29 baseline), the
+  BUG-9 primary citation; context_ari = cumulative headline context
+  ARI (0.055), window ctx ARI range 0.22-0.72 reported separately.
+
+## Round 3 (metrics auditor: round3-audit-metrics.md; 2026-08-01)
+
+R3-AUD-M1. PROBE CONVENTIONS (tmp_r3_audit_metrics_probe2.py, output
+  runs/r3-audit-metrics-probe2.json). (i) The FINAL line of each
+  metrics.jsonl is the cumulative row, not a 1k window; windowed lists in
+  the probe output therefore carry it as their last element and every
+  trend claim in the audit uses only the true windows. (ii) "Effective
+  contexts, last quarter" = distinct context ids in context_matched
+  events with tick > 3/4 * ticks (dead nominal contexts excluded),
+  extending R3-GC4-3(b) to a re-derived number. (iii) Quarter buckets
+  for context acquisitions / detector fires = event-tick quarters of the
+  configured run length (5k at 20k, 12.5k at 50k).
+R3-AUD-M2. F1-A CURE-CRITERIA READINGS. "3-6 stable contexts" judged on
+  nominal n_contexts trajectory AND acquisition-by-quarter AND effective
+  contexts (a run whose count quadruples with half its births in Q4 is
+  not "stable" even if the effective set stays small). "Context ARI >
+  0.5 non-decreasing" judged on the CUMULATIVE headline for the > 0.5
+  clause and windowed context_matching.ari for the non-decreasing
+  clause; gc-s3 is recorded as near-pass (windowed >= 0.496 in 16/20
+  windows, cumulative 0.431), not pass. "Detector fires falling" =
+  fires-by-quarter trend, matching R3-GC4-3(c) at coarser grain.
+R3-AUD-M3. r3-ow-20k-s2 (complete ticks, NO metrics.jsonl/report.md --
+  analysis never ran) is used as events-level consistency evidence only
+  (novelty 849, contexts 362, monitor fires 164, merges 206) and its
+  silent omission from the round-3 matrix is flagged as an
+  evidence-hygiene defect, not treated as a missing seed.
+R3-AUD-M4. OW context-birth route split derived from event counts:
+  detector-route births = context_rearbitration verdict=bifurcate
+  (264/227/245 for s1/s2/s3), argmax zero-overlap births = context_acquired
+  total minus that (~130-150), compared against round-2's 139-144 total
+  to attribute the round-3 amplification to the F1-A bifurcation route.
+
+## Round 3 (mechanism auditor: round3-audit-mechanism.md; 2026-08-01)
+
+R3-AUD-X1. PROBE CONVENTIONS (tmp_audit3_gc.py -> runs/audit3-gc-s*.json;
+  tmp_audit3_ow.py -> runs/audit3-ow-s*.json). (i) "Redundant spawn" =
+  novelty_won on an object_id already holding an earlier novelty_won in
+  the same run (truth join on (tick, token_idx)); "per attended
+  individual" divides by distinct truth object_ids, matching the round-2
+  A-1 denominator. (ii) "Wrong-kind commit" = match_committed whose
+  token kind differs from the committed concept's WHOLE-RUN majority
+  kind (end-label convention; a cross-kind merge therefore converts the
+  minority side's subsequent commits into wrong-kind counts -- intended,
+  since that is the purity cost the merge locked in). (iii) Merge-pair
+  kind composition = majority kind of each side's commits STRICTLY
+  BEFORE the merge tick; "same-kind merge" requires both majorities
+  defined and equal. (iv) "False fire" proxy = context_rearbitration
+  verdict=retain at >30 ticks from any truth context_label transition;
+  with GC label transitions every ~19 ticks this is a weak instrument,
+  so the audit leans on the retain-verdict count and per-2k fire trend
+  instead of transition alignment.
+
+R3-AUD-X2. PHANTOM-CONTEXT MEASUREMENT (BUG-11). "Phantom commit" =
+  context_matched.context_id absent from the final ontology dump's
+  context-node id set. This UNDERCOUNTS the defect two ways, recorded
+  deliberately: (a) resolution landing on a real-but-wrong live context
+  is invisible (the pre-resolution winner id is not in any event); (b) a
+  phantom id that later coincides with a genuinely minted node id would
+  be missed (not observed in these runs; GC phantom ids 24/26/27 exceed
+  next_context_id 21). Alias-chain attribution reproduced resolve() in
+  the probe by walking concepts' alias_of from the dump.
+
+R3-AUD-X3. Z_MIX RECOMPUTATION (A-4 correction). Monitor challenger
+  masses recomputed from the dump exactly as LC-8 builds them:
+  m_C = exp(prior_weight(C)) = (1 - p_new)(a_eff + 1)/max(Z, a_eff + 1)
+  over live concepts, z_mix = sum m_C + 2. Yields 2.987 (GC s1) / 2.572
+  (OW s1); the identity sum(a_eff + 1) = Z was verified against the
+  dumped ledger before relying on the closed form 3 - p_new.
+
+R3-AUD-X4. INDEPENDENT DUSK-TRACE RERUN. tmp_r3_f1a_dusktrace.py was
+  rerun unmodified (output runs/audit3-dusktrace-rerun.log) rather than
+  trusting R3-F4's quoted trace; the audit cites only the rerun.
+
+R3-AUD-X5. Stale-key census (BUG-12) counts a member-ladder key as stale
+  when its concept id resolves (via alias_of chains) to a different id at
+  dump time; pooled relation edges were counted but not per-key audited.

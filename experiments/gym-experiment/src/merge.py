@@ -28,6 +28,7 @@ from typing import Any, Optional
 from .interfaces import (
     Background,
     Concept,
+    ContextMergeEvent,
     InstanceRecord,
     Journal,
     MergeEvent,
@@ -399,8 +400,85 @@ def apply_merge(ontology: Ontology, survivor_id: int, absorbed_id: int,
     # N1~ restored -- p_new tracks the world, not the churn.
     ontology.concept_ledger.merge_reaccount(survivor_id, absorbed_id)
 
+    # BUG-12 fix (round 4): re-key context-tier references to the
+    # absorbed concept (member ladders, pooled relation edges) onto the
+    # survivor. Spec 8.3's alias semantics ("references follow the
+    # absorbed node") were enforced on live observations but never on
+    # STORED keys, so long-lived contexts held 10-12 dead member keys of
+    # 17-21 (GC s1 round 3), paying expected-but-absent penalties for
+    # departed members every snapshot and feeding the F1-A detector
+    # false membership evidence.
+    _rekey_context_references(ontology, survivor_id, absorbed_id)
+
     return MergeEvent(tick=tick, survivor_id=survivor_id,
                       absorbed_id=absorbed_id)
+
+
+def _pool_beta_into(dst: Any, src: Any) -> None:
+    """Beta counts add per shared edge with ONE innate (1,1) retained
+    (spec 8.3 mechanics); the pooled counter carries the members' latest
+    lazy-decay stamp (the _pool_transforms convention, round 2)."""
+    dst.a += src.a - 1.0
+    dst.b += src.b - 1.0
+    dst.last_touch_event = max(dst.last_touch_event, src.last_touch_event)
+
+
+def _pool_value_edge_into(dst: Any, src: Any) -> None:
+    """Pool one ValueEdge into another (round 4): presence counts add
+    minus one innate; NG channels pool conjugately (_pool_ng_group, the
+    PR-2 convention); w_e = max (the apply_merge feature-edge
+    convention); latest decay stamp carried."""
+    _pool_beta_into(dst.presence, src.presence)
+    dst.w_e = max(dst.w_e, src.w_e)
+    if src.ng is not None:
+        if dst.ng is None:
+            dst.ng = src.ng
+        else:
+            pooled = _pool_ng_group([dst.ng, src.ng])
+            if pooled is not None:
+                dst.ng = pooled
+    dst.last_touch_event = max(dst.last_touch_event, src.last_touch_event)
+
+
+def _rekey_context_references(ontology: Ontology, survivor_id: int,
+                              absorbed_id: int) -> None:
+    """Re-key-on-event (round 4 BUG-12 choice, recorded in
+    implementation-choices.md R4-F1-2): every ContextNode's
+    member_ladders and relation_edges keyed by the absorbed concept id
+    are re-keyed to the survivor, pooling where the survivor key already
+    exists. Chosen over resolve-on-read because (i) the context argmax
+    and the detector iterate ladder/edge DICT KEYS, so resolve-on-read
+    would need per-snapshot on-the-fly pooling of colliding resolved
+    keys inside every scoring pass (order-dependent, hot-path cost) and
+    would double-score members whose old and new keys both resolve to
+    one survivor; (ii) merges are rare events, snapshots are the hot
+    path; (iii) expected-but-absent semantics require each member key
+    scored exactly once. Pooling conventions are spec 8.3's own (counts
+    add, one innate retained; NG conjugate pooling)."""
+    for node in ontology.contexts.values():
+        ladder_a = node.member_ladders.pop(absorbed_id, None)
+        if ladder_a is not None:
+            ladder_s = node.member_ladders.get(survivor_id)
+            if ladder_s is None:
+                node.member_ladders[survivor_id] = ladder_a
+            else:
+                for j, rung in enumerate(ladder_a):
+                    if j < len(ladder_s):
+                        _pool_beta_into(ladder_s[j], rung)
+                    else:
+                        ladder_s.append(rung)
+        stale = [k for k in node.relation_edges
+                 if absorbed_id in (k[0], k[1])]
+        for k in stale:
+            edge_a = node.relation_edges.pop(k)
+            ca = survivor_id if k[0] == absorbed_id else k[0]
+            cb = survivor_id if k[1] == absorbed_id else k[1]
+            nk = (min(ca, cb), max(ca, cb), k[2])
+            edge_s = node.relation_edges.get(nk)
+            if edge_s is None:
+                node.relation_edges[nk] = edge_a
+            else:
+                _pool_value_edge_into(edge_s, edge_a)
 
 
 def _split_created_pair(a: Concept, b: Concept) -> bool:
@@ -495,3 +573,356 @@ def _retrospective_split(ontology: Ontology, concept: Concept,
     ontology.concept_ledger.on_first_binding(new_c.concept_id, None)
     return SplitEvent(tick=tick, concept_id=concept_id,
                       new_concept_id=new_c.concept_id, lam=lam)
+
+
+# =========================================================================
+# Context-merge backstop: spec 8.3 one level up (round 4; IC-F1-20(v)
+# promoted to REQUIRED by the round-3 audit -- OW context explosion
+# 392-397 nodes for 6 situation types with no absorber).
+# =========================================================================
+#
+# Contexts retain no instance records (spec E5/E6: their record stores
+# ARE the summaries), so the closed-form conjugate marginal likelihoods
+# of 8.3 are computed FROM the summary stores directly ("the summaries
+# ARE the replay of R", spec 5.2 note). Evidence basis mirrors the pinned
+# 8.3 rule (span the full monitor event space): member count ladders,
+# pooled relation ValueEdges, scene value/delta ValueEdges, and
+# (C, K)-keyed transform posteriors. Episodic successor edges are NOT in
+# the basis (the context detector does not score them as evidence).
+# Channels present in only ONE context of the pair contribute 0 (the
+# open-world convention of spec 3.1: unknown-to-one cancels -- we cannot
+# reconstruct the other side's absence stream from its stores); a pair
+# with NO shared channel has no adjudicable overlap and the test DEFERS
+# (the MM-12 "no adjudicable partition" convention), which also blocks
+# the degenerate merge of structurally disjoint contexts. All choices
+# recorded as R4-F1-3..7 in implementation-choices.md.
+
+
+def _log_ml_beta(a: float, b: float) -> float:
+    """log marginal likelihood of the Bernoulli stream summarized by
+    Beta counts (a, b) under the innate Beta(1,1) prior: log B(a, b)
+    (log B(1,1) = 0). Exact for integer streams; decayed non-integer
+    counts read as effective evidence (the stores ARE the record)."""
+    return lgamma(a) + lgamma(b) - lgamma(a + b)
+
+
+def _lambda_beta_pair(ca: Any, cb: Any) -> float:
+    """Lambda contribution of one shared Beta channel: split MLs minus
+    the pooled ML (counts add, one innate (1,1) retained -- spec 8.3)."""
+    split = _log_ml_beta(ca.a, ca.b) + _log_ml_beta(cb.a, cb.b)
+    pooled = _log_ml_beta(ca.a + cb.a - 1.0, ca.b + cb.b - 1.0)
+    return split - pooled
+
+
+def _log_ml_ng_summary(ng: Any, beta0: float, log_p0: float) -> float:
+    """log marginal likelihood of the value stream summarized by an
+    NGSummary grown from the birth row (x1, 1, 1, beta0) with the first
+    datum priced by the base measure (the kappa0 = 0 convention of spec
+    5.2, exactly as _value_chain prices records):
+
+      log ML = log_p0 + lgamma(alpha) - alpha*log(beta)
+               - 0.5*log(kappa) + log(beta0)
+               - 0.5*(kappa - 1)*log(2*pi)
+
+    (conjugate NG normalizer ratio Z(post)/Z(birth), n = kappa data).
+    Sanity: at the birth state (alpha=1, beta=beta0, kappa=1) this is
+    exactly log_p0. Decay/floor make stored summaries approximate
+    conjugate posteriors; accepted (the summaries ARE the record)."""
+    if ng is None or ng.kappa <= 0.0 or ng.alpha <= 0.0 or ng.beta <= 0.0:
+        return 0.0
+    return (log_p0 + lgamma(ng.alpha) - ng.alpha * math.log(ng.beta)
+            - 0.5 * math.log(ng.kappa) + math.log(beta0)
+            - 0.5 * (ng.kappa - 1.0) * math.log(2.0 * math.pi))
+
+
+def _lambda_value_edge_pair(ea: Any, eb: Any, beta0: float,
+                            log_p0: float) -> float:
+    """Lambda contribution of one shared ValueEdge channel: presence
+    Beta pair plus the NG value pair (pooled NG via _pool_ng_group, the
+    PR-2 convention). The split hypothesis pays log_p0 for each side's
+    founding datum, the pooled for one -- the same founding asymmetry
+    the concept-tier _lambda_records carries per shared value channel."""
+    total = _lambda_beta_pair(ea.presence, eb.presence)
+    if ea.ng is not None and eb.ng is not None:
+        pooled = _pool_ng_group([ea.ng, eb.ng])
+        total += (_log_ml_ng_summary(ea.ng, beta0, log_p0)
+                  + _log_ml_ng_summary(eb.ng, beta0, log_p0)
+                  - _log_ml_ng_summary(pooled, beta0, log_p0))
+    return total
+
+
+def _strongest_transform(concept: Concept, kid: int,
+                         ttype: str) -> Optional[Any]:
+    """Strongest (largest a+b) transform of semantic type ttype keyed to
+    context kid on this concept (the MM-6 concept-marginal convention
+    applied per (C, K); rival discriminators in the dict key carry no
+    cross-context identity)."""
+    best = None
+    for tkey, tr in concept.transforms.items():
+        if tkey[0] != kid or tr.transform_type != ttype:
+            continue
+        if best is None or (tr.presence.a + tr.presence.b) > (
+                best.presence.a + best.presence.b):
+            best = tr
+    return best
+
+
+def lambda_context_split_vs_pooled(ontology: Ontology, ka: Any, kb: Any,
+                                   background: Background
+                                   ) -> Optional[float]:
+    """Lambda = log ML_split - log ML_pooled over the pair's SHARED
+    record-store channels (module-section conventions above). Returns
+    None when the pair shares no channel (test defers)."""
+    total = 0.0
+    shared = 0
+
+    for cid in sorted(set(ka.member_ladders) & set(kb.member_ladders)):
+        la, lb = ka.member_ladders[cid], kb.member_ladders[cid]
+        for j in range(min(len(la), len(lb))):
+            total += _lambda_beta_pair(la[j], lb[j])
+            shared += 1
+
+    for key in sorted(set(ka.relation_edges) & set(kb.relation_edges)):
+        rtype = key[2]
+        try:
+            sigma = background.sigma_f(rtype)
+            lp0 = background.log_p0(rtype)
+        except KeyError:
+            continue
+        total += _lambda_value_edge_pair(
+            ka.relation_edges[key], kb.relation_edges[key],
+            sigma * sigma, lp0)
+        shared += 1
+
+    for ftype in sorted(set(ka.scene_edges) & set(kb.scene_edges)):
+        try:
+            sigma = background.sigma_f(ftype)
+            lp0 = background.log_p0(ftype)
+        except KeyError:
+            continue
+        total += _lambda_value_edge_pair(
+            ka.scene_edges[ftype], kb.scene_edges[ftype],
+            sigma * sigma, lp0)
+        shared += 1
+
+    for ftype in sorted(set(ka.scene_delta_edges)
+                        & set(kb.scene_delta_edges)):
+        try:
+            sigma = background.sigma_f(ftype)
+            lp0 = background.log_p0_delta(ftype)
+        except KeyError:
+            continue
+        total += _lambda_value_edge_pair(
+            ka.scene_delta_edges[ftype], kb.scene_delta_edges[ftype],
+            2.0 * sigma * sigma, lp0)
+        shared += 1
+
+    # (C, K)-keyed transform posteriors (the 8.3 behavior pin one level
+    # up: without them, contexts split on regime dynamics would re-merge
+    # on appearance overlap and cycle against the detector).
+    kid_a, kid_b = ka.context_id, kb.context_id
+    for concept in ontology.live_concepts():
+        ttypes = sorted({tr.transform_type
+                         for tkey, tr in concept.transforms.items()
+                         if tkey[0] in (kid_a, kid_b)})
+        for ttype in ttypes:
+            ta = _strongest_transform(concept, kid_a, ttype)
+            tb = _strongest_transform(concept, kid_b, ttype)
+            if ta is None or tb is None:
+                continue
+            total += _lambda_beta_pair(ta.presence, tb.presence)
+            shared += 1
+            for ch in sorted(set(ta.channels) & set(tb.channels)):
+                try:
+                    sigma = background.sigma_f(ch)
+                    lp0 = background.log_p0_delta(ch)
+                except KeyError:
+                    continue
+                pooled = _pool_ng_group([ta.channels[ch], tb.channels[ch]])
+                beta0 = 2.0 * sigma * sigma
+                total += (_log_ml_ng_summary(ta.channels[ch], beta0, lp0)
+                          + _log_ml_ng_summary(tb.channels[ch], beta0, lp0)
+                          - _log_ml_ng_summary(pooled, beta0, lp0))
+
+    if shared == 0:
+        return None
+    return total
+
+
+def _split_created_context_pair(a: Any, b: Any) -> bool:
+    """Context-tier fresh-evidence guard (spec 8.3 / E8 one level up):
+    True when one of the pair was bifurcated from the other."""
+    return ((a.provenance == "split"
+             and a.provenance_counterpart == b.context_id)
+            or (b.provenance == "split"
+                and b.provenance_counterpart == a.context_id))
+
+
+def _rekey_transforms_for_context_merge(concept: Concept, survivor_kid: int,
+                                        absorbed_kid: int) -> None:
+    """Re-key one concept's (absorbed_kid, *) transforms to the survivor
+    context, pooling per SEMANTIC type where the survivor context
+    already holds the type (the _pool_transforms conventions: presence
+    adds with one innate retained, channels pool conjugately, rival
+    structure preserved for one-sided groups, #n discrimination on
+    key collision)."""
+    moved = sorted(k for k in concept.transforms if k[0] == absorbed_kid)
+    if not moved:
+        return
+    for old_key in moved:
+        tr = concept.transforms.pop(old_key)
+        partner = _strongest_transform(concept, survivor_kid,
+                                       tr.transform_type)
+        if partner is not None:
+            _pool_beta_into(partner.presence, tr.presence)
+            for ch, ng in tr.channels.items():
+                if ch in partner.channels:
+                    pooled = _pool_ng_group([partner.channels[ch], ng])
+                    if pooled is not None:
+                        partner.channels[ch] = pooled
+                else:
+                    partner.channels[ch] = ng
+            partner.last_used_tick = max(partner.last_used_tick,
+                                         tr.last_used_tick)
+            continue
+        key = (survivor_kid, tr.transform_type)
+        n = 1
+        while key in concept.transforms:
+            n += 1
+            key = (survivor_kid, "%s#%d" % (tr.transform_type, n))
+        concept.transforms[key] = tr
+
+
+def apply_context_merge(ontology: Ontology, survivor_id: int,
+                        absorbed_id: int, journal: Journal,
+                        tick: int) -> ContextMergeEvent:
+    """Merge mechanics one level up (spec 8.3; round 4): member ladders
+    pool rung-wise; relation / scene / scene-delta ValueEdges pool per
+    key; episodic successor edges move (self-loops re-keyed, shared keys
+    pool); significance pools; every live concept's (K_abs, *) transform
+    keys re-key to the survivor; the absorbed node becomes an ALIAS
+    (resolve_context follows it, BUG-11 discipline); ledger
+    re-accounting on the CONTEXT ledger (spawn reclassified non-novel)
+    AND the concept ledger's per-context localization bucket transfers
+    (merge_context_bucket), preserving sum_C a~_{C,X} = n~_X. The E8
+    provenance tag stamps the survivor. lam/theta_m/eta on the returned
+    event are filled by the caller."""
+    survivor_id = ontology.resolve_context(survivor_id)
+    absorbed_id = ontology.resolve_context(absorbed_id)
+    surv = ontology.contexts[survivor_id]
+    absd = ontology.contexts[absorbed_id]
+
+    for cid, ladder_a in sorted(absd.member_ladders.items()):
+        ladder_s = surv.member_ladders.get(cid)
+        if ladder_s is None:
+            surv.member_ladders[cid] = ladder_a
+        else:
+            for j, rung in enumerate(ladder_a):
+                if j < len(ladder_s):
+                    _pool_beta_into(ladder_s[j], rung)
+                else:
+                    ladder_s.append(rung)
+
+    for store_name in ("relation_edges", "scene_edges",
+                       "scene_delta_edges"):
+        store_a = getattr(absd, store_name)
+        store_s = getattr(surv, store_name)
+        for key in sorted(store_a, key=str):
+            edge_a = store_a[key]
+            edge_s = store_s.get(key)
+            if edge_s is None:
+                store_s[key] = edge_a
+            else:
+                _pool_value_edge_into(edge_s, edge_a)
+
+    for (act, succ), bc in sorted(absd.successors.items(),
+                                  key=lambda kv: (str(kv[0][0]), kv[0][1])):
+        succ = ontology.resolve_context(succ)
+        if succ == absorbed_id:
+            succ = survivor_id  # self-loop follows the merge
+        key = (act, succ)
+        existing = surv.successors.get(key)
+        if existing is None:
+            surv.successors[key] = bc
+        else:
+            _pool_beta_into(existing, bc)
+
+    if absd.significance is not None:
+        if surv.significance is None:
+            surv.significance = absd.significance
+        else:
+            _pool_value_edge_into(surv.significance, absd.significance)
+
+    for concept in ontology.live_concepts():
+        _rekey_transforms_for_context_merge(concept, survivor_id,
+                                            absorbed_id)
+
+    absd.member_ladders = {}
+    absd.relation_edges = {}
+    absd.scene_edges = {}
+    absd.scene_delta_edges = {}
+    absd.successors = {}
+    absd.significance = None
+    absd.alias_of = survivor_id
+
+    surv.provenance = "merge"
+    surv.provenance_counterpart = absorbed_id
+    surv.provenance_tick = tick
+
+    ontology.context_ledger.merge_reaccount(survivor_id, absorbed_id)
+    ontology.concept_ledger.merge_context_bucket(survivor_id, absorbed_id)
+
+    return ContextMergeEvent(tick=tick, survivor_id=survivor_id,
+                             absorbed_id=absorbed_id)
+
+
+def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
+                       background: Background, hysteresis: PairHysteresis,
+                       valence: float, v0: float, journal: Journal,
+                       tick: int, route: str) -> Optional[ContextMergeEvent]:
+    """The 8.3 test one level up: per-pair cached Lambda + per-pair eta
+    (the SAME PairHysteresis machinery on a SEPARATE registry -- context
+    ids collide numerically with concept ids, so the registries never
+    mix, BUG-11 discipline); theta_m = log(1/p_new_ctx) - log(1+|v|/v0)
+    from the CONTEXT ledger; MERGE iff Lambda < theta_m - eta. Survivor
+    = larger context-ledger mass via prior_weight, ties favoring b_id
+    (the incumbent runner-up at near-spawn). Fresh-evidence rule: a
+    split-created pair is tested only on evidence accrued after the
+    split -- at the context tier the accruing unit is the post-split
+    snapshot, so the test is skipped iff tick <= provenance_tick (and
+    always at near-spawn, where the pair is same-tick by construction).
+    Returns the ContextMergeEvent on MERGE, else None. Defers (None,
+    no Lambda observation) when the pair shares no channel."""
+    a_id = ontology.resolve_context(a_id)
+    b_id = ontology.resolve_context(b_id)
+    if a_id == b_id:
+        return None
+    ka = ontology.contexts.get(a_id)
+    kb = ontology.contexts.get(b_id)
+    if ka is None or kb is None:
+        return None
+    if _split_created_context_pair(ka, kb):
+        newest = max(ka.provenance_tick, kb.provenance_tick)
+        if tick <= newest:
+            return None
+    lam = lambda_context_split_vs_pooled(ontology, ka, kb, background)
+    if lam is None:
+        return None  # no shared channel: no adjudicable overlap (defer)
+    state = hysteresis.pair(a_id, b_id)
+    state.observe(lam)
+    eta = state.eta()
+    p_new = ontology.context_ledger.p_new()
+    if merge_verdict(lam, p_new, valence, v0, eta) != "merge":
+        return None
+    pw_a = ontology.context_ledger.prior_weight(a_id)
+    pw_b = ontology.context_ledger.prior_weight(b_id)
+    if pw_b >= pw_a:  # ties favor the incumbent runner-up
+        survivor, absorbed = b_id, a_id
+    else:
+        survivor, absorbed = a_id, b_id
+    ev = apply_context_merge(ontology, survivor, absorbed, journal, tick)
+    ev.lam = lam
+    ev.theta_m = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
+    ev.eta = eta
+    ev.route = route
+    return ev

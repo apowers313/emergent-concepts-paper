@@ -467,7 +467,9 @@ def escape_locus(verdicts: list[Verdict], unexplained: dict[int, Any],
     ctx = None
     ctx_id = scene.get("context_id")
     if ctx_id is not None:
-        ctx_id = ontology.resolve(ctx_id)
+        # BUG-11 family (round 4): a CONTEXT id resolves through the
+        # context alias table, never the concept table.
+        ctx_id = ontology.resolve_context(ctx_id)
         ctx = ontology.contexts.get(ctx_id)
 
     def _concept_of(loc: dict) -> Optional[Concept]:

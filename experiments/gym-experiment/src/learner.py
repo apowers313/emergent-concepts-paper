@@ -117,6 +117,11 @@ class Learner:
         # made eta measure cross-pair Lambda dispersion and suppressed
         # every merge).
         self.hysteresis = merge.PairHysteresis()
+        # Context-tier pair registry (round 4, context-merge backstop,
+        # IC-F1-20(v)): a SEPARATE PairHysteresis -- concept and context
+        # ids collide numerically (the BUG-11 lesson), so the registries
+        # never share keys.
+        self.ctx_hysteresis = merge.PairHysteresis()
 
         # Tracking / context state (arch 4.1, IC-1).
         self.tracks: list[Track] = []
@@ -135,6 +140,10 @@ class Learner:
         # Episode state (IC-1): confusion pairs (spec 8.3), commit gating
         # (spec 6.3), start tick for the 500-tick safety valve.
         self._confusions: set[tuple[int, int]] = set()
+        # Context-tier confusion pairs (round 4: two contexts both beat
+        # nu_K on one snapshot; tested at episode commit, spec 8.3 one
+        # level up).
+        self._ctx_confusions: set[tuple[int, int]] = set()
         self._gating: dict[int, bool] = {}
         self._episode_start: int = 0
         self.episode_valve_hits: int = 0  # logged via dump_ontology (IC-1)
@@ -427,9 +436,10 @@ class Learner:
                 for (_action, succ) in act.successors:
                     ctx_ids.append(succ)
         for kx in ctx_ids:
-            node = self.ontology.contexts.get(kx)
-            if node is not None and node.alias_of is not None:
-                node = self.ontology.contexts.get(node.alias_of)
+            # Context alias chains follow the CONTEXT table (round 4;
+            # replaces the single-step alias hop).
+            node = self.ontology.contexts.get(
+                self.ontology.resolve_context(kx))
             if node is None:
                 continue
             for cid in node.member_ladders:
@@ -761,9 +771,19 @@ class Learner:
         if self._have_prev_scene:
             self.background.sculpt_scene_delta(sorted(scene_deltas))
 
-        ctx_id, score, nov, n_scored = self.ctx_matcher.argmax_context(
+        (ctx_id, score, nov, n_scored, best_kid, best_kscore,
+         second_kid, second_kscore) = self.ctx_matcher.argmax_context(
             verdicts, relations, self.active_context, self.prev_action,
             valence, scene_values, scene_deltas)
+        # Context-tier confusion event (round 4, spec 8.3 one level up):
+        # two contexts both individually beat nu_K on this snapshot;
+        # the merge test runs at episode commit.
+        if (best_kid is not None and second_kid is not None
+                and best_kscore is not None and second_kscore is not None
+                and best_kscore > nov and second_kscore > nov):
+            a, b = best_kid, second_kid
+            if a != b:
+                self._ctx_confusions.add((min(a, b), max(a, b)))
         if ctx_id is None:  # nu_K won -> one-shot context (spec 4, 5.2)
             node = self._acq.acquire_context(
                 verdicts, relations, self.ontology, self.background,
@@ -773,9 +793,23 @@ class Learner:
             events.append(ContextAcquired(
                 tick=t, context_id=ctx_id,
                 n_members=len(self._multiplicities(verdicts))))
+            # Near-spawn context merge test against the argmax runner-up
+            # (round 4 backstop; spec 8.3's near-spawn confusion one
+            # level up: the best existing context on the founding
+            # snapshot is by construction the most confusable).
+            if best_kid is not None:
+                mev = self._merge.context_merge_test(
+                    self.ontology, ctx_id, best_kid, self.background,
+                    self.ctx_hysteresis, valence, self.config.v0,
+                    self.journal, t, "near_spawn")
+                if mev is not None:
+                    events.append(mev)
+                    ctx_id = self.ontology.resolve_context(ctx_id)
         else:
-            ctx_id = self.ontology.resolve(ctx_id) \
-                if ctx_id in self.ontology.contexts else ctx_id
+            # BUG-11 fix (round 4): context ids resolve through the
+            # CONTEXT alias table only (the round-3 guard applied the
+            # CONCEPT table exactly when the winner was a real context).
+            ctx_id = self.ontology.resolve_context(ctx_id)
             events.append(ContextMatched(
                 tick=t, context_id=ctx_id, score=score, score_novelty=nov,
                 n_candidates_scored=n_scored))
@@ -904,13 +938,18 @@ class Learner:
             rid = onto.resolve(cid)
             mon.observe(("transform", (rid, chtype), delta), onto, bg)
 
-    @staticmethod
-    def _multiplicities(verdicts: list[Verdict]) -> dict[int, int]:
+    def _multiplicities(self, verdicts: list[Verdict]) -> dict[int, int]:
+        """Concept multiplicities keyed by RESOLVED concept id (round 4,
+        BUG-12 companion: ladder sculpts and monitor member events must
+        key survivor ids, matching ContextMatcher._member_counts --
+        otherwise a same-tick near-spawn merge leaves this snapshot's
+        ladder writes keyed to a just-absorbed alias)."""
         counts: dict[int, int] = {}
         for v in verdicts:
             cid = v.interpretation.concept_id
             if cid is None:
                 continue
+            cid = self.ontology.resolve(cid)
             counts[cid] = counts.get(cid, 0) + 1
         return counts
 
@@ -1147,6 +1186,21 @@ class Learner:
                 for tkey, tf in concept.transforms.items():
                     if tkey[0] == new_ctx:
                         tf.presence.last_touch_event = self._att_clock
+            # Near-spawn context merge test for the DETECTOR birth route
+            # (round 4 backstop: the round-3 OW explosion was 245-264
+            # detector births/run with no absorber). Partner = the
+            # strongest rival at re-arbitration (most confusable by
+            # construction); the parent k0 is excluded from that scan,
+            # so the fresh-evidence rule is not in play here.
+            rival_kid = getattr(r, "_best_rival_id", None)
+            if rival_kid is not None:
+                mev = self._merge.context_merge_test(
+                    self.ontology, new_ctx, rival_kid, self.background,
+                    self.ctx_hysteresis, valence, self.config.v0,
+                    self.journal, t, "near_spawn")
+                if mev is not None:
+                    events.append(mev)
+                    new_ctx = self.ontology.resolve_context(new_ctx)
         # Episodic + action edge from the old context (spec 6.3 / F1-A).
         prev = self.ontology.contexts.get(old_ctx)
         if prev is not None and new_ctx is not None:
@@ -1215,8 +1269,11 @@ class Learner:
         if mon is not None and mon.terminal_wealth() > 0.0:
             won = mon.shadow_won_value_keys()
             if won:
+                # BUG-11 fix (round 4): context id through the context
+                # alias table.
                 self.journal.rollback_chain_keys(
-                    mon.chain_tag, self.ontology.resolve(mon.context_id),
+                    mon.chain_tag,
+                    self.ontology.resolve_context(mon.context_id),
                     won)
         self.journal.commit_episode(dict(self._gating))
         p_new = self.ontology.concept_ledger.p_new()
@@ -1237,6 +1294,28 @@ class Learner:
                 surv, absorbed = self._by_mass(a.concept_id, b.concept_id)
                 events.append(self._merge.apply_merge(
                     self.ontology, surv, absorbed, self.journal, t))
+        # Context-tier confusion merge tests (round 4 backstop, spec 8.3
+        # one level up): recorded pairs where two contexts both beat
+        # nu_K on one snapshot; per-pair Lambda cache + eta hysteresis
+        # live in ctx_hysteresis; fresh-evidence rule inside the test.
+        for (ka_id, kb_id) in sorted(self._ctx_confusions):
+            mev = self._merge.context_merge_test(
+                self.ontology, ka_id, kb_id, self.background,
+                self.ctx_hysteresis, valence, self.config.v0,
+                self.journal, t, "confusion")
+            if mev is not None:
+                events.append(mev)
+        # A confusion merge can absorb the ACTIVE context: repoint the
+        # tenure to the survivor and re-arm the chain against its
+        # committed state (identity everywhere else).
+        if self.active_context is not None:
+            resolved_act = self.ontology.resolve_context(
+                self.active_context)
+            if resolved_act != self.active_context:
+                self.active_context = resolved_act
+                self._prev_member_set = set()
+                self._start_context_chain(resolved_act)
+        self._ctx_confusions.clear()
         self._confusions.clear()
         self._gating.clear()
         self._episode_start = t
