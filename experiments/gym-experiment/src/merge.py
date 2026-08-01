@@ -1304,8 +1304,23 @@ def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
     if lam is None:
         return None  # no shared channel / no fresh stream yet (defer)
     state = hysteresis.pair(a_id, b_id)
+    first_obs = state.cached_lambda() is None
     state.observe(lam)
     eta = state.eta()
+    # Round 5 (decomposition evidence, GC s1 t278): a REVERSAL verdict
+    # requires the pair's self-measured dead zone to EXIST. eta is
+    # "the running mean absolute per-encounter increment of Lambda"
+    # (spec 8.3) -- undefined before two observations -- and the first
+    # adjudicable fresh-evidence observation of a split-reversal pair
+    # only CACHES Lambda ("Lambda is cached per pair"), issuing no
+    # verdict. Without this, the day/night newborn was re-absorbed on
+    # a thin first fresh stream (lam -8.19, light evidence +3.5 nats,
+    # eta = 0). Ordinary pairs (no registry entry) keep the round-4
+    # first-observation convention: near-spawn absorption of redundant
+    # spawns is first-observation by construction and the OW backstop
+    # depends on it. Threshold-free: uses only eta-definedness.
+    if (snap_a is not None or snap_b is not None) and first_obs:
+        return None
     p_new = ontology.context_ledger.p_new()
     if merge_verdict(lam, p_new, valence, v0, eta) != "merge":
         return None

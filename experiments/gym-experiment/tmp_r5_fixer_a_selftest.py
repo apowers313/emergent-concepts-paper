@@ -267,10 +267,18 @@ o6.context_ledger.on_first_binding(new6.context_id, None)
 reg6 = mg.SplitEvidenceRegistry()
 reg6._entries[new6.context_id] = {"tick": 500,
                                   "partners": {inc6.context_id: snap_inc6}}
+hyst6 = mg.PairHysteresis()
+ev6_first = mg.context_merge_test(o6, inc6.context_id, new6.context_id,
+                                  bg, hyst6, 0.0, 1.0, Journal(),
+                                  600, "confusion", reg6)
+check("registry pair's FIRST observation only caches Lambda (defers)",
+      ev6_first is None and new6.alias_of is None
+      and hyst6.pair(inc6.context_id,
+                     new6.context_id).cached_lambda() is not None)
 ev6 = mg.context_merge_test(o6, inc6.context_id, new6.context_id, bg,
-                            mg.PairHysteresis(), 0.0, 1.0, Journal(),
-                            600, "confusion", reg6)
-check("redundant pair merges through the registry path",
+                            hyst6, 0.0, 1.0, Journal(),
+                            601, "confusion", reg6)
+check("redundant pair merges on the second observation",
       ev6 is not None and new6.alias_of == inc6.context_id)
 check("absorbed newborn's registry entry discarded",
       new6.context_id not in reg6._entries)

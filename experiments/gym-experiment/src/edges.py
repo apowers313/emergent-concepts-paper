@@ -237,8 +237,16 @@ def provenance_update(edge: ValueEdge, log_ratio: float) -> float:
     # threshold: the clamp is the smallest representable displacement.
     w = min(max(edge.w_e, _W_FLOOR), _W_CEIL)
     log_odds = math.log(w) - math.log(1.0 - w) + log_ratio
-    edge.w_e = min(max(1.0 / (1.0 + math.exp(-log_odds)), _W_FLOOR),
-                   _W_CEIL)
+    # Round-5 float hygiene: math.exp(-log_odds) overflows float64 when
+    # log_odds < ~-709 (an extreme negative value log-ratio -- observed
+    # in run r5b-gc-3k-s2 at tick 961, OverflowError); the sigmoid is 0
+    # to the last ulp there, so clamp to the floor directly. Not a
+    # threshold: -709 is the float64 exp() domain edge.
+    if log_odds <= -709.0:
+        sig = 0.0
+    else:
+        sig = 1.0 / (1.0 + math.exp(-log_odds))
+    edge.w_e = min(max(sig, _W_FLOOR), _W_CEIL)
     return pre
 
 
