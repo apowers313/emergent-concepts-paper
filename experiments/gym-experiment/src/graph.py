@@ -10,12 +10,20 @@ for):
   - FeatureGroup (= ConceptInstance, "token"): LearnerToken on arrival;
     InstanceRecord when retained on a Concept.
   - Concept: the Concept dataclass below.
-  - Context: the ContextNode dataclass below (membership count ladders per
-    E5, pooled relation ValueEdges per E6, episodic successor edges,
-    Significance ValueEdge per spec 4.1).
-  - ContextRelationship: the relation slots ARE the ContextNode containers
-    (member_ladders and relation_edges); no direct Concept-Context
-    membership edge exists (contexts aggregate relationship state).
+  - Context: the ContextNode dataclass below (Relationship aggregation
+    edges per ruling #11, multiplicity count ladders per E5/4.3,
+    episodic successor edges, Significance ValueEdge per spec 4.1).
+  - ContextRelationship: the FIRST-CLASS RelationshipNode below (round 5
+    remediation R1, ruling #11): id, relation type, argument Concept
+    references, and the Normal-Gamma VALUE law. The Context AGGREGATES
+    RelationshipNodes through RelAggregation edges, whose Beta presence
+    is the ruling's criteriality-on-the-aggregation. MEMBERSHIP IS
+    DERIVED: a Concept participates in a Context iff the Context
+    aggregates a relation involving it (ContextNode.derived_members /
+    derived_member_crit); a missing participant is priced through its
+    relations' absence terms (1 - p_r), never through a membership
+    edge or ladder. Count ladders remain as spec-4.3 MULTIPLICITY
+    evidence only (they no longer carry membership semantics).
   - Transform: the Transform dataclass below, keyed to (Concept, Context)
     by living in Concept.transforms[(context_id, transform_type)].
   - Episodic Timeline: ContextNode.successors, keyed by
@@ -109,14 +117,62 @@ class Concept:
 
 
 @dataclass
+class RelationshipNode:
+    """First-class Relationship node (ruling #11; round 5 remediation
+    R1). Carries exactly what the ruling places on the Relationship:
+    the relation type, the argument Concept references, and the
+    Normal-Gamma VALUE law. The Beta presence/criteriality lives on the
+    Context-to-Relationship AGGREGATION edge (RelAggregation), per the
+    ruling's placement note. Registered in Ontology.relationships;
+    concept merges re-reference `args` in place (rel_id is
+    merge-stable, the BUG-12 lesson built in). Same-concept instance
+    pairs pool into one node (spec E6/4.3 pooling; args canonical
+    (min, max))."""
+
+    rel_id: int
+    relation_type: str
+    args: tuple[int, int] = (0, 0)
+    ng: Optional[NGSummary] = None
+
+
+@dataclass
+class RelAggregation:
+    """Context-to-Relationship aggregation edge (ruling #11): the Beta
+    presence here IS the relation's criteriality in this Context; w_e
+    is the E3 provenance weight; last_touch_event the lazy-decay stamp.
+    Quacks like a ValueEdge (presence / ng / w_e / last_touch_event)
+    via the ng property proxying the RelationshipNode's value law, so
+    the spec 3.1 scoring forms and 8.3 pooling apply unchanged."""
+
+    rel: RelationshipNode
+    presence: BetaCount = field(default_factory=lambda: BetaCount(2.0, 1.0))
+    w_e: float = 0.5
+    last_touch_event: int = 0
+
+    @property
+    def ng(self) -> Optional[NGSummary]:
+        return self.rel.ng
+
+    @ng.setter
+    def ng(self, value: Optional[NGSummary]) -> None:
+        self.rel.ng = value
+
+
+@dataclass
 class ContextNode:
-    """spec 1.1 Context + E5/E6; arch graph.py.
+    """spec 1.1 Context + ruling #11 + E5; arch graph.py.
 
     member_ladders: count ladders of BetaCounts per concept id; rung j
       (list index j-1) = Beta over "a j-th instance of C present given
-      j-1 are" (spec 4.3). A 1-rung ladder is the tex membership edge.
-    relation_edges: pooled relation ValueEdges keyed by (concept_a,
-      concept_b, relation_type), same-concept pairs pooled (spec E6/4.3).
+      j-1 are" (spec 4.3). ROUND 5 (remediation R1): ladders are
+      MULTIPLICITY evidence ONLY -- rung 1 is retained as the ladder's
+      conditional base and for bookkeeping but is never scored as
+      membership; membership is DERIVED from the relationship
+      aggregation (ruling #11).
+    relation_edges: RelAggregation edges keyed by the canonical
+      (min(ca, cb), max(ca, cb), relation_type) of the aggregated
+      RelationshipNode's args -- the Beta on the key's aggregation, the
+      NG on the node (ruling #11), same-concept pairs pooled (E6/4.3).
     successors: episodic before/after edges keyed by (action_label or
       None, successor_context_id) with Beta counts (spec 1.1 timeline).
     significance: sculpted valence ValueEdge (spec 4.1).
@@ -134,7 +190,7 @@ class ContextNode:
 
     context_id: int
     member_ladders: dict[int, list[BetaCount]] = field(default_factory=dict)
-    relation_edges: dict[tuple[int, int, str], ValueEdge] = field(default_factory=dict)
+    relation_edges: dict[tuple[int, int, str], RelAggregation] = field(default_factory=dict)
     successors: dict[tuple[Optional[str], int], BetaCount] = field(default_factory=dict)
     significance: Optional[ValueEdge] = None
     scene_edges: dict[str, ValueEdge] = field(default_factory=dict)
@@ -143,6 +199,40 @@ class ContextNode:
     provenance_counterpart: Optional[int] = None
     provenance_tick: int = 0
     alias_of: Optional[int] = None
+
+    # -- derived membership (ruling #11; round 5 remediation R1) ---------
+
+    def derived_members(self) -> list[int]:
+        """Concept ids participating in this Context: the union of
+        argument references over ACTIVE (w_e >= 1/2) aggregated
+        Relationships. Sorted for determinism. This replaces every
+        membership read of member_ladders (ruling #11: membership is
+        derived, never a direct Concept-Context edge)."""
+        seen: set[int] = set()
+        for (ca, cb, _rt), agg in self.relation_edges.items():
+            if agg.w_e < 0.5:
+                continue
+            seen.add(ca)
+            seen.add(cb)
+        return sorted(seen)
+
+    def derived_member_crit(self, concept_id: int) -> Optional[float]:
+        """Derived membership criteriality of a Concept: the noisy-OR
+        complement 1 - prod(1 - p_r) over the active aggregated
+        relations involving it -- exactly the ruling's 'a missing
+        participant is priced through its relations' absence terms
+        (1 - p_r)' read as a probability. None when no active
+        aggregated relation involves the concept (open world)."""
+        prod = 1.0
+        got = False
+        for (ca, cb, _rt), agg in self.relation_edges.items():
+            if agg.w_e < 0.5 or concept_id not in (ca, cb):
+                continue
+            got = True
+            prod *= max(1.0 - agg.presence.crit(), 1e-12)
+        if not got:
+            return None
+        return min(max(1.0 - prod, 1e-12), 1.0 - 1e-12)
 
 
 # =========================================================================
@@ -572,6 +662,14 @@ def _key_str(key: Any) -> str:
 
 def _to_jsonable(obj: Any) -> Any:
     """Plain-dict conversion for ontology.json (arch 3.2)."""
+    if isinstance(obj, RelAggregation):
+        # Aggregation edges serialize a rel_id REFERENCE; the node
+        # itself is serialized once in the top-level relationships
+        # registry (round 5 R1).
+        return {"rel_id": obj.rel.rel_id,
+                "presence": _to_jsonable(obj.presence),
+                "w_e": obj.w_e,
+                "last_touch_event": obj.last_touch_event}
     if is_dataclass(obj) and not isinstance(obj, type):
         return {f.name: _to_jsonable(getattr(obj, f.name))
                 for f in dc_fields(obj)}
@@ -592,10 +690,15 @@ class Ontology:
         self._clock = _AttendanceClock()
         self.concepts: dict[int, Concept] = {}
         self.contexts: dict[int, ContextNode] = {}
+        # First-class RelationshipNodes (ruling #11, round 5 R1):
+        # addressable graph nodes referenced by contexts' aggregation
+        # edges; removed only when a merge pools two nodes into one.
+        self.relationships: dict[int, RelationshipNode] = {}
         self.concept_ledger = AttendanceLedger(rho_ret, self._clock)
         self.context_ledger = AttendanceLedger(rho_ret, self._clock)
         self._next_concept_id = 1
         self._next_context_id = 1
+        self._next_rel_id = 1
 
     def resolve(self, concept_id: int) -> int:
         """Follow CONCEPT alias pointers to the surviving node (spec
@@ -645,16 +748,37 @@ class Ontology:
         self._next_context_id += 1
         return kid
 
+    def new_relationship(self, relation_type: str, args: tuple[int, int],
+                         ng: Optional[NGSummary]) -> RelationshipNode:
+        """Mint and register a RelationshipNode (ruling #11). args are
+        stored canonically (min, max) -- the E6/4.3 unordered pooling
+        convention."""
+        rid = self._next_rel_id
+        self._next_rel_id += 1
+        node = RelationshipNode(
+            rel_id=rid, relation_type=relation_type,
+            args=(min(args), max(args)), ng=ng)
+        self.relationships[rid] = node
+        return node
+
+    def drop_relationship(self, rel_id: int) -> None:
+        """Remove a RelationshipNode pooled away by a merge (its
+        surviving pool partner keeps the pooled value law)."""
+        self.relationships.pop(rel_id, None)
+
     def dump(self) -> dict:
         """Plain-dict JSON-able snapshot for ontology.json (arch 3.2)."""
         return {
             "clock_events": self._clock.events,
             "next_concept_id": self._next_concept_id,
             "next_context_id": self._next_context_id,
+            "next_rel_id": self._next_rel_id,
             "concepts": {str(cid): _to_jsonable(c)
                          for cid, c in self.concepts.items()},
             "contexts": {str(kid): _to_jsonable(k)
                          for kid, k in self.contexts.items()},
+            "relationships": {str(rid): _to_jsonable(r)
+                              for rid, r in self.relationships.items()},
             "concept_ledger": self.concept_ledger._dump(),
             "context_ledger": self.context_ledger._dump(),
         }

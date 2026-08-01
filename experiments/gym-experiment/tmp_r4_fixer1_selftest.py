@@ -69,8 +69,14 @@ onto2.concepts[c1.concept_id] = c1
 onto2.concepts[c2.concept_id] = c2
 ka.member_ladders[c1.concept_id] = [BetaCount(10.0, 2.0)]
 ka.member_ladders[c2.concept_id] = [BetaCount(6.0, 3.0), BetaCount(3.0, 2.0)]
-ka.relation_edges[(c1.concept_id, c2.concept_id, "dist")] = mk_edge(1.0, 4,
-                                                                    0.1)
+# Round 5 R1: relation entries are RelAggregation edges over registered
+# RelationshipNodes (ruling #11 restructure).
+from src.graph import RelAggregation as _RelAgg
+_ve = mk_edge(1.0, 4, 0.1)
+_rel = onto2.new_relationship("dist", (c1.concept_id, c2.concept_id),
+                              _ve.ng)
+ka.relation_edges[(c1.concept_id, c2.concept_id, "dist")] = _RelAgg(
+    rel=_rel, presence=_ve.presence, w_e=_ve.w_e)
 ev = mg.apply_merge(onto2, c1.concept_id, c2.concept_id, Journal(), 10)
 lad = ka.member_ladders
 check("absorbed member key gone", c2.concept_id not in lad)

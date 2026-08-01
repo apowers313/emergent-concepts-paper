@@ -3250,3 +3250,72 @@ R5-A-11. FLOAT HYGIENE (crash fix): edges.provenance_update guarded
   OverflowError at tick 961 on an extreme negative value log-ratio;
   latent since round 1, surfaced by the round-5 trajectory shift. Not
   a threshold: -709 is the exp() domain edge.
+
+R5-A-12. FINAL VALIDATION (landed build = R5-A-1..11; run matrix
+  r5c-gc-3k-s1/s2/s3, r5c-ow-3k-s9; earlier matrices r5-* = BUG-13 +
+  fresh-Lambda only, r5b-* = + amendments (a)/(b); selftest
+  tmp_r5_fixer_a_selftest.py 26/26 PASS; round-4 selftests still
+  PASS; twin 800-tick OW runs byte-identical events.jsonl sha256
+  7bf2c978...).
+  - TASK 1 (BUG-13): VALIDATED. Concept re-arbitration is now a
+    structure contest: bifurcate share 1.000 (all round-4 runs, 34/34
+    fires, incumbent prior-only) -> 0.16-0.38 (GC) / 0.20-0.34 (OW,
+    83-93 fires: ~60-70 percent reassign, retains appear, incumbent >
+    shadow now occurs at all: 5/83). s_incumbent carries edge terms
+    (selftest: 26.1 nats of committed structure on a matched record;
+    end-to-end well-matched chain RETAINS).
+  - TASK 2, R4-V-4 NAMED MECHANISM: CURED. First-deferred-commit
+    absorption of a detector newborn on pre-split full-store mass no
+    longer occurs in ANY run (first adjudicable test defers by
+    construction; selftest reproduces the R4-V-4 shape and defers).
+  - TASK 2, OUTCOME CRITERION: PARTIAL -- 1 of 3 GC seeds. r5c-gc-3k-
+    s2 is the first merged-backstop GC run with the day/night split
+    intact at 3k: ctx10 = day (2080 day / 145 night commits), ctx5 =
+    night (730 night / 35 day), in-scope context purity 0.907,
+    ctx-ARI-vs-types 0.791 (best any round), CONTEXT IN-SCOPE: OK.
+    Seeds 1 and 3 still re-lock (one blob; purity 0.75).
+    Mechanism of the residual locks (decomposition probe): the
+    SECOND-observation fresh tests still merge ((5<-3) -57.4 at eta
+    53.1; (4<-5) -56.6 at eta 42.8 in s1) because (i) DECAY SATURATION
+    makes sufficient-statistic fresh-stream reconstruction ill-
+    conditioned -- store kappas sit at the retention manifold (~97),
+    so a 100-tick day stream reconstructs as only a few effective
+    fresh data and the light divergence cannot reach its linear-in-n
+    scale; (ii) the nuisance relation family (10-24 identical-across-
+    regime channels) accrues pooling bonuses toward -60..-230 nats;
+    (iii) near-spawn tests absorb TRANSITIONAL dusk/dawn spawns
+    (founding light ~ 0.5 matches neither regime) into whichever
+    regime survivor is heaviest at eta = 0, dragging its scene NG to
+    mid-range and completing the argmax lock.
+  - OW BACKSTOP: not disabled, over-deferred at 3k. r5c: 37 live at
+    3k (traj 4/24/37), 15 merges (7 confusion / 8 near-spawn) vs v4
+    28 live / 21 merges; the pre-defer r5b build gave 17 live / 31
+    merges (brackets the v4 trajectory). The first-observation grace
+    delays each detector-pair absorption by one confusion encounter,
+    which a 3k horizon truncates; re-judge at 20k. OW in-scope purity
+    0.808; prediction final-quarter success 0.976 (the per-channel
+    baseline clause flips FAIL/OK across r5b/r5c on ~saturated
+    channels -- trajectory variance, auditors should read the split
+    rows).
+
+R5-A-13. VERDICT AND AUTHOR-FACING ITEMS (A-2 successor). The GC
+  re-lock is now demonstrably NOT a bookkeeping bug: with the
+  fresh-evidence rule enforced, dead-zone-existence required, stable
+  transform pooling, and the certificate evidence present as the
+  newborn's store, the store-based Lambda STILL pools same-participant
+  regime pairs in 2 of 3 seeds, for reasons intrinsic to the basis:
+  (1) summaries at the decay manifold cannot represent stream length
+  (fresh-stream reconstruction saturates); (2) the basis has no analog
+  of the detector's shared-evidence cancellation, so 10-24 correlated
+  nuisance relation channels outvote the one discriminating scene
+  channel (the argmax A-2 quantity, now in the merge test); (3) the
+  8.3 transform pin (behavior holds split pairs apart) is real but
+  capped, while nuisance bonuses grow. PRINCIPLED CURE CANDIDATES,
+  needing author rulings, NOT implemented: (i) context-tier bounded
+  POST-SPLIT RECORD retention (the concept tier's actual mechanism --
+  Lambda over records, not summaries; E5/E6 currently deny contexts
+  instance records); (ii) correlation-weighting / decorrelation of
+  the Lambda basis (spec 3.2 / 8.4 machinery applied to the merge
+  test); (iii) the created-by vs participated-in provenance
+  distinction (R5-A-10(a)) made explicit in E8. The registry should
+  keep A-2's context face OPEN with this evidence.

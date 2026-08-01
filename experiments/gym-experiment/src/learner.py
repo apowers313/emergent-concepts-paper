@@ -432,7 +432,10 @@ class Learner:
 
     def _fast_path_concepts(self) -> list[int]:
         """Active context's expected members + episodic-successor
-        contexts' expectations (spec 2.3); proposed, never filtering."""
+        contexts' expectations (spec 2.3); proposed, never filtering.
+        Round 5 R1 (ruling #11): expected members are DERIVED from the
+        contexts' aggregated relationships (derived_members), never
+        read from ladders."""
         seen: set[int] = set()
         out: list[int] = []
         ctx_ids: list[int] = []
@@ -449,7 +452,7 @@ class Learner:
                 self.ontology.resolve_context(kx))
             if node is None:
                 continue
-            for cid in node.member_ladders:
+            for cid in node.derived_members():
                 rid = self.ontology.resolve(cid)
                 if rid not in seen:
                     seen.add(rid)

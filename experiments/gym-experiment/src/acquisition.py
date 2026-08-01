@@ -27,8 +27,10 @@ include the innate Beta(1,1)):
          context membership/relation writes follow the same snapshot's
          context verdict (IC-15).
   row 6  context: member count-ladder rungs at (2,1) (innate (1,1) +
-         founding snapshot tally); relation ValueEdges datum-seeded per
-         row 2 (relation extractor sigma); episodic/action edge from
+         founding snapshot tally; MULTIPLICITY evidence only, R5-R1);
+         RelationshipNodes (ruling #11) datum-seeded per row 2
+         (relation extractor sigma) with (2,1) aggregation presence
+         Betas; episodic/action edge from
          the predecessor and the Significance seed are the CALLER's
          writes (IC-20e -- this function's contract signature carries
          neither predecessor nor valence).
@@ -73,9 +75,11 @@ try:
 except ImportError:  # staged build: edges.py not yet present
     from .interfaces import BetaCount, NGSummary, ValueEdge
 try:
-    from .graph import Concept, ContextNode, InstanceRecord, Transform
+    from .graph import (Concept, ContextNode, InstanceRecord,
+                        RelAggregation, Transform)
 except ImportError:  # staged build: graph.py not yet present
     from .interfaces import Concept, ContextNode, InstanceRecord, Transform
+    RelAggregation = None  # type: ignore[assignment]
 
 # Scene-level acquisitions (relation edges, count rungs, contexts) have
 # no owning chain; journal records use this sentinel (IC-20d).
@@ -137,15 +141,22 @@ def acquire_feature_edge(concept: Concept, ftype: str,
 
 def acquire_relation_edge(context: ContextNode, key: tuple[int, int, str],
                           value: float, background,
-                          journal, chain_id: int, tick: int) -> None:
-    """Birth-table row 2 with the relation extractor's sigma: a relation
-    ValueEdge into the committed context (spec 5.1 EDGE rung "including
-    new relation ValueEdges within an EXISTING context"; IC-10, IC-15).
+                          journal, chain_id: int, tick: int,
+                          ontology=None) -> None:
+    """Birth-table row 2 with the relation extractor's sigma: a
+    first-class RelationshipNode (ruling #11; round 5 R1) -- relation
+    type + argument Concept references + the NG value law -- registered
+    in the ontology, plus the Context-to-Relationship AGGREGATION edge
+    carrying the Beta presence/criteriality and w_e (spec 5.1 EDGE rung
+    "including new relation ValueEdges within an EXISTING context";
+    IC-10, IC-15).
 
-    Keys are canonicalized for pooling. If the pooled edge already
+    Keys are canonicalized for pooling. If the aggregation already
     exists (a second same-key measurement in one snapshot among pooled
     same-concept pairs), the datum FOLDS: one verbatim NG update and one
-    presence confirmation, journaled with pre-states (IC-20b)."""
+    presence confirmation, journaled with pre-states (IC-20b).
+    `ontology` mints/registers the RelationshipNode; None (staged-build
+    caller) falls back to an unregistered node (R5-R1)."""
     key = _canonical_rel_key(key)
     rtype = key[2]
     sigma = background.sigma_f(rtype)
@@ -165,9 +176,16 @@ def acquire_relation_edge(context: ContextNode, key: tuple[int, int, str],
                             ("relation", key, "presence", existing.presence),
                             pre_presence, True)
         return
-    edge = ValueEdge(
+    ng = NGSummary(mu=value, kappa=1.0, alpha=1.0, beta=sigma * sigma)
+    if ontology is not None:
+        rel = ontology.new_relationship(rtype, (key[0], key[1]), ng)
+    else:  # staged-build fallback: node unregistered
+        from .graph import RelationshipNode
+        rel = RelationshipNode(rel_id=0, relation_type=rtype,
+                               args=(key[0], key[1]), ng=ng)
+    edge = RelAggregation(
+        rel=rel,
         presence=BetaCount(a=2.0, b=1.0),
-        ng=NGSummary(mu=value, kappa=1.0, alpha=1.0, beta=sigma * sigma),
         w_e=background.pi_f(rtype),
         last_touch_event=tick,
     )
@@ -342,7 +360,8 @@ def acquire_context(verdicts: list[Verdict], relations: list[RelationObs],
         if ca is None or cb is None:
             continue
         acquire_relation_edge(context, (ca, cb, r.name), r.value,
-                              background, journal, SCENE_CHAIN_ID, tick)
+                              background, journal, SCENE_CHAIN_ID, tick,
+                              ontology=ontology)
     for ftype, x in sorted((scene_values or {}).items()):
         acquire_scene_edge(context, ftype, x, False, background, journal,
                            SCENE_CHAIN_ID, tick)
@@ -502,7 +521,8 @@ def escape_locus(verdicts: list[Verdict], unexplained: dict[int, Any],
     if ctx is not None:
         for key, value in scene.get("relations", []):
             acquire_relation_edge(ctx, key, value, background,
-                                  journal, scene_chain, tick)
+                                  journal, scene_chain, tick,
+                                  ontology=ontology)
             events.append(EdgeAcquired(
                 tick=tick, concept_id=ctx.context_id,
                 edge_kind="relation", type=key[2]))

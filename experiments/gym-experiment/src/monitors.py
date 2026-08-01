@@ -671,7 +671,7 @@ def _replay_context_record(node: Any, record: list[tuple], ontology,
         elif kind == "relation":
             from .acquisition import acquire_relation_edge
             acquire_relation_edge(node, key, value, background, journal,
-                                  chain_tag, 0)
+                                  chain_tag, 0, ontology=ontology)
         elif kind in ("scene", "scene_delta"):
             is_delta = kind == "scene_delta"
             edges = (node.scene_delta_edges if is_delta
@@ -736,12 +736,14 @@ def _materialize_context_from_shadow(shadow: Any, ontology,
                                      tick: int, parent_id: int) -> Any:
     """BIFURCATE materialization (spec 5.2 'born differently' one level
     up): the new Context IS the shadow's prequentially grown state --
-    1-rung member ladders, pooled relation edges, scene value/delta
-    edges moved directly; (C, K_new) transform seeds from the shadow's
-    per-(concept, channel) states (f1-evaluation.md step 3). Deeper
-    count rungs re-acquire later through the ordinary escape locus
-    (IC-F1-12: the shadow tracks rung-1 membership only)."""
-    from .graph import ContextNode
+    1-rung member ladders (multiplicity bookkeeping, R5-R1),
+    RelationshipNodes minted from the shadow's relation edges (ruling
+    #11: NG value law on the registered node, Beta presence on the
+    aggregation), scene value/delta edges moved directly; (C, K_new)
+    transform seeds from the shadow's per-(concept, channel) states
+    (f1-evaluation.md step 3). Deeper count rungs re-acquire later
+    through the ordinary escape locus (IC-F1-12)."""
+    from .graph import ContextNode, RelAggregation
     kid = ontology.new_context_id()
     node = ContextNode(context_id=kid)
     # Action-provenance tag one level up (spec E8; round 4): supports
@@ -753,7 +755,21 @@ def _materialize_context_from_shadow(shadow: Any, ontology,
     for cid, counts in shadow.ladders.items():
         rid = ontology.resolve(cid)
         node.member_ladders.setdefault(rid, [counts])
-    node.relation_edges = dict(shadow.relation_edges)
+    # Round 5 R1: shadow relation ValueEdges become first-class
+    # RelationshipNodes + aggregation edges (ruling #11). Keys are
+    # already canonical (min, max, rtype); args re-resolve through the
+    # concept alias table at materialization.
+    for key in sorted(shadow.relation_edges, key=str):
+        ve = shadow.relation_edges[key]
+        ra = ontology.resolve(key[0])
+        rb = ontology.resolve(key[1])
+        nk = (min(ra, rb), max(ra, rb), key[2])
+        if nk in node.relation_edges:
+            continue  # alias collision: first wins (deterministic order)
+        rel = ontology.new_relationship(nk[2], (nk[0], nk[1]), ve.ng)
+        node.relation_edges[nk] = RelAggregation(
+            rel=rel, presence=ve.presence, w_e=ve.w_e,
+            last_touch_event=ve.last_touch_event)
     node.scene_edges = dict(shadow.scene_edges)
     node.scene_delta_edges = dict(shadow.scene_delta_edges)
     ontology.contexts[kid] = node

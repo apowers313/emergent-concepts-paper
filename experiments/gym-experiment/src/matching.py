@@ -247,14 +247,18 @@ class Matcher:
 
     def _priming(self, ctx, concept_id: int) -> float:
         """Fast-path priming log(crit(K->C)/q_C) (spec 3.1, 3.3).
-        crit(K->C) is read from rung 1 of the concept's member ladder in
-        the active context (M3); no ladder -> no priming term."""
+        Round 5 R1 (ruling #11): crit(K->C) is the DERIVED membership
+        criteriality -- the noisy-OR over the active context's
+        aggregated relations involving C (ContextNode.derived_member_
+        crit) -- replacing the M-3 rung-1 ladder read (ladders no
+        longer carry membership). No aggregated relation involving C
+        -> no priming term."""
         if ctx is None:
             return 0.0
-        ladder = ctx.member_ladders.get(concept_id)
-        if not ladder:
+        crit = ctx.derived_member_crit(concept_id)
+        if crit is None:
             return 0.0
-        return (math.log(ladder[0].crit())
+        return (math.log(crit)
                 - math.log(self.background.q_C(concept_id)))
 
     def _count_delta(self, ctx, concept_id: int,
@@ -274,13 +278,18 @@ class Matcher:
         return (self._w_count(ladder, r) - self._w_count(ladder, r - 1))
 
     def _w_count(self, ladder, k: int) -> float:
-        """w_count(k) = sum_{j<=k} log(theta_j/q_j)
-                      + [rung k+1 exists] log((1-theta_{k+1})/(1-q_{k+1}))
+        """Multiplicity-only ladder term (round 5 R1; ruling #11 demotes
+        ladders from membership -- rung 1 never scores):
+        w_mult(k) = sum_{2<=j<=k} log(theta_j/q_j)
+                  + [k >= 1 and rung k+1 exists]
+                        log((1-theta_{k+1})/(1-q_{k+1}))
         (spec 4.3), thetas from ladder rung criterialities, q_j from the
         base duplication ladder."""
         bg = self.background
+        if k <= 0 or not ladder:
+            return 0.0
         total = 0.0
-        for j in range(1, min(k, len(ladder)) + 1):
+        for j in range(2, min(k, len(ladder)) + 1):
             total += (math.log(ladder[j - 1].crit())
                       - math.log(bg.q_dup(j)))
         if k + 1 <= len(ladder):

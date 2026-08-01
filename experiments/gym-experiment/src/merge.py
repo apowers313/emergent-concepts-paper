@@ -474,11 +474,20 @@ def _rekey_context_references(ontology: Ontology, survivor_id: int,
             ca = survivor_id if k[0] == absorbed_id else k[0]
             cb = survivor_id if k[1] == absorbed_id else k[1]
             nk = (min(ca, cb), max(ca, cb), k[2])
+            # Round 5 R1: concept merges RE-REFERENCE the
+            # RelationshipNode's argument Concepts in place (ruling
+            # #11; the BUG-12 lesson built in -- rel_id is
+            # merge-stable, args follow the survivor).
+            edge_a.rel.args = (nk[0], nk[1])
             edge_s = node.relation_edges.get(nk)
             if edge_s is None:
                 node.relation_edges[nk] = edge_a
             else:
+                # Two nodes now denote one relation: pool (presence
+                # counts add, NG conjugate pool) and drop the absorbed
+                # RelationshipNode from the registry.
                 _pool_value_edge_into(edge_s, edge_a)
+                ontology.drop_relationship(edge_a.rel.rel_id)
 
 
 def _split_created_pair(a: Concept, b: Concept) -> bool:
@@ -585,8 +594,10 @@ def _retrospective_split(ontology: Ontology, concept: Concept,
 # ARE the summaries), so the closed-form conjugate marginal likelihoods
 # of 8.3 are computed FROM the summary stores directly ("the summaries
 # ARE the replay of R", spec 5.2 note). Evidence basis mirrors the pinned
-# 8.3 rule (span the full monitor event space): member count ladders,
-# pooled relation ValueEdges, scene value/delta ValueEdges, and
+# 8.3 rule (span the full monitor event space): multiplicity count-
+# ladder rungs (j >= 2 only, R5-R1), RELATIONSHIP channels (aggregation
+# presence Beta + RelationshipNode NG value law, ruling #11), scene
+# value/delta ValueEdges, and
 # (C, K)-keyed transform posteriors. Episodic successor edges are NOT in
 # the basis (the context detector does not score them as evidence).
 # Channels present in only ONE context of the pair contribute 0 (the
@@ -1009,11 +1020,16 @@ def lambda_context_split_vs_pooled(ontology: Ontology, ka: Any, kb: Any,
     def then_of(snap: Optional[dict], section: str, key: Any) -> Any:
         return None if snap is None else snap[section].get(key)
 
+    # Round 5 R1: ladder channels enter the basis at MULTIPLICITY rungs
+    # only (j >= 2); rung 1 was membership semantics (ruling #11 --
+    # membership evidence is the relation channels below). The shared
+    # rung-1 Betas of same-participant pairs were near-identical across
+    # regimes and contributed only pooling bonus.
     for cid in sorted(set(ka.member_ladders) & set(kb.member_ladders)):
         la, lb = ka.member_ladders[cid], kb.member_ladders[cid]
         ta_l = then_of(sa, "ladders", cid) or []
         tb_l = then_of(sb, "ladders", cid) or []
-        for j in range(min(len(la), len(lb))):
+        for j in range(1, min(len(la), len(lb))):
             fa = _fresh_beta(la[j], ta_l[j] if sa is not None
                              and j < len(ta_l) else None)
             fb = _fresh_beta(lb[j], tb_l[j] if sb is not None
@@ -1193,8 +1209,19 @@ def apply_context_merge(ontology: Ontology, survivor_id: int,
                 else:
                     ladder_s.append(rung)
 
-    for store_name in ("relation_edges", "scene_edges",
-                       "scene_delta_edges"):
+    # Relation aggregations (round 5 R1): a moved aggregation keeps its
+    # RelationshipNode; a pooled pair keeps the survivor's node (pooled
+    # value law) and the absorbed node leaves the registry.
+    for key in sorted(absd.relation_edges, key=str):
+        edge_a = absd.relation_edges[key]
+        edge_s = surv.relation_edges.get(key)
+        if edge_s is None:
+            surv.relation_edges[key] = edge_a
+        else:
+            _pool_value_edge_into(edge_s, edge_a)
+            ontology.drop_relationship(edge_a.rel.rel_id)
+
+    for store_name in ("scene_edges", "scene_delta_edges"):
         store_a = getattr(absd, store_name)
         store_s = getattr(surv, store_name)
         for key in sorted(store_a, key=str):

@@ -691,15 +691,23 @@ class Concept:
 
 @dataclass
 class ContextNode:
-    """spec 1.1 Context + E5/E6; arch graph.py. Membership is count
-    ladders of BetaCounts per concept (rung j = "a j-th instance given
-    j-1"); pooled relation ValueEdges keyed by (concept_a, concept_b,
-    relation_type) with same-concept pooling; episodic successor edges
-    keyed by (action_label, successor_context_id)."""
+    """spec 1.1 Context + ruling #11 + E5; arch graph.py. Round 5 R1:
+    the Context AGGREGATES first-class RelationshipNodes (graph.py) --
+    relation_edges values are graph.RelAggregation edges (Beta presence
+    on the aggregation, NG value law on the node) keyed by the
+    canonical (min(ca, cb), max(ca, cb), relation_type) of the node's
+    args; MEMBERSHIP IS DERIVED from those aggregations (never a
+    direct Concept-Context edge); member_ladders are spec-4.3
+    MULTIPLICITY evidence only (rung j = "a j-th instance given j-1";
+    rung 1 never scored as membership); episodic successor edges keyed
+    by (action_label, successor_context_id). The concrete
+    RelationshipNode / RelAggregation containers live in graph.py (the
+    node registry needs the Ontology; this stub keeps the field shape
+    only)."""
 
     context_id: int
     member_ladders: dict[int, list[BetaCount]] = field(default_factory=dict)
-    relation_edges: dict[tuple[int, int, str], ValueEdge] = field(default_factory=dict)
+    relation_edges: dict[tuple[int, int, str], Any] = field(default_factory=dict)
     successors: dict[tuple[Optional[str], int], BetaCount] = field(default_factory=dict)
     significance: Optional[ValueEdge] = None
     alias_of: Optional[int] = None

@@ -3,18 +3,23 @@
 
 Same machinery one level up (spec 4.1): at snapshot close the "token" is
 the set of matched concept instances with their measured pairwise
-relations; the candidates are Contexts; the "features" are memberships
-(count ladders, spec 4.3) and relations (pooled relation ValueEdges,
-presence AND value).
+relations; the candidates are Contexts; the "features" are the
+aggregated RELATIONSHIPS (first-class RelationshipNodes, ruling #11 --
+presence via the aggregation Beta AND value via the node's NG law) plus
+multiplicity count ladders (spec 4.3, rungs >= 2 only).
 
-Ruling #11 (contexts aggregate Relationship nodes only; membership is
-DERIVED, never a direct Concept-Context membership edge): the
-member_ladders of ContextNode are read here as the Beta criteriality
-living on the Context-to-Relationship aggregation -- rung j is "a j-th
-instance is present given j-1 are" (spec 4.3) -- and the match includes
-relation presence AND value, exactly as the ruling requires. Ruling #10
-(contexts re-match as themselves): K_act is scored as an ordinary
-candidate; "keep K_act" is simply the argmax retaining it.
+Ruling #11 (round 5 remediation R1 -- the flattening the fidelity audit
+found is REVERSED here): contexts aggregate first-class
+RelationshipNodes; the Beta presence/criteriality lives on the
+Context-to-Relationship aggregation edge (graph.RelAggregation);
+membership is DERIVED -- a Concept participates iff the Context
+aggregates a relation involving it (graph.ContextNode.derived_members)
+-- and a MISSING participant is priced through its relations' absence
+terms (1 - p_r) on the aggregation edges, never through a membership
+ladder. Count ladders are demoted to spec-4.3 MULTIPLICITY evidence
+only (rung 1 never scored as membership). Ruling #10 (contexts
+re-match as themselves): K_act is scored as an ordinary candidate;
+"keep K_act" is simply the argmax retaining it.
 
 ROUND 3 (F1-A, proposals/f1-evaluation.md): this module now also owns
 
@@ -23,8 +28,9 @@ ROUND 3 (F1-A, proposals/f1-evaluation.md): this module now also owns
     forms against the scene-level backgrounds q_sf/q_sdf;
   - the context-tier DETECTOR (the spec 6.1 e-process species one level
     up, REPLACING the round-1 accumulate-only ContextMonitor): null =
-    the active context FROZEN at chain start (ladders, relations, scene
-    edges, (*, K_act) transforms; journal overlays masked); challenger
+    the active context FROZEN at chain start (relationship
+    aggregations, scene edges, (*, K_act) transforms; journal overlays
+    masked; membership DERIVED from relations, R5-R1); challenger
     mixture = episodic successors at frozen ledger masses + a
     prequential SHADOW context (virtual mass 1) + background (mass 1);
     Z_mix frozen at chain start; chain = tenure intersect episode;
@@ -112,29 +118,29 @@ class ContextMatcher:
         return obs
 
     def _w_count(self, context, cid: int, k: int) -> float:
-        """Count-ladder term, spec 4.3 verbatim:
-        w_count(k) = sum_{j<=k} log(theta_j/q_j)
-                   + [rung k+1 exists] * log((1-theta_{k+1})/(1-q_{k+1}))
+        """Count-ladder term, MULTIPLICITY ONLY (round 5 R1; ruling #11
+        demotes ladders from membership -- rung 1 and the k = 0 absence
+        term were membership semantics and are gone; membership evidence
+        now flows exclusively through the relationship aggregation):
+
+        w_mult(k) = sum_{2<=j<=k} log(theta_j/q_j)
+                  + [k >= 1 and rung k+1 exists]
+                        * log((1-theta_{k+1})/(1-q_{k+1}))
+
         Counts beyond the top rung are unscored (open-world, declared).
-        Base rates: rung 1 against the per-concept snapshot background
-        q_C (the spec 4.1 substitution q_f -> q_C); rungs j >= 2 against
-        the global base duplication ladder q_j (IC-19a)."""
+        Base rates: the global base duplication ladder q_j (IC-19a);
+        rungs j >= 2 only, so q_C never enters."""
         ladder = context.member_ladders.get(cid, [])
-        if not ladder:
-            return 0.0  # no aggregation structure: unscored (open world)
+        if k <= 0 or not ladder:
+            return 0.0  # membership pricing is relation-side (R5-R1)
         total = 0.0
-        for j in range(1, min(k, len(ladder)) + 1):
-            qj = self._q_rung(cid, j)
+        for j in range(2, min(k, len(ladder)) + 1):
+            qj = self.background.q_dup(j)
             total += math.log(_theta(ladder[j - 1]) / qj)
-        if k < len(ladder):  # rung k+1 exists (k = 0 gives the absent term)
-            qj = self._q_rung(cid, k + 1)
+        if k < len(ladder):  # rung k+1 exists (k >= 1 here)
+            qj = self.background.q_dup(k + 1)
             total += math.log((1.0 - _theta(ladder[k])) / (1.0 - qj))
         return total
-
-    def _q_rung(self, cid: int, j: int) -> float:
-        if j == 1:
-            return self.background.q_C(cid)
-        return self.background.q_dup(j)
 
     def _relation_terms(
         self,
@@ -158,12 +164,19 @@ class ContextMatcher:
         dominant component of the measured A-2 incumbent wall, and it
         made context re-match insensitive to fit -- observed as
         mixed-blob context lock in the round-3 800-tick probe).
-        Expected-but-absent (both endpoint concepts present, relation
-        unmeasured): the exact absent term, bounded (presence semantics
-        of ruling #11 retained). An endpoint concept absent from the
-        scene leaves the edge unscorable -- occlusion degrades through
-        the count ladder, never disqualifies (spec 4.1). Measured
-        relations with no edge are free extras (open world; the escape
+        Expected-but-absent (aggregated relation unmeasured this
+        snapshot): the exact absent term on the AGGREGATION edge,
+        bounded, REGARDLESS of whether the endpoint concepts are
+        present -- round 5 R1: this IS ruling #11's derived-membership
+        pricing ("a missing participant is priced through its
+        relations' absence terms (1 - p_r), not a membership edge").
+        The round-1..4 build skipped relations with a missing endpoint
+        and priced the missing member through the ladder's rung-1
+        absence instead -- the direct inversion of the ruling
+        (tex-fidelity audit, ruling #11 items 1-2); the ladder path is
+        gone. Occlusion still degrades, never disqualifies: absent
+        terms are bounded below by log(1 - w_e). Measured relations
+        with no aggregation are free extras (open world; the escape
         locus acquires them)."""
         _present_gain, absent_term = _edge_terms()
         bg = self.background
@@ -171,14 +184,14 @@ class ContextMatcher:
         for key, edge in context.relation_edges.items():
             if edge.w_e < 0.5:
                 continue  # inactive edges are non-edges (spec 3.1)
-            ca, cb, rtype = key
+            rtype = key[2]
             values = obs_rel.get(key)
             if values:
                 lp0 = bg.log_p0(rtype)
                 sig = bg.sigma_f(rtype)
                 for x in values:
                     total += _w_rel_value(edge.w_e, edge.ng, x, lp0, sig)
-            elif counts.get(ca, 0) > 0 and counts.get(cb, 0) > 0:
+            else:
                 total += absent_term(edge, bg.q_f(rtype))
         return total
 
@@ -284,7 +297,10 @@ class ContextMatcher:
         nu_K wins, spec 8.3's argmax runner-up one level up; top two
         both beating s_nu = a context-tier confusion event).
 
-        S(K) = prior + transition + sum w_count + sum relation LLRs
+        S(K) = prior + transition + sum w_mult (multiplicity only, R5-R1)
+             + sum relationship LLRs (presence via aggregation Beta,
+               value via RelationshipNode NG; missing participants
+               priced by absence terms -- ruling #11 derived membership)
              + sum scene value/delta terms          (F1-A part A)
         S(nu_K) = log p_new|prev + log(1 + |v|/v0) + escape transition
 
@@ -418,11 +434,16 @@ def _t_ratio(crit: float, ng, delta: float, log_bg: float,
 
 class FrozenContextView:
     """The NULL of the context detector: K_act's scoring state FROZEN at
-    chain start -- member ladders, pooled relation edges, scene value and
-    scene delta edges, and the strongest (*, K_act)-keyed transform per
-    (concept, channel) -- with all uncommitted journal overlays MASKED
-    via committed_view pre-states (spec 6.1 committed-state masking one
-    level up; IC-F1-8 records the masking key conventions)."""
+    chain start -- relationship aggregation edges (ruling #11), scene
+    value and scene delta edges, and the strongest (*, K_act)-keyed
+    transform per (concept, channel) -- with all uncommitted journal
+    overlays MASKED via committed_view pre-states (spec 6.1
+    committed-state masking one level up; IC-F1-8 records the masking
+    key conventions). Round 5 R1: member evidence is scored via
+    DERIVED membership (member_crit, the noisy-OR over the frozen
+    aggregation criterialities), so no ladder state is frozen --
+    ladders are multiplicity bookkeeping and the detector's member
+    events are arrival/departure, not multiplicity."""
 
     def __init__(self, ontology, context_id: int, journal) -> None:
         self.context_id = context_id
@@ -430,26 +451,6 @@ class FrozenContextView:
         masks = (journal.committed_view(context_id) or
                  {"created": False, "pre": {}})
         pre = masks["pre"]
-
-        # Ladders: (a, b) per rung, masked to the earliest journaled
-        # pre-state; rungs CREATED this episode (("rung", cid, j) with
-        # pre None) are dropped from the frozen view.
-        self.ladders: dict[int, list[tuple[float, float]]] = {}
-        for cid, ladder in node.member_ladders.items():
-            committed_len = len(ladder)
-            for j in range(1, len(ladder) + 1):
-                if pre.get(("rung", cid, j), "absent") is None:
-                    committed_len = min(committed_len, j - 1)
-            rungs: list[tuple[float, float]] = []
-            for j in range(1, committed_len + 1):
-                state = pre.get(("ladder", cid, j))
-                if isinstance(state, tuple):
-                    rungs.append((state[0], state[1]))
-                else:
-                    rung = ladder[j - 1]
-                    rungs.append((rung.a, rung.b))
-            if rungs:
-                self.ladders[cid] = rungs
 
         # Relation / scene / scene-delta edges: frozen (w_e, crit, NG
         # copy); edges created this episode (2-tuple key with pre None)
@@ -510,12 +511,20 @@ class FrozenContextView:
 
     # -- view accessors (shared scoring surface) -------------------------
 
-    def ladder_crit(self, cid: int) -> Optional[float]:
-        rungs = self.ladders.get(cid)
-        if not rungs:
+    def member_crit(self, cid: int) -> Optional[float]:
+        """DERIVED membership criteriality (ruling #11, R5-R1): noisy-OR
+        complement over the frozen active aggregations involving cid;
+        None when the frozen null aggregates no relation involving it."""
+        prod = 1.0
+        got = False
+        for (ca, cb, _rt), st in self.relation_edges.items():
+            if st[0] < 0.5 or cid not in (ca, cb):
+                continue
+            got = True
+            prod *= max(1.0 - st[1], 1e-12)
+        if not got:
             return None
-        a, b = rungs[0]
-        return a / (a + b)
+        return min(max(1.0 - prod, 1e-12), 1.0 - 1e-12)
 
     def rel_state(self, key):
         st = self.relation_edges.get(key)
@@ -553,11 +562,10 @@ class LiveContextView:
         self.ontology = ontology
         self.context_id = node.context_id
 
-    def ladder_crit(self, cid: int) -> Optional[float]:
-        ladder = self.node.member_ladders.get(cid)
-        if not ladder:
-            return None
-        return ladder[0].crit()
+    def member_crit(self, cid: int) -> Optional[float]:
+        """DERIVED membership criteriality (ruling #11, R5-R1) from the
+        live node's relationship aggregation."""
+        return self.node.derived_member_crit(cid)
 
     def rel_state(self, key):
         edge = self.node.relation_edges.get(key)
@@ -603,12 +611,14 @@ def score_event(view, event: tuple, background) -> float:
     background, spec 3.1 open-world semantics)."""
     kind, key, value = event
     if kind == "member_arr":
-        crit = view.ladder_crit(key)
+        # Round 5 R1: membership evidence is DERIVED from the view's
+        # relationship aggregation (ruling #11), never from ladders.
+        crit = view.member_crit(key)
         if crit is None:
             return 0.0
         return math.log(_clamp01(crit) / _clamp01(background.q_C(key)))
     if kind == "member_dep":
-        crit = view.ladder_crit(key)
+        crit = view.member_crit(key)
         if crit is None:
             return 0.0
         return math.log((1.0 - _clamp01(crit))
@@ -669,23 +679,45 @@ class ShadowContext:
         return ValueEdge(presence=BetaCount(2.0, 1.0),
                          ng=NGSummary.birth(x, sigma), w_e=w_e)
 
+    def member_crit(self, cid: int) -> Optional[float]:
+        """DERIVED membership criteriality (ruling #11, R5-R1) from the
+        shadow's own prequentially grown relation edges."""
+        prod = 1.0
+        got = False
+        for (ca, cb, _rt), edge in self.relation_edges.items():
+            if edge.w_e < 0.5 or cid not in (ca, cb):
+                continue
+            got = True
+            prod *= max(1.0 - edge.presence.crit(), 1e-12)
+        if not got:
+            return None
+        return min(max(1.0 - prod, 1e-12), 1.0 - 1e-12)
+
     def score_and_update(self, event: tuple, background) -> float:
         """Score o under the current shadow state, THEN sculpt (the
         predictable betting rule of spec 6.1)."""
         from .edges import BetaCount, NGSummary
         kind, key, value = event
         if kind in ("member_arr", "member_dep"):
-            counts = self.ladders.get(key)
+            # Round 5 R1: the shadow's member evidence derives from its
+            # relations (ruling #11); the ladder BetaCount remains pure
+            # multiplicity BOOKKEEPING carried into a materialized
+            # bifurcation (rung 1 of the newborn's ladder), never a
+            # scoring state.
             arrived = kind == "member_arr"
+            crit = self.member_crit(key)
+            if crit is None:
+                r = 0.0
+            else:
+                q = _clamp01(background.q_C(key))
+                r = (math.log(crit / q) if arrived
+                     else math.log((1.0 - crit) / (1.0 - q)))
+            counts = self.ladders.get(key)
             if counts is None:
                 self.ladders[key] = (BetaCount(2.0, 1.0) if arrived
                                      else BetaCount(1.0, 2.0))
-                return 0.0
-            crit = _clamp01(counts.crit())
-            q = _clamp01(background.q_C(key))
-            r = (math.log(crit / q) if arrived
-                 else math.log((1.0 - crit) / (1.0 - q)))
-            counts.observe(arrived)
+            else:
+                counts.observe(arrived)
             return r
         if kind == "relation":
             rtype = key[2]
@@ -836,12 +868,14 @@ class ContextMonitor:
         the record (they return at re-arbitration, where open-world
         zeros are honest) but are never scored as wealth -- scoring them
         would ratchet against a null that cannot lose less than 0 on
-        them (IC-F1-14). Member events are always covered (spec 4.2
-        lists them unconditionally; a single arrival per chain is
-        bounded)."""
+        them (IC-F1-14). Round 5 R1: member coverage is DERIVED --
+        the null covers a member event iff it aggregates some relation
+        involving the concept (ruling #11), mirroring relation
+        coverage; the round-3 'always covered' line rode on ladders,
+        which no longer carry membership."""
         kind, key, _v = event
         if kind in ("member_arr", "member_dep"):
-            return True
+            return self.frozen.member_crit(key) is not None
         if kind == "relation":
             return self.frozen.rel_state(key) is not None
         if kind == "scene":
