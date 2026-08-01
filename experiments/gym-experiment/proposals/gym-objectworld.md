@@ -335,6 +335,21 @@ tokens are positionally shuffled by the harness every tick, and
 cross-time binding is entirely the learner's job (track binding,
 spec 2 step 6a).
 
+REVISION (round 3, BUG-7 ruling; implementation-choices.md OW-11):
+attention does not attend evidence-free stimuli. If a selected
+object's per-channel dropout draws (5.3) leave it with ZERO present
+features this tick, the gym filters it out of the attended set
+before GymScene emission -- the object was looked at but yielded no
+evidence, and an evidence-free token is not a stimulus. The object
+stays in the world (and in true_state); its IOR charge stands, so
+attention still rotates past it next tick. The emitted attended set
+may therefore hold fewer than m_att tokens even in crowded scenes;
+saliency selection and the m_att = 8 budget are otherwise unchanged.
+Round-2 evidence for the ruling: 26% of probed redundant-spawn views
+in ObjectWorld carried zero features (audits/round2-audit-mechanism.md
+Section 1, item (iii)) -- views the argmax must hand to novelty by
+construction, i.e. gym-validity churn, not learner churn.
+
 ### 5.3 Occlusion / partial observability
 
 Three mechanisms, all per tick:

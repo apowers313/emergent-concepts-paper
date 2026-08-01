@@ -35,6 +35,41 @@ reopened for a materially new mechanism, invariant, or construction.
   distinct individuals attended (primary) + true kinds as abstraction-target
   reference; rate clause over last NONEMPTY windows, gated on full coverage.
 
+### Round-2 evidence (2026-08-01; audits/round2-audit-*.md)
+- All 5 round-1 bugs verified fixed in-artifact: merges 2371-2740/OW run (57%
+  of births absorbed), p_new off the ceiling (0.09-0.55), OW completes 20k,
+  honest coverage-gated verdicts.
+- GC sub-verdict MIXED: all four mission failure modes PASS (20-23 concepts,
+  creation falling, prediction 0.91-0.94, flat throughput through 50k); speed
+  beats persistence every seed; BUT kind ARI 0.165-0.382 loses to k-means
+  0.558-0.588 every seed (A-3) and context lock unchanged (A-2, margin now
+  growing ~+70 nats/10k ticks).
+- OW sub-verdict FAILURE post-bugfix: explosion confirmed (concepts EXCEED
+  distinct individuals, ratio 1.14-1.45; creation RISING; ~2.96-3.38 novelty
+  wins per individual, drift kinds dominate churn); unusability (candidates
+  70 -> ~1950, throughput -> ~2.9 t/s); PLUS context-tier EXPLOSION (139-144
+  contexts / 6 situation types) -- A-2 is TWO-FACED (lock in GC, churn in OW).
+- Planted stresses: spinner late-novelty PASSES all seeds (novelty channel
+  alive after prior decay); mimic behavior-only bifurcation NOT EXERCISED --
+  confusion now present (17-26% shared tokens) yet ZERO mimic bifurcations
+  (A-4 starvation confirmed at full scale).
+- NEW round-2 items:
+  BUG-6 (class-b stage-out with first-order effect): per-context concept-tier
+    PRIOR LOCALIZATION (spec 8.2 mechanism (i) / E4) never built -- matching
+    prices all candidates with GLOBAL (p_new, Z); p_new saturates ~0.5 vs ~1%
+    true novelty, floors incumbent priors, sustains the OW churn treadmill.
+    Spec is internally tense (3.1 writes global Z; 8.2(i)/E4 promise
+    localization) -- AUTHOR-FACING spec tension.
+  BUG-7 (gym validity): OW attention emits fully-occluded ZERO-FEATURE tokens;
+    26% of probed redundant spawns were evidence-free views the argmax must
+    hand to novelty. Fix at gym/attention level.
+  BUG-8: 15.8% of OW merges are cross-kind (fresh 1-record spawns pooled into
+    wrong-kind neighbors; purity impact mild).
+  BUG-9 (analysis IC-32): aggregate baseline clause compares mismatched
+    channel mixes; per-channel rows are the fair test.
+- A-5 downgraded to DORMANT/WATCH. A-1 churn is CONDITIONAL on BUG-6 until
+  localization is built and OW re-measured (round 3).
+
 ## Architectural-defect ledger (design-level; no tuned counterweights allowed)
 
 - A-2 CONTEXT ACQUISITION UNREACHABILITY (OD-3) -- CONFIRMED on valid runs.

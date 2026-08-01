@@ -714,24 +714,34 @@ class ObjectWorldGym:
 
         attended = self._attend(event_oids)
 
+        # BUG-7 ruling (round 3, OW-11): attention does not attend
+        # evidence-free stimuli. A selected object whose dropout draws
+        # leave ZERO present features is filtered out of the emitted
+        # attended set here, before GymScene emission. It stays in the
+        # world and in true_state; its IOR charge stands (the saliency
+        # selection and the m_att = 8 budget are unchanged), so the
+        # emitted set may hold fewer than m_att tokens.
         obj_obs: list[ObjectObs] = []
+        emitted: list[_Obj] = []
         measured: dict[str, np.ndarray] = {}
-        occls: list[float] = []
         for o in attended:
             occl = self._occl(o)
             feats, pos_measured = self._emit_features(o, occl, contact_oids)
+            if not feats:
+                continue  # evidence-free view: not attended (OW-11)
             if pos_measured:
                 measured[o.oid] = o.pos.copy()
             obj_obs.append(ObjectObs(object_id=o.oid, kind=o.kind,
                                      features=feats, occlusion_level=occl))
-            occls.append(occl)
+            emitted.append(o)
 
-        # relation measurements over attended pairs (proposal 5.4)
+        # relation measurements over attended pairs (proposal 5.4);
+        # indices i/j refer to the emitted (post-OW-11) token list.
         relations: list[RelationObs] = []
         prev_ok = self.prev_meas_tick == self.t - 1
-        for a in range(len(attended)):
-            for b in range(a + 1, len(attended)):
-                oa, ob = attended[a], attended[b]
+        for a in range(len(emitted)):
+            for b in range(a + 1, len(emitted)):
+                oa, ob = emitted[a], emitted[b]
                 dvec = ob.pos - oa.pos
                 dist = float(np.linalg.norm(dvec))
                 relations.append(RelationObs(

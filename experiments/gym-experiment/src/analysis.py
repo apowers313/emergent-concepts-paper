@@ -929,18 +929,45 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
         notes.append("prediction clause INSUFFICIENT DATA (final "
                      "quarter unobserved)")
     elif moving and cum["prediction_final_quarter"]["n_scored"] > 0:
-        bn = sum(base[c]["n_final"] for c in moving)
-        bc = sum(base[c]["confirmed_final"] for c in moving)
-        bsucc = _safe_div(bc, bn)
-        ln = sum(pf[c]["n"] for c in moving if c in pf)
-        lc = sum(round(pf[c]["success"] * pf[c]["n"])
-                 for c in moving if c in pf and pf[c]["success"] is not None)
-        lsucc = _safe_div(lc, ln)
-        if (lsucc is not None and bsucc is not None and lsucc <= bsucc):
-            reasons.append(
-                "final-quarter prediction success {} <= persistence "
-                "baseline {} on moving channels".format(
-                    _fmt(lsucc), _fmt(bsucc)))
+        # BUG-9 fix (IC-32 rev, round 3): the old aggregate summed the
+        # learner over its RESOLVED-channel mix but persistence over ALL
+        # truth transitions on the moving channels -- mismatched channel
+        # mixes (I-R2-a). Both sides are now weighted by the learner's
+        # final-quarter resolved count per channel (the SAME
+        # resolved-channel population); persistence contributes its
+        # PER-CHANNEL final-quarter rate. Channels the learner never
+        # resolved carry zero weight on both sides. Channels won/lost
+        # over the same matched set are printed either way.
+        weight = lsum = bsum = 0.0
+        won = lost = tied = 0
+        for c in moving:
+            l_ch = pf.get(c, {})
+            l_rate = l_ch.get("success")
+            n_c = l_ch.get("n", 0)
+            b_rate = base[c].get("success_final_quarter")
+            if b_rate is None:
+                b_rate = base[c].get("success")
+            if l_rate is None or b_rate is None or not n_c:
+                continue
+            weight += n_c
+            lsum += n_c * l_rate
+            bsum += n_c * b_rate
+            if l_rate > b_rate:
+                won += 1
+            elif l_rate < b_rate:
+                lost += 1
+            else:
+                tied += 1
+        lsucc = _safe_div(lsum, weight)
+        bsucc = _safe_div(bsum, weight)
+        matched_txt = ("channel-matched persistence (learner-resolved "
+                       "weights): learner {} vs baseline {}; channels "
+                       "won {} / lost {} / tied {}".format(
+                           _fmt(lsucc), _fmt(bsucc), won, lost, tied))
+        if lsucc is not None and bsucc is not None and lsucc <= bsucc:
+            reasons.append("final-quarter " + matched_txt)
+        else:
+            notes.append(matched_txt)
     lines.append("BASELINE NOT BEATEN: {}{}{} {}".format(
         "FAIL" if reasons else "OK",
         " (" + "; ".join(reasons) + ")" if reasons else "",
