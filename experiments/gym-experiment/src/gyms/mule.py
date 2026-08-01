@@ -115,18 +115,25 @@ _RELATIONS: dict[str, tuple[float, float, float]] = {
     "ddist": (-0.12, 0.12, 0.005),
 }
 
-# Kind-level appearance populations (mean, sd) -- TIGHT (sd == sigma_f)
-# so all individuals of a kind are appearance-identical and the kind
-# pools into one concept (R4-MG-5). The two glider halves share these
-# distributions exactly.
+# Kind-level appearance populations (mean, sd). shape is TIGHT (sd ==
+# sigma_f). hue/size carry a SMALL per-individual offset (population sd
+# 0.05 = 2.5 sigma_f, within-kind pairwise separation >= 0.05): enough
+# for track continuation to break ties between simultaneously-attended
+# kind-mates (R4-MG-7: with fully identical appearance, cross-half
+# track swaps at heading crossings contaminated 15/17 glider chains),
+# but far too weak for acquisition to split on (every individual is
+# within ~2 population sigma of the pooled kind posterior), and drawn
+# identically for both glider halves so it carries zero sub-kind
+# information.
 _TRAITS: dict[str, dict[str, tuple[float, float]]] = {
-    "glider": {"hue": (0.45, 0.02), "size": (0.55, 0.02),
+    "glider": {"hue": (0.45, 0.05), "size": (0.55, 0.05),
                "shape": (0.20, 0.02)},
-    "pulser": {"hue": (0.70, 0.02), "size": (0.30, 0.02),
+    "pulser": {"hue": (0.70, 0.05), "size": (0.30, 0.05),
                "shape": (0.50, 0.02)},
-    "drifter": {"hue": (0.25, 0.02), "size": (0.75, 0.02),
+    "drifter": {"hue": (0.25, 0.05), "size": (0.75, 0.05),
                 "shape": (0.80, 0.02)},
 }
+_TRAIT_MIN_SEP = 0.05   # within-kind pairwise Chebyshev over (hue, size)
 
 # Anchor grid (proposal 1.2): 4 columns x 3 rows.
 _GRID_X = (0.125, 0.375, 0.625, 0.875)
@@ -251,22 +258,48 @@ class MuleYardGym:
             o.h_now = o.heading
             drifters.append(o)
 
-        # Appearance: tight KIND-level populations (R4-MG-5) -- every
+        # Appearance: kind-level populations (R4-MG-5/7) -- every
         # individual of a kind, including both glider halves, is drawn
-        # from the same N(mean, 0.02) per channel; individuals are
-        # appearance-identical up to the noise floor.
+        # from the same population; hue/size carry small per-individual
+        # offsets (resampled per kind until pairwise separation >=
+        # _TRAIT_MIN_SEP) so tracking can break within-kind ties.
         allobjs = []
         for k in range(3):
             allobjs += [gliders[2 * k], pulsers[k],
                         gliders[2 * k + 1], drifters[k]]
+        by_kind: dict[str, list[_Obj]] = {}
         for o in allobjs:
-            spec = _TRAITS[o.kind]
-            o.hue = float(np.clip(
-                self._rng_init.normal(*spec["hue"]), 0.0, 1.0))
-            o.size = float(np.clip(
-                self._rng_init.normal(*spec["size"]), 0.0, 1.0))
-            o.shape = float(np.clip(
-                self._rng_init.normal(*spec["shape"]), 0.0, 1.0))
+            by_kind.setdefault(o.kind, []).append(o)
+        for kind, members in by_kind.items():
+            spec = _TRAITS[kind]
+            n = len(members)
+            for _attempt in range(10000):
+                hs = np.stack([
+                    self._rng_init.normal(spec["hue"][0], spec["hue"][1],
+                                          size=n),
+                    self._rng_init.normal(spec["size"][0],
+                                          spec["size"][1], size=n),
+                ], axis=1)
+                ok = True
+                for i in range(n):
+                    for j in range(i + 1, n):
+                        if (max(abs(hs[i, 0] - hs[j, 0]),
+                                abs(hs[i, 1] - hs[j, 1]))
+                                < _TRAIT_MIN_SEP):
+                            ok = False
+                            break
+                    if not ok:
+                        break
+                if ok:
+                    break
+            else:
+                raise RuntimeError("trait separation failed")
+            for i, o in enumerate(members):
+                o.hue = float(np.clip(hs[i, 0], 0.0, 1.0))
+                o.size = float(np.clip(hs[i, 1], 0.0, 1.0))
+                o.shape = float(np.clip(
+                    self._rng_init.normal(*spec["shape"]), 0.0, 1.0))
+        for o in allobjs:
             self._order.append(o.oid)
         self._objs = {o.oid: o for o in allobjs}
 

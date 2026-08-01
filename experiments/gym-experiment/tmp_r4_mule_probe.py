@@ -89,6 +89,25 @@ def main(run_dir: str) -> None:
     impure = [ch for ch, (s, p) in chain_sub.items() if p < 0.99]
     print("chains with <99%% single-individual purity: %d of %d" % (
         len(impure), len(chain_sub)))
+    # Sub-kind-level purity: with kind-tight appearance, same-kind swaps
+    # are possible by design; what the mule readout needs is chains that
+    # stay on ONE sub-kind (glider-cw vs glider-ccw).
+    subpure_bad = 0
+    glider_ch = 0
+    w_impure = 0
+    for ch, ctr in chain_objs.items():
+        subctr = Counter()
+        for oid, n in ctr.items():
+            subctr[sub_of(oid)] += n
+        top_sub, n_top = subctr.most_common(1)[0]
+        if top_sub.startswith("glider"):
+            glider_ch += 1
+            if n_top / sum(subctr.values()) < 0.99:
+                subpure_bad += 1
+                w_impure += sum(subctr.values()) - n_top
+    print("glider chains with <99%% SUB-KIND purity: %d of %d "
+          "(wrong-sub-kind commits %d)" % (subpure_bad, glider_ch,
+                                           w_impure))
 
     # ---- 2. curl-binding supply per glider chain --------------------
     # A commit carried curl if that tick's truth token for the chain's

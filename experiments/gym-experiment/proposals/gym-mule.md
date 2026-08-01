@@ -25,8 +25,8 @@ observer (empty action space), valence 0 always.
 
 - glider x6 -- THE SPLIT KIND. Each moves on an EXACT circle about its
   own fixed anchor (radius r_i ~ U[0.05, 0.08]); the orbital phase
-  advances by sign_i * w_i + jitter per tick, w_i ~ U[0.40, 0.50]
-  rad/tick, phase jitter sd 0.25.
+  advances by sign_i * w_i + jitter per tick, w_i ~ U[0.12, 0.16]
+  rad/tick, phase jitter sd 0.08.
     - sub-kind glider-cw  (3): sign_i = -1 (clockwise)
     - sub-kind glider-ccw (3): sign_i = +1 (counter-clockwise)
   Both halves share EVERY sampling distribution (appearance, radius,
@@ -34,12 +34,12 @@ observer (empty action space), valence 0 always.
   turn rate -- the mule among horses: identical look, mirrored
   dynamics. Heading is the body facing (tangent in the individual's
   orbit sign), so curl = the applied phase step exactly:
-  curl ~ N(sign_i * w_i, 0.25).
+  curl ~ N(sign_i * w_i, 0.08).
 - pulser x3: static (position constant). Control kind with no dynamics.
 - drifter x3: slow spring-steered meanderer (speed ~ U[0.008, 0.014],
-  turn bias 0, heading jitter sd 0.25) inside a hard circular fence of
+  turn bias 0, heading jitter sd 0.15) inside a hard circular fence of
   radius 0.12 about its anchor (world geometry, like GridCreatures'
-  grid walls). Control kind with unimodal dynamics, curl ~ N(0, ~0.27).
+  grid walls). Control kind with unimodal dynamics, curl ~ N(0, ~0.19).
 
 Appearance: tight KIND-level populations, sd 0.02 (= sigma_f) on every
 channel -- glider hue/size/shape ~ N(0.45/0.55/0.20, 0.02), pulser
@@ -56,14 +56,22 @@ separation). The learner then separated the halves at ACQUISITION --
 individual per encounter -- i.e. the split leaked through ordinary
 matching, the route this gym exists to exclude. The recorded negative
 result: A MULE NEEDS PER-TICK AMBIGUITY. Calibration now: curl modes
-+-0.45 vs jitter sd 0.25 (~1.8 sigma): one tick is suggestive (2.7-4.1
++-0.14 vs jitter sd 0.08 (~1.8 sigma): one tick is suggestive (2.9-4.4
 percent of ticks land on the wrong side of zero), never decisive; the
 wrong-half curl penalty under a one-mode incumbent (~ -1.3..-4.6 nats)
 is dwarfed by ~ +7 nats of shared tight-appearance evidence, so the
 argmax keeps binding both halves to the pooled concept, while a
 hundreds-of-commits chain carries an overwhelming cumulative signal
 (~0.5-1.6 nats/tick of component-vs-pooled log-ratio) that only
-per-instance accumulation can spend.
+per-instance accumulation can spend. A SECOND calibration constraint
+(R4-MG-6, learned from the second harness smoke r4-mule-smoke1k-s1b):
+with identical appearance, learner-side tracking binds on the DYNAMICS
+state, so per-tick heading drift must be small -- at w ~ 0.45 rad/tick
+glider chains shattered to median-2 commits; the mode/jitter RATIO
+fixes the per-sighting evidence (scale-free in w/jitter), so the
+absolute scale is set slow (w ~ 0.14, jitter 0.08, hx/hy drift ~ 0.15
+rad/tick) to keep chains long. Both smoke regimes are retained in runs/
+as evidence.
 
 ### 1.2 Layout: no-swap tracking by construction
 
@@ -105,17 +113,17 @@ each glider half. Consequences, exact by construction:
   speed  0 .. 0.06  0.002  |displacement|; present iff attended prev tick
   hx    -1 .. 1     0.02   cos(heading); movers only, iff attended prev
   hy    -1 .. 1     0.02   sin(heading); movers only, iff attended prev
-  curl  -1.5 .. 1.5 0.005  per-tick turn rate d(heading), wrapped; movers
+  curl  -0.6 .. 0.6 0.005  per-tick turn rate d(heading), wrapped; movers
                            only, iff attended prev tick
 
 Relations (RelationSpec): dist 0..1.5 sigma 0.01 (pairwise distance);
 ddist -0.12..0.12 sigma 0.005 (present iff both attended prev tick).
 Sensor noise = the declared sigma_f exactly, on every channel.
 
-curl is THE mule channel: glider-cw values ~ N(-w_i, 0.25), glider-ccw
-~ N(+w_i, 0.25), w_i in [0.40, 0.50]. Per-sighting evidence of the true
-component against the fully-pooled posterior (scale ~ sqrt(0.45^2 +
-0.25^2) ~ 0.51) is ~ log(N(0.45,0.25)(x)/pooled(x)) ~ 0.5-1.6 nats,
+curl is THE mule channel: glider-cw values ~ N(-w_i, 0.08), glider-ccw
+~ N(+w_i, 0.08), w_i in [0.12, 0.16]. Per-sighting evidence of the true
+component against the fully-pooled posterior (scale ~ sqrt(0.14^2 +
+0.08^2) ~ 0.16) is ~ log(component(x)/pooled(x)) ~ 0.5-1.6 nats,
 and up to ~4.6 nats against a one-mode incumbent early on -- bracketing
 spec 6.5's "~3 achievable nats per sighting". No marginal DELTA
 distribution separates the halves (time-reversal symmetry): d(curl) ~ 0
