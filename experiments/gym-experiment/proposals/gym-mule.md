@@ -41,16 +41,17 @@ observer (empty action space), valence 0 always.
   radius 0.12 about its anchor (world geometry, like GridCreatures'
   grid walls). Control kind with unimodal dynamics, curl ~ N(0, ~0.19).
 
-Appearance: KIND-level populations -- glider hue/size/shape ~
-N(0.45, .05)/N(0.55, .05)/N(0.20, .02), pulser N(0.70/0.30/0.50),
-drifter N(0.25/0.75/0.80) (same sds). shape is tight (sd = sigma_f);
-hue/size carry a SMALL per-individual offset (population sd 0.05 = 2.5
-sigma_f, within-kind pairwise separation >= 0.05, R4-MG-7): enough for
-track continuation to break ties between simultaneously-attended
-kind-mates, far too weak for acquisition to split on, and drawn from
-the SAME population for both glider halves, so it carries zero
-sub-kind information. The kind still pools into a single concept and
-re-encounters re-match it.
+Appearance: KIND-level populations -- kind means (hue, size, shape) =
+glider (0.45, 0.55, 0.20), pulser (0.70, 0.30, 0.50), drifter (0.25,
+0.75, 0.80). shape is tight (sd = sigma_f = 0.02) and identical within
+a kind; hue/size carry SMALL per-individual offsets from a fixed
+lattice (every within-kind pair >= 2.5 sigma_f apart in hue, and
+hue-adjacent pairs >= 5 sigma_f apart in size; all offsets within 0.13
+of the kind mean), ASSIGNED IN RNG-PERMUTED ORDER so they carry zero
+sub-kind information (R4-MG-7): enough for track continuation to break
+ties between simultaneously-attended kind-mates, far too weak for
+acquisition to split on. The kind still pools into a single concept
+and re-encounters re-match it.
 
 THE AMBIGUITY CALIBRATION (R4-MG-5, learned from the first smoke run
 r4-mule-smoke1k-s1): a first build used per-individual unique hue/size
@@ -278,3 +279,32 @@ Auditor checklist (events.jsonl + truth.jsonl + ontology.json):
   learner runs with its standard LearnerConfig.
 - All implementation choices recorded as R4-MG-* in
   implementation-choices.md.
+
+## 7. Smoke evidence (recorded 2026-08-01)
+
+Calibration runs, all 1000 ticks seed 1, all retained under runs/:
+- r4-mule-smoke1k-s1 (REJECTED regime, R4-MG-5): unique traits + sharp
+  curl -> the halves separated at ACQUISITION (16 novelty wins, every
+  concept sub-kind pure); the mule premise requires per-tick ambiguity.
+- r4-mule-smoke1k-s1b (R4-MG-6): ambiguity + identical appearance at
+  w ~ 0.45 -> pooling achieved but chains shattered (median 2 commits).
+- r4-mule-smoke1k-s1c/d (R4-MG-7/7a): slow scale -> long chains, but
+  cross-half track swaps contaminated most glider chains; loose
+  2.5-sigma offsets insufficient (even static pulsers flip-flopped).
+- r4-mule-smoke1k-s1e (THE SHIPPED REGIME, R4-MG-8): 43 t/s;
+  COLLAPSE/FRAGMENTATION/EXPLOSION/PREDICTION all OK; glider kind
+  POOLS across the halves (e.g. one concept at 1776 cw + 538 ccw
+  commits); glider chains median 140 / p90 708 / max 853 commits;
+  appearance-only k-means sub-kind purity 0.500 (kind purity 1.000);
+  curl is the pooled parent's weakest channel (confirm 0.839, mean llr
+  +1.11 vs +2.5-2.6 appearance); ZERO rollup/bifurcation/split on the
+  split kind at smoke scale (ledger (i) so far); one glider-chain
+  monitor fire (W 20.4 -> reassign) proves the fire path runs. KNOWN
+  RESIDUAL: ~10 percent of glider commits are wrong-sub-kind via
+  cross-half swaps at heading crossings (5/15 chains < 99 percent
+  sub-kind purity; tmp_r4_mule_probe.py measures this per run) --
+  any monitor-side conclusion must be reported net of it.
+
+The decisive experiment is the standard protocol: 20k-30k ticks x >= 3
+seeds, analysis + tmp_r4_mule_probe.py per run, auditor checklist of
+Section 4.

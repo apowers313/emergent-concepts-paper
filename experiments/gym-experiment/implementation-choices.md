@@ -2930,3 +2930,39 @@ R4-MG-7. WITHIN-KIND TIE-BREAK OFFSETS (run r4-mule-smoke1k-s1c). With
   binding ties without enabling acquisition splits and without
   carrying sub-kind information. Sub-kind chain purity is measured by
   tmp_r4_mule_probe.py, not assumed.
+
+R4-MG-7a. AMENDMENT TO R4-MG-7 (run r4-mule-smoke1k-s1d). The loosely
+  sampled 2.5-sigma offsets (Chebyshev min-sep: only ONE channel
+  guaranteed separated) were insufficient: single-channel discrimination
+  under the df-2 track-term Student-t flips ordering on ~19 percent of
+  ticks at 2.5 sigma, and even static PULSERS flip-flopped tracks (85
+  pulser switches / 1000 ticks; glider sub-kind contamination 11/18
+  chains, 945 wrong-half commits; total within-chain identity switches
+  184). Final mechanism: a fixed offset LATTICE on (hue, size) -- every
+  within-kind pair >= 2.5 sigma_f apart in hue AND hue-adjacent pairs
+  >= 5 sigma_f apart in size, so no pair is close on both channels --
+  assigned in RNG-permuted order (zero sub-kind correlation). Verified
+  in run r4-mule-smoke1k-s1e (see R4-MG-8).
+
+R4-MG-8. MULE GYM SMOKE VALIDATION (run r4-mule-smoke1k-s1e, 1000
+  ticks, seed 1, 43 ticks/sec; analysis + tmp_r4_mule_probe.py).
+  Verdict lines: COLLAPSE OK, FRAGMENTATION OK, EXPLOSION OK,
+  PREDICTION FAILURE OK (0.946 final quarter; learner 0.918 vs
+  persistence 0.441 channel-matched); BASELINE clause FAIL is the
+  EXPECTED artifact of individuals-as-concepts vs 3 kind labels
+  (k-means trivially separates 3 tight kinds, ARI 1.0) and is not a
+  mule readout. Mule-relevant facts: the glider kind POOLS (mixed
+  cw+ccw concepts, e.g. 1776 cw + 538 ccw on one concept); glider
+  chains median 140 / p90 708 / max 853 commits (rotation cap ~1000);
+  appearance-only k-means SUB-KIND purity 0.500 within the glider kind
+  (kind purity 1.000); curl is the pooled parent's weakest channel
+  (confirm 0.839, mean llr +1.11 vs +2.5-2.6 on appearance channels);
+  ZERO rollup/bifurcation/split fires on the split kind in 1000 ticks
+  (consistent with expected-arithmetic ledger (i) at smoke scale --
+  decisive measurement belongs to the 20k+ runs); ONE glider-chain
+  monitor fire (W 20.4, reassign) shows the fire->rearbitration path
+  engages. KNOWN RESIDUAL: ~10 percent of glider commits are
+  wrong-sub-kind via cross-half track swaps at heading crossings (5 of
+  15 glider chains under 99 percent sub-kind purity) -- report this
+  contamination with any monitor-side conclusion; the probe measures
+  it per run.
