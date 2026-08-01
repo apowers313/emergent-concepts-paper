@@ -41,12 +41,16 @@ observer (empty action space), valence 0 always.
   radius 0.12 about its anchor (world geometry, like GridCreatures'
   grid walls). Control kind with unimodal dynamics, curl ~ N(0, ~0.19).
 
-Appearance: tight KIND-level populations, sd 0.02 (= sigma_f) on every
-channel -- glider hue/size/shape ~ N(0.45/0.55/0.20, 0.02), pulser
-N(0.70/0.30/0.50, 0.02), drifter N(0.25/0.75/0.80, 0.02). All six
-gliders (both halves) are drawn from ONE tight population: individuals
-of a kind are appearance-identical up to the noise floor, so the kind
-pools into a single concept and re-encounters re-match it.
+Appearance: KIND-level populations -- glider hue/size/shape ~
+N(0.45, .05)/N(0.55, .05)/N(0.20, .02), pulser N(0.70/0.30/0.50),
+drifter N(0.25/0.75/0.80) (same sds). shape is tight (sd = sigma_f);
+hue/size carry a SMALL per-individual offset (population sd 0.05 = 2.5
+sigma_f, within-kind pairwise separation >= 0.05, R4-MG-7): enough for
+track continuation to break ties between simultaneously-attended
+kind-mates, far too weak for acquisition to split on, and drawn from
+the SAME population for both glider halves, so it carries zero
+sub-kind information. The kind still pools into a single concept and
+re-encounters re-match it.
 
 THE AMBIGUITY CALIBRATION (R4-MG-5, learned from the first smoke run
 r4-mule-smoke1k-s1): a first build used per-individual unique hue/size

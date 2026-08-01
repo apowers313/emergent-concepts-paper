@@ -2895,3 +2895,38 @@ R4-MG-4. EXPECTED-ARITHMETIC LEDGER RECORDED BEFORE RUNNING (gym-mule.md
   encounters (~2-3k ticks) and SPLIT/BIFURCATE is the success readout.
   This entry records the evidence-supply observation as AUDIT MATERIAL
   ONLY; no learner change was made or proposed here.
+
+R4-MG-5. MULE AMBIGUITY CALIBRATION (recorded negative result; run
+  r4-mule-smoke1k-s1). The first build gave individuals 5-sigma-unique
+  hue/size and razor-sharp curl modes (phase jitter 0.05 -> ~90-sigma
+  mode separation). The 1000-tick harness smoke showed the halves
+  separated at ACQUISITION: 16 novelty wins, every concept
+  sub-kind-pure at birth, ~1 concept per individual per encounter,
+  EXPLOSION/FRAGMENTATION FAIL. Lesson (now in gym-mule.md 1.1): the
+  mule premise requires (a) kind-tight appearance so the split kind
+  POOLS into one concept, and (b) per-tick-ambiguous behavior (curl
+  modes ~1.8x jitter sd; 3-4 percent of ticks on the wrong side of
+  zero) so matching cannot split and only accumulation can. Verified in
+  run r4-mule-smoke1k-s1b: pooled glider concepts (e.g. 1522 ccw + 1408
+  cw commits on one concept), FRAGMENTATION/EXPLOSION OK, appearance
+  k-means sub-kind purity 0.625.
+
+R4-MG-6. TRACKING-SCALE CALIBRATION (run r4-mule-smoke1k-s1b). With
+  identical appearance, track continuation binds on the dynamics state;
+  at w ~ 0.45 rad/tick the per-tick hx/hy drift (~0.7 rad) shattered
+  glider chains to median-2 commits (819 glider chains/1000 ticks). The
+  per-sighting evidence depends only on the mode/jitter RATIO
+  (scale-free), so the absolute scale was slowed to w ~ U[0.12, 0.16],
+  jitter 0.08 (drifter jitter 0.25 -> 0.15). Run r4-mule-smoke1k-s1c:
+  glider chains median 192 / p90 516 / max 704 commits.
+
+R4-MG-7. WITHIN-KIND TIE-BREAK OFFSETS (run r4-mule-smoke1k-s1c). With
+  FULLY identical within-kind appearance, cross-half track swaps at
+  heading crossings contaminated 15/17 glider chains at the sub-kind
+  level (1215 wrong-half commits) -- chains had no consistent
+  behavioral identity for a monitor to accumulate. Fix: hue/size get
+  per-individual offsets from the SAME kind population (sd 0.05 = 2.5
+  sigma_f; within-kind pairwise separation >= 0.05), which breaks
+  binding ties without enabling acquisition splits and without
+  carrying sub-kind information. Sub-kind chain purity is measured by
+  tmp_r4_mule_probe.py, not assumed.

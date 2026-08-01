@@ -115,25 +115,28 @@ _RELATIONS: dict[str, tuple[float, float, float]] = {
     "ddist": (-0.12, 0.12, 0.005),
 }
 
-# Kind-level appearance populations (mean, sd). shape is TIGHT (sd ==
-# sigma_f). hue/size carry a SMALL per-individual offset (population sd
-# 0.05 = 2.5 sigma_f, within-kind pairwise separation >= 0.05): enough
-# for track continuation to break ties between simultaneously-attended
-# kind-mates (R4-MG-7: with fully identical appearance, cross-half
-# track swaps at heading crossings contaminated 15/17 glider chains),
-# but far too weak for acquisition to split on (every individual is
-# within ~2 population sigma of the pooled kind posterior), and drawn
-# identically for both glider halves so it carries zero sub-kind
-# information.
-_TRAITS: dict[str, dict[str, tuple[float, float]]] = {
-    "glider": {"hue": (0.45, 0.05), "size": (0.55, 0.05),
-               "shape": (0.20, 0.02)},
-    "pulser": {"hue": (0.70, 0.05), "size": (0.30, 0.05),
-               "shape": (0.50, 0.02)},
-    "drifter": {"hue": (0.25, 0.05), "size": (0.75, 0.05),
-                "shape": (0.80, 0.02)},
+# Kind-level appearance populations. shape is TIGHT (sd == sigma_f =
+# 0.02) and identical within a kind. hue/size carry SMALL per-individual
+# offsets from a fixed lattice (below): enough for track continuation to
+# break ties between simultaneously-attended kind-mates (R4-MG-7: with
+# fully identical appearance, cross-half track swaps at heading
+# crossings contaminated 15/17 glider chains; with loosely-sampled
+# 2.5-sigma offsets, single-channel flips still swapped even static
+# pulsers), but far too weak for acquisition to split on (all offsets
+# within ~0.13 of the kind mean), and ASSIGNED IN RNG-PERMUTED ORDER so
+# they carry zero sub-kind information.
+_TRAIT_MEANS: dict[str, tuple[float, float, float]] = {
+    "glider": (0.45, 0.55, 0.20),      # hue, size, shape
+    "pulser": (0.70, 0.30, 0.50),
+    "drifter": (0.25, 0.75, 0.80),
 }
-_TRAIT_MIN_SEP = 0.05   # within-kind pairwise Chebyshev over (hue, size)
+# Offset lattice (hue, size): every pair differs by >= 0.05 (2.5
+# sigma_f) in hue, and hue-adjacent pairs differ by >= 0.10 (5 sigma_f)
+# in size -- so no pair is close on BOTH channels (the single-channel
+# flip failure of R4-MG-7).
+_OFFSETS6 = ((-0.125, -0.025), (-0.075, 0.075), (-0.025, -0.125),
+             (0.025, 0.125), (0.075, -0.075), (0.125, 0.025))
+_OFFSETS3 = (_OFFSETS6[0], _OFFSETS6[2], _OFFSETS6[4])
 
 # Anchor grid (proposal 1.2): 4 columns x 3 rows.
 _GRID_X = (0.125, 0.375, 0.625, 0.875)
@@ -259,10 +262,10 @@ class MuleYardGym:
             drifters.append(o)
 
         # Appearance: kind-level populations (R4-MG-5/7) -- every
-        # individual of a kind, including both glider halves, is drawn
-        # from the same population; hue/size carry small per-individual
-        # offsets (resampled per kind until pairwise separation >=
-        # _TRAIT_MIN_SEP) so tracking can break within-kind ties.
+        # individual of a kind, including both glider halves, gets the
+        # kind mean plus a lattice offset (permuted by the init RNG, so
+        # offsets carry no sub-kind information) on hue/size, and a
+        # tight shape draw.
         allobjs = []
         for k in range(3):
             allobjs += [gliders[2 * k], pulsers[k],
@@ -271,34 +274,15 @@ class MuleYardGym:
         for o in allobjs:
             by_kind.setdefault(o.kind, []).append(o)
         for kind, members in by_kind.items():
-            spec = _TRAITS[kind]
-            n = len(members)
-            for _attempt in range(10000):
-                hs = np.stack([
-                    self._rng_init.normal(spec["hue"][0], spec["hue"][1],
-                                          size=n),
-                    self._rng_init.normal(spec["size"][0],
-                                          spec["size"][1], size=n),
-                ], axis=1)
-                ok = True
-                for i in range(n):
-                    for j in range(i + 1, n):
-                        if (max(abs(hs[i, 0] - hs[j, 0]),
-                                abs(hs[i, 1] - hs[j, 1]))
-                                < _TRAIT_MIN_SEP):
-                            ok = False
-                            break
-                    if not ok:
-                        break
-                if ok:
-                    break
-            else:
-                raise RuntimeError("trait separation failed")
+            hue_m, size_m, shape_m = _TRAIT_MEANS[kind]
+            lattice = _OFFSETS6 if len(members) == 6 else _OFFSETS3
+            perm = self._rng_init.permutation(len(members))
             for i, o in enumerate(members):
-                o.hue = float(np.clip(hs[i, 0], 0.0, 1.0))
-                o.size = float(np.clip(hs[i, 1], 0.0, 1.0))
+                dh, ds = lattice[int(perm[i])]
+                o.hue = float(np.clip(hue_m + dh, 0.0, 1.0))
+                o.size = float(np.clip(size_m + ds, 0.0, 1.0))
                 o.shape = float(np.clip(
-                    self._rng_init.normal(*spec["shape"]), 0.0, 1.0))
+                    self._rng_init.normal(shape_m, 0.02), 0.0, 1.0))
         for o in allobjs:
             self._order.append(o.oid)
         self._objs = {o.oid: o for o in allobjs}
