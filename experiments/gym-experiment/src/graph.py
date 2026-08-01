@@ -119,13 +119,22 @@ class ContextNode:
       concept_b, relation_type), same-concept pairs pooled (spec E6/4.3).
     successors: episodic before/after edges keyed by (action_label or
       None, successor_context_id) with Beta counts (spec 1.1 timeline).
-    significance: sculpted valence ValueEdge (spec 4.1)."""
+    significance: sculpted valence ValueEdge (spec 4.1).
+    scene_edges / scene_delta_edges (round 3, F1-A part A): per-feature-
+      TYPE ValueEdges over the snapshot's POOLED reading of the channel
+      (mean over attended tokens; one datum per (type, snapshot)) and its
+      tick-to-tick delta. Keyed by feature type, NEVER by concept, so no
+      Concept-Context membership edge exists (ruling #11 untouched); the
+      species generalizes the Context ~> Significance ValueEdge of spec
+      4.1 (author-ruling ask (i), f1-evaluation.md)."""
 
     context_id: int
     member_ladders: dict[int, list[BetaCount]] = field(default_factory=dict)
     relation_edges: dict[tuple[int, int, str], ValueEdge] = field(default_factory=dict)
     successors: dict[tuple[Optional[str], int], BetaCount] = field(default_factory=dict)
     significance: Optional[ValueEdge] = None
+    scene_edges: dict[str, ValueEdge] = field(default_factory=dict)
+    scene_delta_edges: dict[str, ValueEdge] = field(default_factory=dict)
     alias_of: Optional[int] = None
 
 

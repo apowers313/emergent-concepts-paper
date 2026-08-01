@@ -390,11 +390,39 @@ class SplitEvent(EventRecord):
 
 @dataclass
 class ContextMonitorFired(EventRecord):
-    """arch 3.1 context_monitor_fired; spec 4.2 context monitor."""
+    """arch 3.1 context_monitor_fired; spec 4.2 context monitor.
+
+    Round-3 F1-A fields (additive; older readers ignore them): chain_id =
+    the context-chain journal tag; boundary = B(v) at firing; n_events =
+    deduplicated evidence events scored this chain; family_wealth = the
+    per-event-family wealth decomposition (the f1-blind per-term probe
+    adopted by the F1-A plan, f1-evaluation.md step 4)."""
 
     ev: ClassVar[str] = "context_monitor_fired"
     context_id: int = 0
     W: float = 0.0
+    chain_id: int = 0
+    boundary: float = 0.0
+    n_events: int = 0
+    family_wealth: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class ContextRearbitration(EventRecord):
+    """F1-A (round 3): context-tier flip-time re-arbitration verdict
+    (spec 6.3 ported one level up per proposals/f1-evaluation.md step 3).
+    verdict: retain | reassign | bifurcate. chain_id is the context-chain
+    journal tag. certificate is non-empty on bifurcate (spec 5.3)."""
+
+    ev: ClassVar[str] = "context_rearbitration"
+    chain_id: int = 0
+    verdict: str = "retain"
+    from_context: int = 0
+    to_context: Optional[int] = None
+    s_incumbent: float = 0.0
+    s_winner: float = 0.0
+    s_shadow: float = 0.0
+    certificate: str = ""
 
 
 @dataclass
@@ -415,7 +443,8 @@ ALL_EVENT_TYPES: tuple[type, ...] = (
     ContextMatched, ContextAcquired, PredictionEmitted, PredictionResolved,
     MonitorFired, Rearbitration, Bifurcation, MergeEvent, RollupFired,
     SplitEvent, ContextMonitorFired, TickSummary,
-)  # exactly the 16 of arch 3.1
+    ContextRearbitration,  # round-3 F1-A addition (17th; IC-F1 series)
+)  # the 16 of arch 3.1 + the F1-A context rearbitration event
 
 
 # =========================================================================

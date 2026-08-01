@@ -57,6 +57,16 @@ class Background:
         # snapshot counter (lazy differencing again).
         self._S = 0                       # global snapshot counter
         self._s_concept: dict[int, int] = {}
+        # F1-A part A (round 3): scene-level presence backgrounds, the
+        # exact analog of q_C at the pooled-channel grain (row-1
+        # semantics: innate Beta(1,1), sculpted once per snapshot).
+        # q_sf = (1 + n_sf)/(2 + S_scene); pooled deltas keep separate
+        # counters because a delta is only defined from the second
+        # snapshot that carries the channel (IC-F1-2).
+        self._S_scene = 0
+        self._s_scene: dict[str, int] = {}
+        self._S_scene_d = 0
+        self._s_scene_d: dict[str, int] = {}
 
     # -- E1(i): presence background --------------------------------------
 
@@ -158,6 +168,46 @@ class Background:
         if j > len(self._dup_rungs):
             return 0.5
         return self._dup_rungs[j - 1].crit()
+
+    # -- F1-A part A: scene-level presence backgrounds (round 3) ---------
+
+    def sculpt_scene(self, value_types: list[str]) -> None:
+        """Advance the scene-snapshot counter and per-type pooled-
+        presence counts (row-1 semantics at the scene grain; sculpted
+        BEFORE the context argmax, mirroring sculpt_token's sculpt-then-
+        score order; IC-F1-2)."""
+        self._S_scene += 1
+        for f in sorted(set(value_types)):
+            self._s_scene[f] = self._s_scene.get(f, 0) + 1
+
+    def sculpt_scene_delta(self, delta_types: list[str]) -> None:
+        """Same for pooled tick-to-tick deltas; the caller invokes this
+        only from the second snapshot on (a delta needs two readings),
+        so the denominator counts delta-scorable snapshots (IC-F1-2)."""
+        self._S_scene_d += 1
+        for f in sorted(set(delta_types)):
+            self._s_scene_d[f] = self._s_scene_d.get(f, 0) + 1
+
+    def q_sf(self, ftype: str) -> float:
+        """Scene-level pooled-presence background rate of type f:
+        (1 + n_sf)/(2 + S_scene) (F1-A part A; row-1 semantics)."""
+        return (1.0 + self._s_scene.get(ftype, 0)) / (2.0 + self._S_scene)
+
+    def q_sdf(self, ftype: str) -> float:
+        """Scene-level pooled-DELTA presence background rate."""
+        return (1.0 + self._s_scene_d.get(ftype, 0)) / (
+            2.0 + self._S_scene_d)
+
+    def bucket_width(self, ftype: str) -> float:
+        """Evidence re-arm bucket width for the context-tier detector:
+        max(Delta_f, sigma_f) (IC-F1-4: fills spec 6.1's UNDEFINED
+        'delta bucket' width; recorded as an implementation choice, NOT
+        claimed as [D] -- f1-evaluation.md). Delta_f is the extractor's
+        declared quantization step; None means no waiver (Delta_f <=
+        sigma_f), where sigma_f governs."""
+        spec = self._specs[ftype]
+        step = spec.quantization_step or 0.0
+        return max(step, spec.sigma_f)
 
     # -- 4.1: per-concept snapshot background ----------------------------
 

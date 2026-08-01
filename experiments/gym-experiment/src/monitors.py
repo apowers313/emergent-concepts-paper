@@ -517,6 +517,230 @@ def rearbitrate(track: Track, ontology: Ontology, background: Background,
 
 
 # =========================================================================
+# rearbitrate_context -- F1-A round 3: flip-time re-arbitration at the
+# context tier (spec 6.3 ported one level up; f1-evaluation.md step 3)
+# =========================================================================
+
+
+def _ctx():
+    """Lazy sibling import: the context-tier views/scoring live in
+    contexts.py (no cycle: contexts never imports monitors)."""
+    from . import contexts
+    return contexts
+
+
+def _replay_context_record(node: Any, record: list[tuple], ontology,
+                           background: Background, journal: Journal,
+                           chain_tag: int) -> None:
+    """Replay a context chain's deduplicated record into an existing
+    context with ordinary sculpting (spec 6.3 REASSIGN one level up),
+    journaled invertibly under the NEW chain tag. Missing structure is
+    founded at the birth rows (that IS one-shot edge acquisition on
+    match). Event convention: contexts.py module header."""
+    ed = _edges()
+    kid = node.context_id
+    for kind, key, value in record:
+        if kind in ("member_arr", "member_dep"):
+            cid = ontology.resolve(key)
+            ladder = node.member_ladders.get(cid)
+            if not ladder:
+                if kind == "member_dep":
+                    continue  # nothing to found on a departure
+                node.member_ladders[cid] = [ed.BetaCount(2.0, 1.0)]
+                journal.record_edge(chain_tag, kid, ("rung", cid, 1),
+                                    None, None)
+                continue
+            pre = ladder[0].observe(kind == "member_arr")
+            journal.record_edge(chain_tag, kid,
+                                ("ladder", cid, 1, ladder[0]), pre,
+                                kind == "member_arr")
+        elif kind == "relation":
+            from .acquisition import acquire_relation_edge
+            acquire_relation_edge(node, key, value, background, journal,
+                                  chain_tag, 0)
+        elif kind in ("scene", "scene_delta"):
+            is_delta = kind == "scene_delta"
+            edges = (node.scene_delta_edges if is_delta
+                     else node.scene_edges)
+            edge = edges.get(key)
+            sigma = background.sigma_f(key)
+            if is_delta:
+                sigma = math.sqrt(2.0) * sigma
+            if edge is None:
+                from .acquisition import acquire_scene_edge
+                acquire_scene_edge(node, key, value, is_delta, background,
+                                   journal, chain_tag, 0)
+                continue
+            pre_p = edge.presence.observe(True)
+            journal.record_edge(chain_tag, kid,
+                                (kind, key, "presence", edge.presence),
+                                pre_p, True)
+            if edge.ng is not None:
+                pre_ng = edge.ng.update(value, sigma)
+                journal.record_edge(chain_tag, kid,
+                                    (kind, key, "ng", edge.ng),
+                                    pre_ng, value)
+        elif kind == "transform":
+            cid, chtype = key
+            concept = ontology.concepts.get(ontology.resolve(cid))
+            if concept is None:
+                continue
+            try:
+                sigma_d = math.sqrt(2.0) * background.sigma_f(chtype)
+            except KeyError:
+                continue
+            tkey = (kid, chtype)
+            tr = concept.transforms.get(tkey)
+            if tr is None:
+                for k2, cand in concept.transforms.items():
+                    if k2[0] == kid and chtype in cand.channels:
+                        tkey, tr = k2, cand
+                        break
+            if tr is None:
+                tr = _transform_cls()(transform_type=chtype)
+                tr.presence = ed.BetaCount(2.0, 1.0)
+                tr.channels = {chtype: ed.NGSummary.birth(value, sigma_d)}
+                concept.transforms[(kid, chtype)] = tr
+                journal.record_edge(chain_tag, concept.concept_id,
+                                    ("transform", kid, chtype), None, value)
+            else:
+                pre_p = tr.presence.observe(True)
+                journal.record_edge(
+                    chain_tag, concept.concept_id,
+                    ("transform_presence", kid, tr.transform_type, chtype,
+                     tr.presence), pre_p, True)
+                ng = tr.channels.get(chtype)
+                if ng is not None:
+                    pre_ng = ng.update(value, sigma_d)
+                    journal.record_edge(
+                        chain_tag, concept.concept_id,
+                        ("transform_ng", kid, tr.transform_type, chtype,
+                         ng), pre_ng, value)
+
+
+def _materialize_context_from_shadow(shadow: Any, ontology,
+                                     tick: int, parent_id: int) -> Any:
+    """BIFURCATE materialization (spec 5.2 'born differently' one level
+    up): the new Context IS the shadow's prequentially grown state --
+    1-rung member ladders, pooled relation edges, scene value/delta
+    edges moved directly; (C, K_new) transform seeds from the shadow's
+    per-(concept, channel) states (f1-evaluation.md step 3). Deeper
+    count rungs re-acquire later through the ordinary escape locus
+    (IC-F1-12: the shadow tracks rung-1 membership only)."""
+    from .graph import ContextNode
+    kid = ontology.new_context_id()
+    node = ContextNode(context_id=kid)
+    for cid, counts in shadow.ladders.items():
+        rid = ontology.resolve(cid)
+        node.member_ladders.setdefault(rid, [counts])
+    node.relation_edges = dict(shadow.relation_edges)
+    node.scene_edges = dict(shadow.scene_edges)
+    node.scene_delta_edges = dict(shadow.scene_delta_edges)
+    ontology.contexts[kid] = node
+    for (cid, chtype), (presence, ng) in sorted(
+            shadow.transforms.items(),
+            key=lambda kv: (kv[0][0], kv[0][1])):
+        concept = ontology.concepts.get(ontology.resolve(cid))
+        if concept is None:
+            continue
+        tr = _transform_cls()(transform_type=chtype)
+        tr.presence = presence
+        tr.channels = {chtype: ng}
+        concept.transforms[(kid, chtype)] = tr
+    return node
+
+
+def rearbitrate_context(monitor: Any, ontology, background: Background,
+                        journal: Journal, tick: int, new_chain_tag: int):
+    """One-shot exact rescore of the context chain's deduplicated record
+    (single event per (kind, key, bucket) -- recorded choice IC-F1-13)
+    against the incumbent FROZEN at chain start, every live rival
+    context (reference full scan = the index-retrieval superset, IC-5
+    one level up), and the prequential shadow replayed from empty.
+    Verdict REASSIGN / BIFURCATE / RETAIN with journal cleanup (spec 6.3
+    substitutions per f1-evaluation.md step 3). Priors mirror
+    monitors.rearbitrate (MM-9): incumbents at ledger prior_weight, the
+    shadow at log p_new(context ledger).
+
+    Side effects here: journal rollback of the fired chain's overlays
+    and, per verdict, record replay into the rival / shadow
+    materialization + ledger accounting. Tenure bookkeeping (episodic +
+    action edge, active-context switch, episode commit, fresh chain) is
+    the LEARNER's (it owns that state). Returns a ContextRearbitration
+    event record."""
+    from .interfaces import ContextRearbitration
+    ctxmod = _ctx()
+    record = list(monitor.record)
+    k0 = ontology.resolve(monitor.context_id)
+    ledger = ontology.context_ledger
+    p_new = ledger.p_new()
+
+    s_incumbent = (ledger.prior_weight(k0)
+                   + sum(ctxmod.score_event(monitor.frozen, o, background)
+                         for o in record))
+    s_shadow = (math.log(p_new)
+                + ctxmod.ShadowContext.replay_score(record, background))
+
+    best_rival: Optional[int] = None
+    best_rival_score = -math.inf
+    for kid, node in sorted(ontology.contexts.items()):
+        if node.alias_of is not None or kid == k0:
+            continue
+        view = ctxmod.LiveContextView(node, ontology)
+        s = (ledger.prior_weight(kid)
+             + sum(ctxmod.score_event(view, o, background) for o in record))
+        if s > best_rival_score:
+            best_rival_score = s
+            best_rival = kid
+
+    if (best_rival is not None and best_rival_score >= s_incumbent
+            and best_rival_score >= s_shadow):
+        # REASSIGN: downdate K_act's chain-tagged overlays, replay the
+        # record into K' with ordinary sculpting; ledger attendance for
+        # K' (the learner switches the tenure and commits the episode).
+        journal.rollback_chain(monitor.chain_tag)
+        target = ontology.contexts[best_rival]
+        _replay_context_record(target, record, ontology, background,
+                               journal, new_chain_tag)
+        ledger.on_first_binding(best_rival, None)
+        return ContextRearbitration(
+            tick=tick, chain_id=monitor.chain_tag, verdict="reassign",
+            from_context=k0, to_context=best_rival,
+            s_incumbent=s_incumbent, s_winner=best_rival_score,
+            s_shadow=s_shadow)
+
+    if s_shadow > s_incumbent:
+        # BIFURCATE: the new Context IS the materialized shadow, with
+        # the spec 5.3 certificate; ledger N1~ + attendance (a real
+        # birth); same cleanup of K_act's chain overlays.
+        journal.rollback_chain(monitor.chain_tag)
+        node = _materialize_context_from_shadow(monitor.shadow, ontology,
+                                                tick, k0)
+        ledger.on_created(node.context_id)
+        ledger.on_first_binding(node.context_id, None)
+        certificate = (
+            "shadow context out-predicted the frozen incumbent on the "
+            "chain record before the context existed (spec 5.3): "
+            "S_shadow %.3f > S_incumbent %.3f; monitor wealth %.3f nats "
+            "over %d events at firing"
+            % (s_shadow, s_incumbent, monitor.W, monitor.n_events))
+        return ContextRearbitration(
+            tick=tick, chain_id=monitor.chain_tag, verdict="bifurcate",
+            from_context=k0, to_context=node.context_id,
+            s_incumbent=s_incumbent, s_winner=s_shadow,
+            s_shadow=s_shadow, certificate=certificate)
+
+    # RETAIN: the anti-absorption backstop is enacted by terminal-wealth
+    # commit gating on the chain tag at episode commit (whole-chain
+    # granularity, mirroring the concept tier's recorded choice); the
+    # learner starts a fresh chain against the committed null.
+    return ContextRearbitration(
+        tick=tick, chain_id=monitor.chain_tag, verdict="retain",
+        from_context=k0, to_context=k0,
+        s_incumbent=s_incumbent, s_winner=s_incumbent, s_shadow=s_shadow)
+
+
+# =========================================================================
 # ConceptRollup -- cross-encounter accumulation (spec 6.5)
 # =========================================================================
 

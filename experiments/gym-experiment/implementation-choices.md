@@ -1995,3 +1995,30 @@ R3-M2. RELATION TERM UNIT MISMATCH (found by activating the dormant M-2
   incumbent-wall's +172..+280-nat pairwise relation-value sum contains
   the same q_f(rel) unit mismatch was NOT examined here (out of
   fixer-A scope; flagged to the F1-A owner).
+
+R3-F3. BUG-6 VALIDATION EVIDENCE (ow-2k-s9-r3-bug6, 2000-tick OW seed 9,
+  post R3-F1/L1/L2/M2; baseline = ow-20k-s3-r2 truncated to 2000 ticks;
+  probes tmp_r3_bug6_probe.py / tmp_r3_bug6_purity.py /
+  tmp_r3_bug6_attrib.py). Localization works mechanically and kills the
+  churn treadmill: p_new 0.18 -> 0.06 falling (baseline: rising 0.20 ->
+  0.37-0.47, later saturating ~0.5); novelty wins per attended
+  individual 0.474 (baseline 1.64 at 2k, 2.96-3.38 at 20k); redundant
+  spawns 12.5% of novelty wins (baseline 44.7%); 80 concepts / 152
+  individuals at 2k (baseline 178); candidates/tick ~500 vs 1152 and
+  climbing; ledger dump confirms per-context masses live (active
+  context n_x 93.4, p_new|X 0.0087 vs global 0.077). NEW DOMINANT
+  DEFECT (round-3 auditors): absorption replaces churn -- concept 25
+  (born t=293) accumulated a_local 63.9 of n_x 93.4 (68% of local
+  mass), 81 objects, 35.8% of commits, mixed-kind; end-label purity
+  falls 0.998 -> 0.436 by window; wrong-kind commits 17.1% (1200-tick
+  attribution probe; was 37.3% before R3-M2). Wrong-kind winner
+  advantage decomposes as llr +9.8 median (broad-edge attractor state),
+  prior +1.7 (localization), relations +0.9 median / +17 p90, priming
+  ~0; novelty additionally pays the spec-intended known-context
+  conservatism (log p_new|X ~ -4.7 vs global -2.6). Monitors now
+  ENGAGE (14 fires / 10 bifurcations / 1 rollup-split in 2k; log Z_mix
+  tax collapsed with the small ontology) but do not keep pace at this
+  horizon. BUG-7 (evidence-free attended tokens) is now MORE urgent:
+  starved views are absorbed quietly into the local-mass monopolist
+  instead of spawning loudly. Context tier side effect: OW now holds 2
+  contexts at 2k (baseline 15), i.e. near-lock instead of churn.

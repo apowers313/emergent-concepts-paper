@@ -16,15 +16,26 @@ relation presence AND value, exactly as the ruling requires. Ruling #10
 (contexts re-match as themselves): K_act is scored as an ordinary
 candidate; "keep K_act" is simply the argmax retaining it.
 
-The context identity monitor (spec 4.2) is the same e-process species as
-monitors.py's IdentityMonitor; the increment MATH (challenger-mixture
-scoring per spec 6.1) is owned by the caller and the monitors module --
-ContextMonitor here is the accumulation hook: per-tenure deduplicated
-wealth (IC-11: dedup key = (event kind, type) per tenure) against the
-declared boundary B(v) = max(0, log(1/alpha_s0) - log(1 + |v|/v0))
-(spec 6.2), alpha_s0 spent per CONTEXT TENURE.
+ROUND 3 (F1-A, proposals/f1-evaluation.md): this module now also owns
 
-Implementation choices recorded as IC-19 in implementation-choices.md.
+  - part A scene evidence in the argmax: per-feature-TYPE SceneValue and
+    SceneDelta ValueEdges on contexts, scored with the spec 3.1 G_e/O_e
+    forms against the scene-level backgrounds q_sf/q_sdf;
+  - the context-tier DETECTOR (the spec 6.1 e-process species one level
+    up, REPLACING the round-1 accumulate-only ContextMonitor): null =
+    the active context FROZEN at chain start (ladders, relations, scene
+    edges, (*, K_act) transforms; journal overlays masked); challenger
+    mixture = episodic successors at frozen ledger masses + a
+    prequential SHADOW context (virtual mass 1) + background (mass 1);
+    Z_mix frozen at chain start; chain = tenure intersect episode;
+    dedup key (kind, key, bucket) with bucket width max(Delta_f,
+    sigma_f) (IC-F1-4, an implementation choice filling spec 6.1's
+    undefined bucket -- NOT claimed as ruled); pre-commit spending on
+    the chain-opening snapshot; boundary B(v) of spec 6.2, alpha_s0
+    spent per CHAIN (IC-F1-5, amending the ledger's per-tenure line).
+
+Implementation choices recorded as IC-19 (round 1) and IC-F1-* (round 3)
+in implementation-choices.md.
 
 ASCII only. Python 3.10. Learner-side: never imports gym_api, gyms/,
 harness, or analysis.
@@ -185,6 +196,39 @@ class ContextMatcher:
         terms = {succ: math.log(a / total) for succ, a in masses.items()}
         return terms, math.log(1.0 / total)
 
+    def _scene_terms(self, context, scene_values: dict[str, float],
+                     scene_deltas: dict[str, float]) -> float:
+        """F1-A part A: scene value/delta terms with 3.1 semantics --
+        G_e(x) = log[w_e*(crit_e/q_sf)*(St_e(x)/P0_f(x)) + (1-w_e)] for a
+        pooled-present type, O_e = log[1 - w_e*(crit_e - q_sf)/(1-q_sf)]
+        for an expected-but-absent one; types with no edge are free (open
+        world; the escape locus acquires them). Bounded below by
+        log(1-w_e): part A alone can never close a large incumbent
+        margin, by design (the detector does that)."""
+        present_gain, absent_term = _edge_terms()
+        bg = self.background
+        total = 0.0
+        for ftype, edge in context.scene_edges.items():
+            if edge.w_e < 0.5:
+                continue
+            q = bg.q_sf(ftype)
+            if ftype in scene_values:
+                total += present_gain(edge, scene_values[ftype], q,
+                                      bg.log_p0(ftype), bg.sigma_f(ftype))
+            else:
+                total += absent_term(edge, q)
+        for ftype, edge in context.scene_delta_edges.items():
+            if edge.w_e < 0.5:
+                continue
+            q = bg.q_sdf(ftype)
+            if ftype in scene_deltas:
+                total += present_gain(
+                    edge, scene_deltas[ftype], q, bg.log_p0_delta(ftype),
+                    math.sqrt(2.0) * bg.sigma_f(ftype))
+            else:
+                total += absent_term(edge, q)
+        return total
+
     def _prior(self, context_id: int, p_new_prev: float) -> float:
         """log[(1 - p_new|prev) * (a~_K + 1)/Z_K] (spec 4.1), computed
         from the public ledger prior_weight (which uses the GLOBAL
@@ -203,11 +247,14 @@ class ContextMatcher:
         previous_context: Optional[int],
         previous_action: Optional[str],
         valence: float,
+        scene_values: Optional[dict[str, float]] = None,
+        scene_deltas: Optional[dict[str, float]] = None,
     ) -> tuple[Optional[int], float, float, int]:
         """Returns (winning context id or None if nu_K won, winning
         score, novelty score, n_candidates_scored) (spec 4.1).
 
         S(K) = prior + transition + sum w_count + sum relation LLRs
+             + sum scene value/delta terms          (F1-A part A)
         S(nu_K) = log p_new|prev + log(1 + |v|/v0) + escape transition
 
         Reference full scan over all non-alias contexts (the IC-5
@@ -225,6 +272,8 @@ class ContextMatcher:
         counts, tok2c = self._member_counts(verdicts)
         obs_rel = self._observed_relations(relations, tok2c)
         trans, escape = self._transition_terms(previous_context, previous_action)
+        scene_values = scene_values or {}
+        scene_deltas = scene_deltas or {}
 
         prev_resolved = (self.ontology.resolve(previous_context)
                          if previous_context is not None else None)
@@ -246,6 +295,7 @@ class ContextMatcher:
             for cid in node.member_ladders:
                 score += self._w_count(node, cid, counts.get(cid, 0))
             score += self._relation_terms(node, obs_rel, counts)
+            score += self._scene_terms(node, scene_values, scene_deltas)
             n_scored += 1
             if score > best_score:
                 best_score = score
@@ -260,45 +310,546 @@ class ContextMatcher:
         return None, s_nu, s_nu, n_scored
 
 
-class ContextMonitor:
-    """Per-tenure context identity monitor (spec 4.2; IC-11): the same
-    e-process species as monitors.IdentityMonitor. The caller computes
-    each evidence increment (member arrival/departure, relation
-    resolution) with the spec 6.1 mixture semantics owned by the
-    monitors module; this hook accumulates wealth with per-tenure
-    deduplication and spends alpha_s0 per CONTEXT TENURE. Firing reopens
-    the context decision (re-run the 4.1 argmax); it never evicts by
-    itself, and in the spec 6.3 same-tick discipline it is processed
-    FIRST."""
+# =========================================================================
+# F1-A round 3: the context-tier detector (spec 6.1 one level up).
+# Event convention shared by the monitor, the shadow, and
+# monitors.rearbitrate_context: an evidence event is a tuple
+#     (kind, key, value)
+#   kind "member_arr"  key = concept_id            value = None
+#   kind "member_dep"  key = concept_id            value = None
+#   kind "relation"    key = (ca, cb, rtype)       value = pooled reading
+#   kind "scene"       key = ftype                 value = pooled reading
+#   kind "scene_delta" key = ftype                 value = pooled delta
+#   kind "transform"   key = (concept_id, chtype)  value = observed delta
+# =========================================================================
 
-    def __init__(self, context_id: int, alpha_s0: float) -> None:
+
+def _clamp01(p: float) -> float:
+    return min(max(p, 1e-12), 1.0 - 1e-12)
+
+
+def _mix_gain(w_e: float, log_lhs: float) -> float:
+    """log[exp(log_lhs) + (1 - w_e)] with log_lhs already including
+    log(w_e); the stable two-term mixture of spec 3.1 (edges.present_gain
+    form, restated here for frozen-copy scoring)."""
+    if w_e >= 1.0:
+        return log_lhs
+    log_rhs = math.log(1.0 - w_e)
+    hi, lo = max(log_lhs, log_rhs), min(log_lhs, log_rhs)
+    return hi + math.log1p(math.exp(lo - hi))
+
+
+def _g_term(w_e: float, crit: float, ng, x: float, q: float,
+            log_p0: float, sigma: float) -> float:
+    """G_e(x) of spec 3.1 from unpacked edge state (frozen or live)."""
+    lvr = 0.0
+    if ng is not None and ng.kappa > 0.0:
+        lvr = ng.logpdf(x, sigma) - log_p0
+    return _mix_gain(w_e, math.log(w_e) + math.log(_clamp01(crit) / q) + lvr)
+
+
+def _w_rel_value(w_e: float, ng, x: float, log_p0: float,
+                 sigma: float) -> float:
+    """Value-only relation term, the R3-M2 [D] form of spec 4.1's
+    substitution table ('Value terms -> relation ValueEdges ... scored by
+    their Student-t predictives against relation-type base measures'):
+    w_rel = log[w_e * St(x)/P0 + (1 - w_e)]. The detector deliberately
+    does NOT use q_f(relation type) -- sculpt_token never counts relation
+    names, so a crit/q_f factor there is the R3-M2 unit mismatch
+    (IC-F1-7; the ARGMAX's _relation_terms is left as-is to avoid
+    confounding the F1-A verdict, flagged for auditors)."""
+    if ng is None or ng.kappa <= 0.0:
+        return 0.0
+    lvr = ng.logpdf(x, sigma) - log_p0
+    return _mix_gain(w_e, math.log(w_e) + lvr)
+
+
+def _t_ratio(crit: float, ng, delta: float, log_bg: float,
+             sigma_d: float) -> float:
+    """Smoothed transform predictive ratio of spec 6.1:
+    log[(crit*St + (1-crit)*bg)/bg]."""
+    if ng is None or ng.kappa <= 0.0:
+        return 0.0
+    crit = _clamp01(crit)
+    log_st = ng.logpdf(delta, sigma_d)
+    return (math.log(crit * math.exp(log_st)
+                     + (1.0 - crit) * math.exp(log_bg)) - log_bg)
+
+
+class FrozenContextView:
+    """The NULL of the context detector: K_act's scoring state FROZEN at
+    chain start -- member ladders, pooled relation edges, scene value and
+    scene delta edges, and the strongest (*, K_act)-keyed transform per
+    (concept, channel) -- with all uncommitted journal overlays MASKED
+    via committed_view pre-states (spec 6.1 committed-state masking one
+    level up; IC-F1-8 records the masking key conventions)."""
+
+    def __init__(self, ontology, context_id: int, journal) -> None:
         self.context_id = context_id
+        node = ontology.contexts[context_id]
+        masks = (journal.committed_view(context_id) or
+                 {"created": False, "pre": {}})
+        pre = masks["pre"]
+
+        # Ladders: (a, b) per rung, masked to the earliest journaled
+        # pre-state; rungs CREATED this episode (("rung", cid, j) with
+        # pre None) are dropped from the frozen view.
+        self.ladders: dict[int, list[tuple[float, float]]] = {}
+        for cid, ladder in node.member_ladders.items():
+            committed_len = len(ladder)
+            for j in range(1, len(ladder) + 1):
+                if pre.get(("rung", cid, j), "absent") is None:
+                    committed_len = min(committed_len, j - 1)
+            rungs: list[tuple[float, float]] = []
+            for j in range(1, committed_len + 1):
+                state = pre.get(("ladder", cid, j))
+                if isinstance(state, tuple):
+                    rungs.append((state[0], state[1]))
+                else:
+                    rung = ladder[j - 1]
+                    rungs.append((rung.a, rung.b))
+            if rungs:
+                self.ladders[cid] = rungs
+
+        # Relation / scene / scene-delta edges: frozen (w_e, crit, NG
+        # copy); edges created this episode (2-tuple key with pre None)
+        # are dropped; sculpts are masked by pre-state override.
+        self.relation_edges = self._freeze_edges(
+            node.relation_edges, pre, "relation")
+        self.scene_edges = self._freeze_edges(node.scene_edges, pre, "scene")
+        self.scene_delta_edges = self._freeze_edges(
+            node.scene_delta_edges, pre, "scene_delta")
+
+        # (*, K_act) transforms: strongest per (concept, channel), masked
+        # via the owning concept's committed_view (prediction.py keys
+        # ("transform_presence"/"transform_ng", context_id, sem, ch)).
+        self.transforms: dict[tuple[int, str], tuple[float, object]] = {}
+        for concept in ontology.live_concepts():
+            cpre = journal.committed_view(concept.concept_id)["pre"]
+            for tkey, tr in concept.transforms.items():
+                if tkey[0] != context_id:
+                    continue
+                if cpre.get(("transform",) + tuple(tkey), "absent") is None:
+                    continue  # created this episode: not committed state
+                a, b = tr.presence.a, tr.presence.b
+                p_pre = cpre.get(("transform_presence", context_id,
+                                  tr.transform_type,
+                                  next(iter(tr.channels), "")))
+                d_pre = cpre.get(("transform_debit", context_id,
+                                  tr.transform_type))
+                if isinstance(d_pre, tuple):
+                    a, b = d_pre       # best effort: debit pre is earliest
+                elif isinstance(p_pre, tuple):
+                    a, b = p_pre
+                crit = a / (a + b)
+                for chtype, ng in tr.channels.items():
+                    ng_pre = cpre.get(("transform_ng", context_id,
+                                       tr.transform_type, chtype))
+                    frozen_ng = _copy_ng(ng, ng_pre)
+                    slot = (concept.concept_id, chtype)
+                    prev = self.transforms.get(slot)
+                    if prev is None or (a + b) > prev[2]:
+                        self.transforms[slot] = (crit, frozen_ng, a + b)
+        self.transforms = {k: (v[0], v[1])
+                           for k, v in self.transforms.items()}
+
+    @staticmethod
+    def _freeze_edges(edges: dict, pre: dict, tag: str) -> dict:
+        out = {}
+        for key, edge in edges.items():
+            if pre.get((tag, key), "absent") is None:
+                continue  # edge created this episode
+            state = pre.get((tag, key, "presence"))
+            if isinstance(state, tuple):
+                a, b = state
+            else:
+                a, b = edge.presence.a, edge.presence.b
+            ng_pre = pre.get((tag, key, "ng"))
+            out[key] = (edge.w_e, a / (a + b), _copy_ng(edge.ng, ng_pre))
+        return out
+
+    # -- view accessors (shared scoring surface) -------------------------
+
+    def ladder_crit(self, cid: int) -> Optional[float]:
+        rungs = self.ladders.get(cid)
+        if not rungs:
+            return None
+        a, b = rungs[0]
+        return a / (a + b)
+
+    def rel_state(self, key):
+        st = self.relation_edges.get(key)
+        return None if st is None else (st[0], st[2])
+
+    def scene_state(self, ftype: str):
+        return self.scene_edges.get(ftype)
+
+    def scene_delta_state(self, ftype: str):
+        return self.scene_delta_edges.get(ftype)
+
+    def transform_state(self, cid: int, chtype: str):
+        return self.transforms.get((cid, chtype))
+
+
+def _copy_ng(ng, pre_state):
+    """Frozen NG copy, overridden to a journaled 4-tuple pre-state."""
+    from .edges import NGSummary
+    if isinstance(pre_state, tuple) and len(pre_state) == 4:
+        return NGSummary(mu=pre_state[0], kappa=pre_state[1],
+                         alpha=pre_state[2], beta=pre_state[3])
+    if ng is None:
+        return None
+    return NGSummary(mu=ng.mu, kappa=ng.kappa, alpha=ng.alpha, beta=ng.beta)
+
+
+class LiveContextView:
+    """A rival context's live scoring state (successor challengers in the
+    mixture; candidates at re-arbitration). Live-with-overlays (IC-F1-9:
+    the concept tier scores rivals from live/committed-fallback state
+    too; overlays on non-active contexts are rare mid-tenure)."""
+
+    def __init__(self, node, ontology) -> None:
+        self.node = node
+        self.ontology = ontology
+        self.context_id = node.context_id
+
+    def ladder_crit(self, cid: int) -> Optional[float]:
+        ladder = self.node.member_ladders.get(cid)
+        if not ladder:
+            return None
+        return ladder[0].crit()
+
+    def rel_state(self, key):
+        edge = self.node.relation_edges.get(key)
+        if edge is None:
+            return None
+        return (edge.w_e, edge.ng)
+
+    def scene_state(self, ftype: str):
+        edge = self.node.scene_edges.get(ftype)
+        if edge is None:
+            return None
+        return (edge.w_e, edge.presence.crit(), edge.ng)
+
+    def scene_delta_state(self, ftype: str):
+        edge = self.node.scene_delta_edges.get(ftype)
+        if edge is None:
+            return None
+        return (edge.w_e, edge.presence.crit(), edge.ng)
+
+    def transform_state(self, cid: int, chtype: str):
+        concept = self.ontology.concepts.get(self.ontology.resolve(cid))
+        if concept is None:
+            return None
+        best = None
+        best_mass = -1.0
+        for tkey, tr in concept.transforms.items():
+            if tkey[0] != self.context_id:
+                continue
+            ng = tr.channels.get(chtype)
+            if ng is None:
+                continue
+            mass = tr.presence.a + tr.presence.b
+            if mass > best_mass:
+                best_mass = mass
+                best = (tr.presence.crit(), ng)
+        return best
+
+
+def score_event(view, event: tuple, background) -> float:
+    """r_X(o): the 3.1/4.1 log-ratio of hypothesis X (a context view)
+    against the scene-level background, per event kind (module header
+    convention). Types/keys unknown to X score 0 (cancel against
+    background, spec 3.1 open-world semantics)."""
+    kind, key, value = event
+    if kind == "member_arr":
+        crit = view.ladder_crit(key)
+        if crit is None:
+            return 0.0
+        return math.log(_clamp01(crit) / _clamp01(background.q_C(key)))
+    if kind == "member_dep":
+        crit = view.ladder_crit(key)
+        if crit is None:
+            return 0.0
+        return math.log((1.0 - _clamp01(crit))
+                        / (1.0 - _clamp01(background.q_C(key))))
+    if kind == "relation":
+        st = view.rel_state(key)
+        if st is None:
+            return 0.0
+        rtype = key[2]
+        return _w_rel_value(st[0], st[1], value,
+                            background.log_p0(rtype),
+                            background.sigma_f(rtype))
+    if kind == "scene":
+        st = view.scene_state(key)
+        if st is None:
+            return 0.0
+        return _g_term(st[0], st[1], st[2], value, background.q_sf(key),
+                       background.log_p0(key), background.sigma_f(key))
+    if kind == "scene_delta":
+        st = view.scene_delta_state(key)
+        if st is None:
+            return 0.0
+        return _g_term(st[0], st[1], st[2], value, background.q_sdf(key),
+                       background.log_p0_delta(key),
+                       math.sqrt(2.0) * background.sigma_f(key))
+    if kind == "transform":
+        cid, chtype = key
+        st = view.transform_state(cid, chtype)
+        if st is None:
+            return 0.0
+        try:
+            log_bg = background.log_p0_delta(chtype)
+            sigma_d = math.sqrt(2.0) * background.sigma_f(chtype)
+        except KeyError:
+            return 0.0
+        return _t_ratio(st[0], st[1], value, log_bg, sigma_d)
+    return 0.0
+
+
+class ShadowContext:
+    """The prequential shadow context (spec 6.1(ii) one level up): a
+    virtual context seeded EMPTY at chain start and grown from the
+    chain's own deduplicated record -- each event scored under its
+    current state (background, r = 0, for first occurrences), then
+    updated by ordinary sculpting. Virtual mass 1."""
+
+    def __init__(self) -> None:
+        from .edges import BetaCount  # lazy (IC-19f pattern)
+        self._BetaCount = BetaCount
+        self.ladders: dict[int, object] = {}          # cid -> BetaCount
+        self.relation_edges: dict = {}                # key -> ValueEdge
+        self.scene_edges: dict = {}
+        self.scene_delta_edges: dict = {}
+        self.transforms: dict = {}  # (cid, ch) -> [BetaCount, NGSummary]
+
+    def _found_edge(self, x: float, sigma: float, w_e: float):
+        from .edges import BetaCount, NGSummary, ValueEdge
+        return ValueEdge(presence=BetaCount(2.0, 1.0),
+                         ng=NGSummary.birth(x, sigma), w_e=w_e)
+
+    def score_and_update(self, event: tuple, background) -> float:
+        """Score o under the current shadow state, THEN sculpt (the
+        predictable betting rule of spec 6.1)."""
+        from .edges import BetaCount, NGSummary
+        kind, key, value = event
+        if kind in ("member_arr", "member_dep"):
+            counts = self.ladders.get(key)
+            arrived = kind == "member_arr"
+            if counts is None:
+                self.ladders[key] = (BetaCount(2.0, 1.0) if arrived
+                                     else BetaCount(1.0, 2.0))
+                return 0.0
+            crit = _clamp01(counts.crit())
+            q = _clamp01(background.q_C(key))
+            r = (math.log(crit / q) if arrived
+                 else math.log((1.0 - crit) / (1.0 - q)))
+            counts.observe(arrived)
+            return r
+        if kind == "relation":
+            rtype = key[2]
+            sigma = background.sigma_f(rtype)
+            edge = self.relation_edges.get(key)
+            if edge is None:
+                self.relation_edges[key] = self._found_edge(
+                    value, sigma, background.pi_f(rtype))
+                return 0.0
+            r = _w_rel_value(edge.w_e, edge.ng, value,
+                             background.log_p0(rtype), sigma)
+            edge.presence.observe(True)
+            edge.ng.update(value, sigma)
+            return r
+        if kind == "scene":
+            sigma = background.sigma_f(key)
+            edge = self.scene_edges.get(key)
+            if edge is None:
+                self.scene_edges[key] = self._found_edge(
+                    value, sigma, background.pi_f(key))
+                return 0.0
+            r = _g_term(edge.w_e, edge.presence.crit(), edge.ng, value,
+                        background.q_sf(key), background.log_p0(key), sigma)
+            edge.presence.observe(True)
+            edge.ng.update(value, sigma)
+            return r
+        if kind == "scene_delta":
+            sigma = math.sqrt(2.0) * background.sigma_f(key)
+            edge = self.scene_delta_edges.get(key)
+            if edge is None:
+                self.scene_delta_edges[key] = self._found_edge(
+                    value, sigma, background.pi_f(key))
+                return 0.0
+            r = _g_term(edge.w_e, edge.presence.crit(), edge.ng, value,
+                        background.q_sdf(key),
+                        background.log_p0_delta(key), sigma)
+            edge.presence.observe(True)
+            edge.ng.update(value, sigma)
+            return r
+        if kind == "transform":
+            cid, chtype = key
+            try:
+                log_bg = background.log_p0_delta(chtype)
+                sigma_d = math.sqrt(2.0) * background.sigma_f(chtype)
+            except KeyError:
+                return 0.0
+            state = self.transforms.get(key)
+            if state is None:
+                self.transforms[key] = [BetaCount(2.0, 1.0),
+                                        NGSummary.birth(value, sigma_d)]
+                return 0.0
+            presence, ng = state
+            r = _t_ratio(presence.crit(), ng, value, log_bg, sigma_d)
+            presence.observe(True)
+            ng.update(value, sigma_d)
+            return r
+        return 0.0
+
+    @classmethod
+    def replay_score(cls, record: list[tuple], background) -> float:
+        """Fresh prequential replay over a record (spec 6.3: the shadow
+        scored at re-arbitration is the replay from empty, mirroring
+        monitors._score_shadow)."""
+        shadow = cls()
+        return sum(shadow.score_and_update(o, background) for o in record)
+
+
+class ContextMonitor:
+    """F1-A round 3: the context-tier detector -- the spec 6.1 e-process
+    species one level up (REPLACES the round-1 accumulate-only hook whose
+    per-tenure (kind, type) dedup froze wealth, IC-11/audit 2.1).
+
+    NULL = FrozenContextView of K_act at chain start. CHALLENGERS =
+    episodic successors of K_act at chain-start frozen tempered ledger
+    masses (a~_j + 1) (per the adjudicated F1-A mixture,
+    f1-evaluation.md step 2) + the prequential ShadowContext (virtual
+    mass 1) + the scene background (mass 1, r = 0). Z_mix = sum m_j + 2,
+    frozen. Wealth per deduplicated event o:
+
+      W += w_corr(o) * (log[(sum_j m_j e^{r_j(o)} + e^{r_sh(o)} + 1)
+                            / Z_mix] - r_null(o))
+
+    CHAIN = tenure intersect episode (ends at fire-resolution, tenure
+    end, or episode commit; the learner then builds a fresh monitor).
+    Dedup key = (kind, key, bucket), bucket width max(Delta_f, sigma_f)
+    (IC-F1-4). PRE-COMMIT SPENDING: every key resolved in the
+    chain-opening snapshot updates the shadow and scores nothing.
+    FIRE at W >= max(0, log(1/alpha_s0) - log(1 + |v|/v0)); at the
+    clamped endpoint B = 0 the monitor fires on the first positive
+    increment (MM-3 convention). alpha_s0 spent per chain (IC-F1-5)."""
+
+    def __init__(self, context_id: int, chain_tag: int, alpha_s0: float,
+                 ontology, journal, background) -> None:
+        self.context_id = context_id
+        self.chain_tag = chain_tag
         self.alpha_s0 = alpha_s0
+        self.frozen = FrozenContextView(ontology, context_id, journal)
+        self.shadow = ShadowContext()
+        # Successor challengers at frozen tempered ledger masses.
+        node = ontology.contexts[context_id]
+        ledger = ontology.context_ledger
+        succ_ids = sorted({
+            ontology.resolve(succ) for (_act, succ) in node.successors
+            if ontology.resolve(succ) != context_id
+            and ontology.contexts.get(ontology.resolve(succ)) is not None})
+        # m_j = (a~_j + 1), the tempered ledger mass, frozen now
+        # (spec 6.1; ledger._a_eff is the decayed floored a~, IC-F1-10).
+        self.rival_masses: dict[int, float] = {
+            kid: ledger._a_eff(kid) + 1.0 for kid in succ_ids}
+        self.z_mix = sum(self.rival_masses.values()) + 2.0
         self.W = 0.0
-        self._seen: set[tuple[str, str]] = set()
+        self.n_events = 0
+        self.n_spent = 0
+        self.n_snapshots = 0
+        self.record: list[tuple] = []
+        self.family_wealth: dict[str, float] = {}
+        self._scored: set = set()
 
-    def update(self, event_kind: str, type_key: str, llr: float) -> None:
-        """Accumulate one evidence increment; deduplicated per tenure by
-        (event kind, type) -- the direct analog of rule R4 (IC-11)."""
-        key = (event_kind, type_key)
-        if key in self._seen:
+    # -- evidence --------------------------------------------------------
+
+    def begin_snapshot(self) -> None:
+        self.n_snapshots += 1
+
+    def _dedup_key(self, event: tuple, background):
+        kind, key, value = event
+        if value is None:
+            return (kind, key, None)
+        if kind == "relation":
+            width = background.bucket_width(key[2])
+        elif kind == "transform":
+            width = background.bucket_width(key[1])
+        else:
+            width = background.bucket_width(key)
+        return (kind, key, int(round(value / width)))
+
+    def _null_covers(self, event: tuple) -> bool:
+        """Does the FROZEN NULL carry structure for this event's key?
+        Events on keys the null does not model are ACQUISITION evidence,
+        not identity evidence (the concept tier's rule; f1-reference
+        restricts (R)/(T) identically): they update the shadow and enter
+        the record (they return at re-arbitration, where open-world
+        zeros are honest) but are never scored as wealth -- scoring them
+        would ratchet against a null that cannot lose less than 0 on
+        them (IC-F1-14). Member events are always covered (spec 4.2
+        lists them unconditionally; a single arrival per chain is
+        bounded)."""
+        kind, key, _v = event
+        if kind in ("member_arr", "member_dep"):
+            return True
+        if kind == "relation":
+            return self.frozen.rel_state(key) is not None
+        if kind == "scene":
+            return self.frozen.scene_state(key) is not None
+        if kind == "scene_delta":
+            return self.frozen.scene_delta_state(key) is not None
+        if kind == "transform":
+            return self.frozen.transform_state(*key) is not None
+        return False
+
+    def observe(self, event: tuple, ontology, background,
+                w_corr: float = 1.0) -> None:
+        """One evidence event; deduplicated by (kind, key, bucket); the
+        chain-opening snapshot's events are SPENT (shadow update only,
+        pre-commit spending), as are events on keys the frozen null does
+        not cover (IC-F1-14) -- both still enter the record and grow the
+        shadow, so a bifurcated context inherits the FULL structure of
+        the tenure (structural parity in the 4.1 argmax, ruling #10)."""
+        dkey = self._dedup_key(event, background)
+        if dkey in self._scored:
             return
-        self._seen.add(key)
-        self.W += llr
+        self._scored.add(dkey)
+        self.record.append(event)
+        if self.n_snapshots <= 1 or not self._null_covers(event):
+            self.shadow.score_and_update(event, background)
+            self.n_spent += 1
+            return
+        r_null = score_event(self.frozen, event, background)
+        r_sh = self.shadow.score_and_update(event, background)
+        num = 1.0 + math.exp(min(r_sh, 500.0))
+        for kid, mass in self.rival_masses.items():
+            node = ontology.contexts.get(kid)
+            if node is None or node.alias_of is not None:
+                continue
+            r_j = score_event(LiveContextView(node, ontology), event,
+                              background)
+            num += mass * math.exp(min(r_j, 500.0))
+        inc = w_corr * (math.log(num / self.z_mix) - r_null)
+        self.W += inc
+        self.n_events += 1
+        kind = event[0]
+        self.family_wealth[kind] = self.family_wealth.get(kind, 0.0) + inc
 
-    def _boundary(self, valence: float, v0: float) -> float:
+    # -- boundary --------------------------------------------------------
+
+    def boundary(self, valence: float, v0: float) -> float:
         """B(v) = max(0, log(1/alpha_s0) - log(1 + |v|/v0)) (spec 6.2)."""
-        return max(
-            0.0,
-            math.log(1.0 / self.alpha_s0) - math.log(1.0 + abs(valence) / v0),
-        )
+        return max(0.0, math.log(1.0 / self.alpha_s0)
+                   - math.log(1.0 + abs(valence) / v0))
 
     def fired(self, valence: float, v0: float) -> bool:
-        return self.W >= self._boundary(valence, v0)
+        b = self.boundary(valence, v0)
+        if b <= 0.0:
+            return self.W > 0.0  # clamp endpoint (MM-3 convention)
+        return self.W >= b
 
-    def reset_tenure(self, context_id: int) -> None:
-        """A committed context spell is one chain: new tenure, fresh
-        wealth, fresh dedup set, alpha spent per tenure (spec 4.2)."""
-        self.context_id = context_id
-        self.W = 0.0
-        self._seen.clear()
+    def terminal_wealth(self) -> float:
+        return self.W

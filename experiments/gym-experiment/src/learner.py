@@ -89,7 +89,8 @@ class Learner:
         from .graph import Ontology
         from .journal import Journal
         from .matching import Matcher
-        from .monitors import ConceptRollup, IdentityMonitor, rearbitrate
+        from .monitors import (ConceptRollup, IdentityMonitor, rearbitrate,
+                               rearbitrate_context)
         from .prediction import Predictor
         from .scene import SceneLayer
 
@@ -99,6 +100,7 @@ class Learner:
         self._IdentityMonitor = IdentityMonitor
         self._ContextMonitor = ContextMonitor
         self._rearbitrate = rearbitrate
+        self._rearbitrate_context = rearbitrate_context
 
         self.config = config
         self.background = Background(extractor_registry, relation_registry)
@@ -122,6 +124,13 @@ class Learner:
         self.ctx_monitor: Optional[Any] = None
         self.prev_action: Optional[str] = None
         self._prev_member_set: set[int] = set()  # within-tenure, IC-11
+        # F1-A round 3: context-chain journal tags (negative ints below
+        # the scene sentinel -1, one per chain, IC-F1-6) and the pooled
+        # scene-reading state for scene value/delta evidence (part A).
+        self._ctx_chain_next: int = -2
+        self._prev_scene_values: dict[str, float] = {}
+        self._have_prev_scene: bool = False
+        self._tick_transform_outcomes: list[tuple[int, str, float]] = []
 
         # Episode state (IC-1): confusion pairs (spec 8.3), commit gating
         # (spec 6.3), start tick for the 500-tick safety valve.
@@ -150,6 +159,26 @@ class Learner:
         # journaled -- global statistics, not generality sculpts).
         for tok in scene.tokens:
             self.background.sculpt_token(_present_types(tok.features))
+
+        # F1-A part A (round 3): pooled scene readings -- x_f = mean over
+        # attended tokens of channel f, ONE datum per (type, snapshot);
+        # pooled delta d_f = x_f(t) - x_f(t-1) when both snapshots carry
+        # the channel (deltas run across tenure boundaries: they are a
+        # property of the world stream, IC-F1-3).
+        scene_values: dict[str, float] = {}
+        sums: dict[str, tuple[float, int]] = {}
+        for tok in scene.tokens:
+            for ftype, (present, val) in tok.features.items():
+                if present and val is not None:
+                    s, n = sums.get(ftype, (0.0, 0))
+                    sums[ftype] = (s + val, n + 1)
+        for ftype, (s, n) in sums.items():
+            scene_values[ftype] = s / n
+        scene_deltas: dict[str, float] = {
+            f: x - self._prev_scene_values[f]
+            for f, x in scene_values.items()
+            if f in self._prev_scene_values}
+        self._tick_transform_outcomes = []
 
         # -- step 2: weight pass, once per token (spec 2.2, 3.2).
         weights = [self.background.token_weights(_present_types(tok.features))
@@ -263,6 +292,12 @@ class Learner:
                 events.append(res)
                 tr.open_prediction = None
                 for ch in res.channels:
+                    if ch.observed_delta is not None:
+                        # F1-A round 3: transform-outcome triples pipe to
+                        # the context detector (f1-reference graft; the
+                        # 7.3 one-computation rule -- no new measurement).
+                        self._tick_transform_outcomes.append(
+                            (cid, ch.type, ch.observed_delta))
                     if ch.status == "failed" and ch.observed_delta is not None:
                         un_deltas[ch.type] = ch.observed_delta
                         un_mispred[ch.type] = tr.asserted_transforms.get(
@@ -290,20 +325,28 @@ class Learner:
 
         # -- step 6e: context-level argmax (spec 4.1) then 6c count
         # bookkeeping on the committed context (LC-3 ordering, IC-15).
-        ctx_id, missing_rungs, un_relations = self._context_step(
-            verdicts, scene.relations, valence, t, events)
+        (ctx_id, missing_rungs, un_relations, un_scene,
+         un_scene_d) = self._context_step(
+            verdicts, scene.relations, valence, t, events,
+            scene_values, scene_deltas)
 
         # -- escape-locus acquisition ladder at snapshot close (spec 5.1;
         # scene-level entry keyed -1 carries the committed context, LC-5).
         unexplained[-1] = {
             "context_id": ctx_id,
+            "chain_id": (self.ctx_monitor.chain_tag
+                         if self.ctx_monitor is not None else None),
             "missing_rungs": missing_rungs,
             "relations": un_relations,
+            "scene_values": un_scene,
+            "scene_deltas": un_scene_d,
         }
         acq_events = self._acq.escape_locus(
             verdicts, unexplained, self.ontology, self.background,
             self.journal, t)
         events.extend(acq_events)
+        self._prev_scene_values = scene_values
+        self._have_prev_scene = True
 
         # -- step 7: predict for every instance bound this tick
         # (spec 2.7, 7.1-7.2) and select the habit action (IC-8, LC-6).
@@ -323,10 +366,13 @@ class Learner:
         self._identity_monitor_boundaries(valence, t, events)
 
         # -- step 9: episode safety valve (IC-1; switch-triggered commits
-        # happen inside _context_step).
+        # happen inside _context_step). An episode commit ends the
+        # context CHAIN (chain = tenure intersect episode, F1-A): a
+        # fresh chain re-freezes the null at the just-committed state.
         if t - self._episode_start >= self.config.episode_commit_cap:
             self.episode_valve_hits += 1
             self._commit_episode(t, valence, events)
+            self._start_context_chain(self.active_context)
 
         # -- always: tick summary (arch 3.1).
         out.assignments = [
@@ -669,6 +715,15 @@ class Learner:
             tf.presence.last_touch_event = self._att_clock
         for edge in getattr(node, "relation_edges", {}).values():
             edge.last_touch_event = self._att_clock
+        # Context-node extras (F1-A round 3): scene edges and ladder
+        # rungs of a materialized (bifurcated) context.
+        for edge in getattr(node, "scene_edges", {}).values():
+            edge.last_touch_event = self._att_clock
+        for edge in getattr(node, "scene_delta_edges", {}).values():
+            edge.last_touch_event = self._att_clock
+        for ladder in getattr(node, "member_ladders", {}).values():
+            for rung in ladder:
+                rung.last_touch_event = self._att_clock
 
     def _founding_presence(self, concept: Any,
                            ftype: str) -> tuple[float, float]:
@@ -690,18 +745,29 @@ class Learner:
 
     def _context_step(self, verdicts: list[Verdict],
                       relations: list[RelationObs], valence: float, t: int,
-                      events: list[EventRecord]
+                      events: list[EventRecord],
+                      scene_values: dict[str, float],
+                      scene_deltas: dict[str, float]
                       ) -> tuple[Optional[int], dict[int, list[int]],
-                                 list[tuple[tuple[int, int, str], float]]]:
-        """Context argmax, acquisition, episodic edge, tenure evidence,
-        count-ladder and pooled-relation sculpts (spec 2.6c/e, 4.1-4.3)."""
+                                 list[tuple[tuple[int, int, str], float]],
+                                 list[tuple[str, float]],
+                                 list[tuple[str, float]]]:
+        """Context argmax (with F1-A scene terms), acquisition, episodic
+        edge, detector evidence, count-ladder / pooled-relation / scene
+        sculpts (spec 2.6c/e, 4.1-4.3; f1-evaluation.md steps 1-2)."""
+        # Scene-level backgrounds sculpt BEFORE scoring (row-1 semantics,
+        # mirroring sculpt_token's order; IC-F1-2).
+        self.background.sculpt_scene(sorted(scene_values))
+        if self._have_prev_scene:
+            self.background.sculpt_scene_delta(sorted(scene_deltas))
+
         ctx_id, score, nov, n_scored = self.ctx_matcher.argmax_context(
             verdicts, relations, self.active_context, self.prev_action,
-            valence)
+            valence, scene_values, scene_deltas)
         if ctx_id is None:  # nu_K won -> one-shot context (spec 4, 5.2)
             node = self._acq.acquire_context(
                 verdicts, relations, self.ontology, self.background,
-                self.journal, t)
+                self.journal, t, scene_values, scene_deltas)
             ctx_id = node.context_id
             self.ontology.context_ledger.on_created(ctx_id)  # LC-4
             events.append(ContextAcquired(
@@ -727,7 +793,9 @@ class Learner:
         switched = ctx_id != self.active_context
         if switched and self.active_context is not None:
             # IC-1: episode = tenure of the committed context; the journal
-            # commits on the committed context switch.
+            # commits on the committed context switch. The commit ends
+            # the context CHAIN too (chain = tenure intersect episode);
+            # _commit_episode gates the ending chain by terminal wealth.
             self._commit_episode(t, valence, events)
         if switched:
             self.active_context = ctx_id
@@ -735,39 +803,106 @@ class Learner:
             self._att_clock += 1
             self.ontology.context_ledger.on_first_binding(ctx_id, None)
             self.journal.record_ledger_event(-1, ctx_id, None)  # LC-11
-            if self.ctx_monitor is None:
-                self.ctx_monitor = self._ContextMonitor(
-                    ctx_id, self.config.alpha_s0)
-            else:
-                self.ctx_monitor.reset_tenure(ctx_id)
+            # New tenure -> new chain: null frozen at the committed
+            # state, shadow reseeded, W = 0 (F1-A).
+            self._start_context_chain(ctx_id)
 
         node = self.ontology.contexts.get(ctx_id)
         counts = self._multiplicities(verdicts)
 
-        # Tenure evidence for the context monitor (spec 4.2, IC-11).
+        # Detector evidence (F1-A: the 6.1 species; contexts.py event
+        # convention). Fed BEFORE this snapshot's sculpts so every
+        # hypothesis scores previsible state.
         if self.ctx_monitor is not None and node is not None:
-            member_set = set(counts)
-            for c in sorted(member_set - self._prev_member_set):
-                self.ctx_monitor.update("arrival", str(c),
-                                        self._membership_surprise(node, c,
-                                                                  True))
-            for c in sorted(self._prev_member_set - member_set):
-                self.ctx_monitor.update("departure", str(c),
-                                        self._membership_surprise(node, c,
-                                                                  False))
-            self._prev_member_set = member_set
+            self._feed_context_monitor(counts, verdicts, relations,
+                                       scene_values, scene_deltas)
+        self._prev_member_set = set(counts)
 
         missing_rungs: dict[int, list[int]] = {}
         un_relations: list[tuple[tuple[int, int, str], float]] = []
+        un_scene: list[tuple[str, float]] = []
+        un_scene_d: list[tuple[str, float]] = []
         if node is not None:
             missing_rungs = self._sculpt_ladders(node, counts, t)
             un_relations = self._sculpt_relations(node, verdicts, relations,
                                                   t)
+            un_scene, un_scene_d = self._sculpt_scene(
+                node, scene_values, scene_deltas, t)
             self._sculpt_significance(node, valence, t)
 
         # Per-concept snapshot background (spec 4.1, E1).
         self.background.sculpt_snapshot(sorted(counts))
-        return ctx_id, missing_rungs, un_relations
+        return ctx_id, missing_rungs, un_relations, un_scene, un_scene_d
+
+    def _ctx_chain_tag_now(self) -> int:
+        return (self.ctx_monitor.chain_tag
+                if self.ctx_monitor is not None else -1)
+
+    def _start_context_chain(self, ctx_id: Optional[int],
+                             tag: Optional[int] = None) -> None:
+        """Begin a fresh context chain on ctx_id (F1-A): allocate the
+        journal chain tag (IC-F1-6), freeze the null from committed
+        state (journal overlays masked), reseed the shadow, W = 0,
+        alpha_s0 spent per chain (IC-F1-5)."""
+        if ctx_id is None or ctx_id not in self.ontology.contexts:
+            self.ctx_monitor = None
+            return
+        if tag is None:
+            tag = self._ctx_chain_next
+            self._ctx_chain_next -= 1
+        self.ctx_monitor = self._ContextMonitor(
+            ctx_id, tag, self.config.alpha_s0, self.ontology,
+            self.journal, self.background)
+        # Re-arm membership arrivals for the chain-opening snapshot so
+        # the reseeded shadow founds member structure (its spent events;
+        # without this a mid-tenure chain's shadow -- and any context it
+        # bifurcates -- carries no ladders; observed in the 300-tick
+        # probe as a 0-member birth).
+        self._prev_member_set = set()
+
+    def _feed_context_monitor(self, counts: dict[int, int],
+                              verdicts: list[Verdict],
+                              relations: list[RelationObs],
+                              scene_values: dict[str, float],
+                              scene_deltas: dict[str, float]) -> None:
+        """One snapshot of detector evidence (F1-A / f1-evaluation.md
+        step 2): (a) member arrivals/departures; (b) pooled relation
+        value resolutions; (c) scene value/delta resolutions; (d)
+        transform outcomes for (C, K_act) keys (piped from prediction
+        resolve). Null-coverage discipline lives INSIDE observe()
+        (IC-F1-14): uncovered keys update the shadow and the record but
+        score no wealth. Correlation weights w_corr: the 3.2
+        pair-counter weights over the pooled-present scene types for
+        scene events; 1.0 elsewhere (IC-F1-15)."""
+        mon = self.ctx_monitor
+        onto = self.ontology
+        bg = self.background
+        mon.begin_snapshot()
+        member_set = set(counts)
+        for c in sorted(member_set - self._prev_member_set):
+            mon.observe(("member_arr", c, None), onto, bg)
+        for c in sorted(self._prev_member_set - member_set):
+            mon.observe(("member_dep", c, None), onto, bg)
+        by_token = {v.token_idx: v.interpretation.concept_id
+                    for v in verdicts}
+        for r in relations:
+            ca = by_token.get(r.i)
+            cb = by_token.get(r.j)
+            if ca is None or cb is None:
+                continue
+            ca, cb = onto.resolve(ca), onto.resolve(cb)
+            key = (min(ca, cb), max(ca, cb), r.name)
+            mon.observe(("relation", key, r.value), onto, bg)
+        w_scene = bg.token_weights(sorted(scene_values))
+        for ftype in sorted(scene_values):
+            mon.observe(("scene", ftype, scene_values[ftype]), onto, bg,
+                        w_corr=w_scene.get(ftype, 1.0))
+        for ftype in sorted(scene_deltas):
+            mon.observe(("scene_delta", ftype, scene_deltas[ftype]), onto,
+                        bg, w_corr=w_scene.get(ftype, 1.0))
+        for cid, chtype, delta in self._tick_transform_outcomes:
+            rid = onto.resolve(cid)
+            mon.observe(("transform", (rid, chtype), delta), onto, bg)
 
     @staticmethod
     def _multiplicities(verdicts: list[Verdict]) -> dict[int, int]:
@@ -779,26 +914,14 @@ class Learner:
             counts[cid] = counts.get(cid, 0) + 1
         return counts
 
-    def _membership_surprise(self, node: Any, concept_id: int,
-                             arrived: bool) -> float:
-        """Evidence AGAINST the held context, log(alt/null): null = the
-        context's rung-1 criteriality for this member, alt = the concept's
-        snapshot background q_C (the spec 4.1 terms; IC-11, LC-12)."""
-        q_c = self.background.q_C(concept_id)
-        ladder = node.member_ladders.get(concept_id)
-        crit = ladder[0].crit() if ladder else q_c
-        crit = min(max(crit, 1e-12), 1.0 - 1e-12)
-        q_c = min(max(q_c, 1e-12), 1.0 - 1e-12)
-        if arrived:
-            return math.log(q_c) - math.log(crit)
-        return math.log(1.0 - q_c) - math.log(1.0 - crit)
-
     def _sculpt_ladders(self, node: Any, counts: dict[int, int],
                         t: int) -> dict[int, list[int]]:
         """Count bookkeeping (spec 2.6c, 4.3): sculpt existing rungs at
         observed multiplicities; report missing rungs for one-shot
-        acquisition by the escape locus. Scene-level journal chain -1
-        (LC-11)."""
+        acquisition by the escape locus. Journaled under the context
+        CHAIN tag with the rung object as the edge-key tail (round 3,
+        IC-F1-6/IC-F1-11: real rollback + committed-view masking)."""
+        tag = self._ctx_chain_tag_now()
         missing: dict[int, list[int]] = {}
         for cid, k in sorted(counts.items()):
             ladder = node.member_ladders.get(cid, [])
@@ -807,29 +930,35 @@ class Learner:
                     self._touch_count(ladder[j - 1])  # spec 8.2, BUG-3
                     pre = ladder[j - 1].observe(True)
                     self.journal.record_edge(
-                        -1, node.context_id, ("ladder", cid, j), pre, True)
+                        tag, node.context_id,
+                        ("ladder", cid, j, ladder[j - 1]), pre, True)
                 else:
                     missing.setdefault(cid, []).append(j)
             if k < len(ladder):  # rung k+1 saw "no (k+1)-th instance"
                 self._touch_count(ladder[k])
                 pre = ladder[k].observe(False)
                 self.journal.record_edge(
-                    -1, node.context_id, ("ladder", cid, k + 1), pre, False)
+                    tag, node.context_id,
+                    ("ladder", cid, k + 1, ladder[k]), pre, False)
         for cid, ladder in node.member_ladders.items():
             if cid not in counts and ladder:
                 self._touch_count(ladder[0])
                 pre = ladder[0].observe(False)
                 self.journal.record_edge(
-                    -1, node.context_id, ("ladder", cid, 1), pre, False)
+                    tag, node.context_id,
+                    ("ladder", cid, 1, ladder[0]), pre, False)
         return missing
 
     def _sculpt_relations(self, node: Any, verdicts: list[Verdict],
                           relations: list[RelationObs], t: int
                           ) -> list[tuple[tuple[int, int, str], float]]:
         """Pooled relation ValueEdges on the committed context (spec 4.3,
-        E6, IC-10): sculpt existing edges (journaled); unexplained
+        E6, IC-10): sculpt existing edges (journaled under the context
+        chain tag with real rollback targets, IC-F1-6/11); unexplained
         observations go to the escape locus. Key = sorted concept pair
-        (LC-12). Also feeds relation surprises to the context monitor."""
+        (LC-12). Detector evidence is fed separately by
+        _feed_context_monitor (round 3)."""
+        tag = self._ctx_chain_tag_now()
         by_token = {v.token_idx: v.interpretation.concept_id
                     for v in verdicts}
         unexplained: list[tuple[tuple[int, int, str], float]] = []
@@ -845,22 +974,66 @@ class Learner:
             if edge is None:
                 unexplained.append((key, r.value))
                 continue
-            if self.ctx_monitor is not None and edge.ng is not None:
-                self.ctx_monitor.update(
-                    "relation", r.name,
-                    self.background.log_p0(r.name)
-                    - edge.ng.logpdf(r.value, sigma))
             self._touch_edge(edge, sigma)
             pre = edge.presence.observe(True)
-            self.journal.record_edge(-1, node.context_id,
-                                     ("relation", key, "presence"),
-                                     pre, True)
+            self.journal.record_edge(tag, node.context_id,
+                                     ("relation", key, "presence",
+                                      edge.presence), pre, True)
             if edge.ng is not None:
                 pre_ng = edge.ng.update(r.value, sigma)
-                self.journal.record_edge(-1, node.context_id,
-                                         ("relation", key, "ng"),
+                self.journal.record_edge(tag, node.context_id,
+                                         ("relation", key, "ng", edge.ng),
                                          pre_ng, r.value)
         return unexplained
+
+    def _sculpt_scene(self, node: Any, scene_values: dict[str, float],
+                      scene_deltas: dict[str, float], t: int
+                      ) -> tuple[list[tuple[str, float]],
+                                 list[tuple[str, float]]]:
+        """F1-A part A: sculpt the committed context's scene value/delta
+        edges on the snapshot's pooled readings (one datum per (type,
+        snapshot)); absent expected channels take the absence update;
+        types with no edge are returned for the escape-locus EDGE rung.
+        Journaled under the context chain tag (IC-F1-6/11)."""
+        tag = self._ctx_chain_tag_now()
+        un_scene: list[tuple[str, float]] = []
+        un_scene_d: list[tuple[str, float]] = []
+        for kind, readings, edges, un in (
+                ("scene", scene_values, node.scene_edges, un_scene),
+                ("scene_delta", scene_deltas, node.scene_delta_edges,
+                 un_scene_d)):
+            is_delta = kind == "scene_delta"
+            for ftype in sorted(readings):
+                x = readings[ftype]
+                edge = edges.get(ftype)
+                sigma = self.background.sigma_f(ftype)
+                if is_delta:
+                    sigma = math.sqrt(2.0) * sigma
+                if edge is None:
+                    un.append((ftype, x))
+                    continue
+                self._touch_edge(edge, sigma)
+                pre = edge.presence.observe(True)
+                self.journal.record_edge(
+                    tag, node.context_id,
+                    (kind, ftype, "presence", edge.presence), pre, True)
+                if edge.ng is not None:
+                    pre_ng = edge.ng.update(x, sigma)
+                    self.journal.record_edge(
+                        tag, node.context_id,
+                        (kind, ftype, "ng", edge.ng), pre_ng, x)
+            for ftype, edge in edges.items():
+                if ftype in readings:
+                    continue
+                self._touch_edge(
+                    edge,
+                    (math.sqrt(2.0) if is_delta else 1.0)
+                    * self.background.sigma_f(ftype))
+                pre = edge.presence.observe(False)
+                self.journal.record_edge(
+                    tag, node.context_id,
+                    (kind, ftype, "presence", edge.presence), pre, False)
+        return un_scene, un_scene_d
 
     def _sculpt_significance(self, node: Any, valence: float,
                              t: int) -> None:
@@ -875,14 +1048,16 @@ class Learner:
                 ng=self._edges.NGSummary.birth(valence, v0))
             return
         edge = node.significance
+        tag = self._ctx_chain_tag_now()
         pre = edge.presence.observe(True)
-        self.journal.record_edge(-1, node.context_id,
-                                 ("significance", "presence"), pre, True)
+        self.journal.record_edge(tag, node.context_id,
+                                 ("significance", "presence",
+                                  edge.presence), pre, True)
         if edge.ng is not None:
             pre_ng = edge.ng.update(valence, v0)
-            self.journal.record_edge(-1, node.context_id,
-                                     ("significance", "ng"), pre_ng,
-                                     valence)
+            self.journal.record_edge(tag, node.context_id,
+                                     ("significance", "ng", edge.ng),
+                                     pre_ng, valence)
 
     # ------------------------------------------------------------------
     # action selection (IC-8 habit rule)
@@ -915,17 +1090,73 @@ class Learner:
 
     def _context_monitor_boundary(self, valence: float, t: int,
                                   events: list[EventRecord]) -> None:
-        """Context monitor first (serial discipline). Firing reopens:
-        context re-matching via a fresh argmax (spec 4.2)."""
+        """Context detector first (spec 6.3 same-tick discipline).
+        F1-A round 3: firing runs the 6.3 flip-time re-arbitration one
+        level up (monitors.rearbitrate_context) instead of merely
+        re-running the argmax -- RETAIN restarts the chain against the
+        committed null; REASSIGN switches the tenure to the winning
+        rival; BIFURCATE births the materialized shadow context (birth =
+        the shadow winning THAT argmax; ruling #12 comparison preserved,
+        f1-evaluation.md step 3)."""
         if self.ctx_monitor is None or self.active_context is None:
             return
-        if not self.ctx_monitor.fired(valence, self.config.v0):
+        mon = self.ctx_monitor
+        if not mon.fired(valence, self.config.v0):
             return
         events.append(ContextMonitorFired(
             tick=t, context_id=self.active_context,
-            W=float(getattr(self.ctx_monitor, "W", 0.0))))  # LC-14
-        self.ctx_monitor.reset_tenure(self.active_context)
+            W=float(mon.W), chain_id=mon.chain_tag,
+            boundary=mon.boundary(valence, self.config.v0),
+            n_events=mon.n_events,
+            family_wealth=dict(mon.family_wealth)))
+        old_ctx = self.active_context
+        # Pre-allocate the successor chain's tag: REASSIGN replays the
+        # record under it so the replay overlays belong to the new chain.
+        next_tag = self._ctx_chain_next
+        self._ctx_chain_next -= 1
+        r = self._rearbitrate_context(mon, self.ontology, self.background,
+                                      self.journal, t, next_tag)
+        events.append(r)
+
+        if r.verdict == "retain":
+            # RETAIN restarts the chain against the committed null. The
+            # spec 6.3 anti-absorption backstop (shadow-won events
+            # instance-only) is NOT enacted at whole-chain granularity:
+            # a 300-tick probe showed whole-chain gating rolls back
+            # every fired chain's sculpts, so the incumbent's edges
+            # never mature and the misspecified null refires forever
+            # (IC-F1-16 records the deviation; channel-scoped gating
+            # needs journal granularity the contract lacks).
+            self._start_context_chain(old_ctx, next_tag)
+            return
+
+        new_ctx = r.to_context
+        # Tenure ends: the fired chain's overlays were rolled back by
+        # rearbitrate_context; commit the episode (remaining chains gate
+        # normally), then switch the tenure.
+        self._commit_episode(t, valence, events)
+        if r.verdict == "bifurcate":
+            events.append(ContextAcquired(
+                tick=t, context_id=new_ctx,
+                n_members=len(self.ontology.contexts[new_ctx]
+                              .member_ladders)))
+            node = self.ontology.contexts.get(new_ctx)
+            if node is not None:
+                self._stamp_touch_clock(node)  # BUG-3 companion
+            for concept in self.ontology.live_concepts():
+                for tkey, tf in concept.transforms.items():
+                    if tkey[0] == new_ctx:
+                        tf.presence.last_touch_event = self._att_clock
+        # Episodic + action edge from the old context (spec 6.3 / F1-A).
+        prev = self.ontology.contexts.get(old_ctx)
+        if prev is not None and new_ctx is not None:
+            key = (self.prev_action, new_ctx)
+            if key not in prev.successors:
+                prev.successors[key] = self._edges.BetaCount()
+            prev.successors[key].observe(True)
+        self.active_context = new_ctx
         self._prev_member_set = set()
+        self._start_context_chain(new_ctx, next_tag)
 
     def _identity_monitor_boundaries(self, valence: float, t: int,
                                      events: list[EventRecord]) -> None:
@@ -970,7 +1201,11 @@ class Learner:
                         events: list[EventRecord]) -> None:
         """spec 2.9: journal commits under the final interpretation with
         terminal-wealth gating (6.3); merge tests at recorded confusion
-        events (8.3) with the fresh-evidence rule via provenance tags."""
+        events (8.3) with the fresh-evidence rule via provenance tags.
+        F1-A round 3: the episode commit also ends the context CHAIN
+        (the caller starts a fresh one). Context chains are NOT
+        terminal-wealth gated (IC-F1-16 deviation: whole-chain gating
+        starves the null -- see _context_monitor_boundary)."""
         self.journal.commit_episode(dict(self._gating))
         p_new = self.ontology.concept_ledger.p_new()
         for (a_id, b_id) in sorted(self._confusions):

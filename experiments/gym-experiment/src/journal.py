@@ -202,10 +202,17 @@ class Journal:
             elif kind == "w_e":
                 target.w_e = pre
             return
-        # Interleaved with a later surviving update on the same edge.
+        # Interleaved with a later surviving update on the same edge --
+        # OR followed by unjournaled lazy decay (spec 8.2 decay-on-touch
+        # is not a journaled sculpt), which also moves current off post.
         if kind == "beta":
             target.a -= post[0] - pre[0]  # count deltas commute: exact
             target.b -= post[1] - pre[1]
+            # Innate floor (spec 1.1: counts include Beta(1,1), b >= 1
+            # always): delta inversion after interleaved decay can
+            # otherwise cross the floor (IC-F1-17, round 3).
+            target.a = max(target.a, 1.0)
+            target.b = max(target.b, 1.0)
         elif kind == "w_e":
             # Odds updates are multiplicative: divide out this entry's
             # factor (exact), guarding degenerate endpoints.
@@ -223,6 +230,12 @@ class Journal:
             target.kappa -= post[1] - pre[1]
             target.alpha -= post[2] - pre[2]
             target.beta -= post[3] - pre[3]
+            # Manifold floors (spec 8.2/ledger: kappa, alpha never below
+            # the one-datum posterior; beta strictly positive) guard the
+            # same decay interaction as the beta branch (IC-F1-17).
+            target.kappa = max(target.kappa, 1.0)
+            target.alpha = max(target.alpha, 1.0)
+            target.beta = max(target.beta, 1e-12)
             self.approx_ng_rollbacks += 1
 
     def _drop_chain(self, chain_id: int,

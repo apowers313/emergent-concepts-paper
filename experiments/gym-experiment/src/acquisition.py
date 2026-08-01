@@ -151,12 +151,19 @@ def acquire_relation_edge(context: ContextNode, key: tuple[int, int, str],
     sigma = background.sigma_f(rtype)
     existing = context.relation_edges.get(key)
     if existing is not None:
-        pre_ng = None
+        # Fold: journaled per component WITH the mutated state object as
+        # the edge-key tail so rollback is real (round 3, IC-F1-11: the
+        # round-1 composite (pre_presence, pre_ng) record had no target
+        # object and restored nothing).
         if existing.ng is not None:
             pre_ng = existing.ng.update(value, sigma)
+            journal.record_edge(chain_id, context.context_id,
+                                ("relation", key, "ng", existing.ng),
+                                pre_ng, value)
         pre_presence = existing.presence.observe(True)
         journal.record_edge(chain_id, context.context_id,
-                            ("relation", key), (pre_presence, pre_ng), value)
+                            ("relation", key, "presence", existing.presence),
+                            pre_presence, True)
         return
     edge = ValueEdge(
         presence=BetaCount(a=2.0, b=1.0),
@@ -167,6 +174,33 @@ def acquire_relation_edge(context: ContextNode, key: tuple[int, int, str],
     context.relation_edges[key] = edge
     journal.record_edge(chain_id, context.context_id,
                         ("relation", key), None, value)
+
+
+def acquire_scene_edge(context: ContextNode, ftype: str, value: float,
+                       is_delta: bool, background,
+                       journal, chain_id: int, tick: int) -> None:
+    """F1-A part A (round 3): scene value/delta ValueEdge on a matched
+    context -- the spec 5.1 EDGE rung extended to scene channels ('match
+    succeeded, but the snapshot contains pooled measurements with no
+    edge on K'; no test: influence bounded by w_e). Birth-table row 2
+    for values (x, 1, 1, sigma_f^2); row 4 for deltas
+    (d, 1, 1, 2*sigma_f^2). One datum per (type, snapshot); a second
+    same-snapshot call cannot occur (the pooled reading is unique)."""
+    edges = context.scene_delta_edges if is_delta else context.scene_edges
+    if ftype in edges:
+        return  # already acquired (the escape locus only names missing)
+    sigma = background.sigma_f(ftype)
+    if is_delta:
+        ng = NGSummary(mu=value, kappa=1.0, alpha=1.0,
+                       beta=2.0 * sigma * sigma)
+    else:
+        ng = NGSummary(mu=value, kappa=1.0, alpha=1.0, beta=sigma * sigma)
+    edges[ftype] = ValueEdge(presence=BetaCount(a=2.0, b=1.0), ng=ng,
+                             w_e=background.pi_f(ftype),
+                             last_touch_event=tick)
+    journal.record_edge(chain_id, context.context_id,
+                        ("scene_delta" if is_delta else "scene", ftype),
+                        None, value)
 
 
 def acquire_count_rung(context: ContextNode, concept_id: int, rung: int,
@@ -271,15 +305,20 @@ def acquire_concept(token: LearnerToken, ontology,
 
 def acquire_context(verdicts: list[Verdict], relations: list[RelationObs],
                     ontology, background,
-                    journal, tick: int) -> ContextNode:
+                    journal, tick: int,
+                    scene_values: Optional[dict[str, float]] = None,
+                    scene_deltas: Optional[dict[str, float]] = None
+                    ) -> ContextNode:
     """Birth-table row 6: one-shot context when nu_K wins the 4.1 argmax
     (spec 5.1 last rung). Member count-ladder rungs 1..k_C at (2,1) for
     the observed multiplicities; relation ValueEdges datum-seeded per
-    row 2 (pooled canonical keys; extra same-key measurements fold).
-    The episodic + action edge from the predecessor and the Significance
-    ValueEdge (if a valence signal is present) are written by the CALLER
-    at snapshot-close step e (IC-20e): this signature carries neither
-    the predecessor nor the valence."""
+    row 2 (pooled canonical keys; extra same-key measurements fold);
+    scene value/delta edges datum-seeded from the founding snapshot's
+    pooled readings (F1-A round 3, rows 2/4 -- the row-6 seeding of
+    f1-evaluation.md step 1). The episodic + action edge from the
+    predecessor and the Significance ValueEdge (if a valence signal is
+    present) are written by the CALLER at snapshot-close step e (IC-20e):
+    this signature carries neither the predecessor nor the valence."""
     kid = ontology.new_context_id()
     context = ContextNode(context_id=kid)
     tok2c: dict[int, int] = {}
@@ -301,6 +340,12 @@ def acquire_context(verdicts: list[Verdict], relations: list[RelationObs],
             continue
         acquire_relation_edge(context, (ca, cb, r.name), r.value,
                               background, journal, SCENE_CHAIN_ID, tick)
+    for ftype, x in sorted((scene_values or {}).items()):
+        acquire_scene_edge(context, ftype, x, False, background, journal,
+                           SCENE_CHAIN_ID, tick)
+    for ftype, d in sorted((scene_deltas or {}).items()):
+        acquire_scene_edge(context, ftype, d, True, background, journal,
+                           SCENE_CHAIN_ID, tick)
     ontology.contexts[kid] = context
     ontology.context_ledger.on_created(kid)
     ontology.context_ledger.on_first_binding(kid, None)
@@ -388,8 +433,12 @@ def escape_locus(verdicts: list[Verdict], unexplained: dict[int, Any],
 
       scene entry (key -1):
         "context_id":  int | None -- committed context for edge writes
+        "chain_id":    int | None -- context-chain journal tag for
+                       scene-level writes (F1-A round 3; default -1)
         "relations":   [((ca, cb, rtype), value), ...]  EDGE tier
         "count_rungs": [(concept_id, k), ...]           EDGE tier
+        "scene_values": [(ftype, x), ...]               EDGE tier (F1-A)
+        "scene_deltas": [(ftype, d), ...]               EDGE tier (F1-A)
         "nu_context":  {"score_novelty": float}         CONTEXT tier
         "scene_relations": [RelationObs, ...] -- for context birth
       ("relations"/"count_rungs" target the committed incumbent and are
@@ -442,21 +491,36 @@ def escape_locus(verdicts: list[Verdict], unexplained: dict[int, Any],
             events.append(EdgeAcquired(
                 tick=tick, concept_id=concept.concept_id,
                 edge_kind="feature", type=ftype))
+    scene_chain = scene.get("chain_id")
+    if scene_chain is None:
+        scene_chain = SCENE_CHAIN_ID
     if ctx is not None:
         for key, value in scene.get("relations", []):
             acquire_relation_edge(ctx, key, value, background,
-                                  journal, SCENE_CHAIN_ID, tick)
+                                  journal, scene_chain, tick)
             events.append(EdgeAcquired(
                 tick=tick, concept_id=ctx.context_id,
                 edge_kind="relation", type=key[2]))
         for cid, k in scene.get("count_rungs", []):
             cid = ontology.resolve(cid)
             had = len(ctx.member_ladders.get(cid, []))
-            acquire_count_rung(ctx, cid, k, journal, SCENE_CHAIN_ID, tick)
+            acquire_count_rung(ctx, cid, k, journal, scene_chain, tick)
             for j in range(had + 1, k + 1):
                 events.append(EdgeAcquired(
                     tick=tick, concept_id=ctx.context_id,
                     edge_kind="rung", type="%d:%d" % (cid, j)))
+        for ftype, x in scene.get("scene_values", []):
+            acquire_scene_edge(ctx, ftype, x, False, background, journal,
+                               scene_chain, tick)
+            events.append(EdgeAcquired(
+                tick=tick, concept_id=ctx.context_id,
+                edge_kind="scene", type=ftype))
+        for ftype, d in scene.get("scene_deltas", []):
+            acquire_scene_edge(ctx, ftype, d, True, background, journal,
+                               scene_chain, tick)
+            events.append(EdgeAcquired(
+                tick=tick, concept_id=ctx.context_id,
+                edge_kind="scene_delta", type=ftype))
 
     # -- TIER 2: TRANSFORMS ----------------------------------------------
     for idx, loc in token_items:
