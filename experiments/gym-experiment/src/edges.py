@@ -50,10 +50,17 @@ _W_FLOOR = 2.0 ** -53
 @dataclass
 class BetaCount:
     """PresenceEdge counts, INCLUDING the innate Beta(1,1) (spec 1.1):
-    fresh-founded edge is (2, 1), crit = a/(a+b) = 2/3. b >= 1 always."""
+    fresh-founded edge is (2, 1), crit = a/(a+b) = 2/3. b >= 1 always.
+
+    last_touch_event: lazy-decay stamp for BARE counters (ladder rungs,
+    transform presence) that live outside a ValueEdge and so lack the
+    edge-level stamp; the spec 8.2 presence decay (round-2 BUG-3 fix)
+    is applied on touch against this clock. ValueEdge-held counts keep
+    using the edge's own last_touch_event; this field stays 0 there."""
 
     a: float = 1.0
     b: float = 1.0
+    last_touch_event: int = 0
 
     def crit(self) -> float:
         """a/(a+b) (spec 1.1)."""

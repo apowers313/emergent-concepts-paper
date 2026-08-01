@@ -202,12 +202,26 @@ class AttendanceLedger:
         return max(1.0, self._decayed(s["a_raw"], s["a_stamp"]))
 
     def _Z(self) -> float:
-        """Z = sum over live structures of (a~_C + 1) (spec E4). Computed
-        by summation on read (see implementation-choices, graph.py entry:
-        decision-identical to the spec's incremental maintenance at
-        experiment scale)."""
-        return sum(self._a_eff(sid) for sid in self._structures) \
-            + float(len(self._structures))
+        """Z = sum over live structures of (a~_C + 1) (spec E4),
+        "incrementally maintained" (spec E4/6.1) as an epoch cache
+        (BUG-2 fix, round 2; R2-F2-1 in implementation-choices.md):
+        every ledger mutation marks Z dirty and every lazy-decay clock
+        advance invalidates via the stamp check, so the summation runs
+        at most once per ledger epoch (mutation or decay step) instead
+        of once per candidate read. Within an epoch reads are O(1).
+
+        The recomputation is the byte-identical round-1 expression over
+        the same dict iteration order, so every read returns the exact
+        bits summation-on-read would return (a true O(1)-delta add/
+        subtract scheme is decision-equivalent but not bit-identical:
+        float rounding reorders, and Z's ulps reach logged scores via
+        prior_weight; see R2-F2-1)."""
+        if self._z_dirty or self._z_stamp != self.clock.events:
+            self._z_cache = sum(self._a_eff(sid) for sid in self._structures) \
+                + float(len(self._structures))
+            self._z_stamp = self.clock.events
+            self._z_dirty = False
+        return self._z_cache
 
     def _remove_n1_contribution(self, entry: dict[str, Any]) -> None:
         """Remove this structure's decayed singleton contribution from
