@@ -3319,3 +3319,167 @@ R5-A-13. VERDICT AND AUTHOR-FACING ITEMS (A-2 successor). The GC
   test); (iii) the created-by vs participated-in provenance
   distinction (R5-A-10(a)) made explicit in E8. The registry should
   keep A-2's context face OPEN with this evidence.
+
+### Remediation R1: ruling-#11 Relationship structure (graph.py /
+### contexts.py / matching.py / learner.py / acquisition.py /
+### monitors.py / merge.py / interfaces.py / background.py; 2026-08-01)
+
+R5-R1-1. STRUCTURE. The fidelity audit's ruling-#11 flattening is
+  reversed. graph.py gains (i) RelationshipNode: first-class registered
+  graph node with rel_id, relation_type, argument Concept references
+  (args, canonical (min, max)), and the Normal-Gamma VALUE law -- the
+  ruling's placement verbatim; (ii) RelAggregation: the Context-to-
+  Relationship aggregation edge carrying the Beta presence/criteriality
+  (the ruling's aggregation placement), the E3 provenance weight w_e,
+  and the lazy-decay stamp; it QUACKS like a ValueEdge (an `ng`
+  property proxies the node's value law), so every spec 3.1 scoring
+  form, the 8.3 pooling helpers, journal edge-key conventions
+  (unchanged descriptor heads), and FrozenContextView masking apply
+  without change. Ontology gains a relationships registry
+  (new_relationship / drop_relationship / next_rel_id) and dump()
+  serializes it; aggregation edges serialize a rel_id REFERENCE (nodes
+  serialized once). ContextNode.relation_edges keeps its canonical
+  (min(ca,cb), max(ca,cb), rtype) dict key as an INDEX -- the key is
+  derived from the node's args and both are updated together on
+  merges. rel_id is merge-stable, so journal/monitor references
+  survive concept merges (the BUG-12 lesson built in); the ONLY id
+  death is pooling (two nodes come to denote one relation), bounded by
+  merge rarity.
+
+R5-R1-2. DERIVED MEMBERSHIP. Membership is no longer stored anywhere:
+  ContextNode.derived_members() = union of args over ACTIVE (w_e >=
+  1/2) aggregations; ContextNode.derived_member_crit(C) = the noisy-OR
+  complement 1 - prod(1 - p_r) over the active aggregations involving
+  C -- the ruling's "(1 - p_r)" absence composition read as a
+  probability. Consumers converted: learner._fast_path_concepts
+  (expected members), matching._priming (crit(K->C) = derived crit,
+  replacing the M-3 rung-1 read), the F1-A detector's member_arr /
+  member_dep evidence (FrozenContextView / LiveContextView /
+  ShadowContext all score members via their own derived crits), and
+  _null_covers (a member event is covered iff the frozen null
+  aggregates a relation involving the concept -- the round-3 "members
+  always covered" line rode on ladders and is gone). The shadow still
+  KEEPS its member BetaCounts, but purely as multiplicity bookkeeping
+  carried into a materialized bifurcation.
+
+R5-R1-3. COUNT LADDERS DEMOTED TO MULTIPLICITY ONLY (spec 4.3).
+  Scoring: rung 1 and the k = 0 membership-absence term are REMOVED
+  from the context argmax (contexts._w_count), the token-level count
+  delta (matching._w_count), and the context-merge Lambda basis
+  (rung-1 channels excluded; rungs j >= 2 remain). Rung 1 is retained
+  as data (sculpted as before, missing-rung acquisition unchanged)
+  because it is the ladder's conditional base and the substrate for
+  later rungs -- but nothing reads it as membership. AUTHOR-FACING:
+  the ladders' retained multiplicity role realizes spec 4.3, which the
+  spec itself marks AUTHOR-RULING-REQUIRED ("multiset membership is
+  beyond the tex's Beta machinery"); ratifying or replacing it is an
+  author call.
+
+R5-R1-4. MISSING-PARTICIPANT PRICING AND THE RELATION BASE RATE
+  (behavior-changing; the ruling-faithful form, recorded per the
+  remediation directive). Context matching now prices EVERY active
+  aggregated relation each snapshot: measured -> the full symmetric
+  3.1 form (presence gain log(crit/q_r) once per snapshot inside the
+  w_e mixture + Student-t value ratio; extra pooled same-key readings
+  value-only); unmeasured -> the bounded absent term (1 - p_r
+  semantics) -- this IS the ruling's derived-membership pricing (a
+  missing participant is priced through its relations' absence terms),
+  replacing the audit-flagged inversion (ladder rung-1 absence +
+  skip-if-endpoint-missing). Two supporting mechanisms, both forced by
+  run evidence and both threshold-free:
+  (a) SYMMETRIC ABSENCE SCULPTING: aggregations not measured on a
+      committed snapshot take the tex PresenceEdge absence update
+      b' = b + 1 (journaled under the context chain tag) -- exactly
+      what feature edges already do in _sculpt_match. Without it the
+      aggregation crit ratchets toward 1 and absence pricing is
+      unbounded-negative in store size.
+  (b) HONEST BASE RATE q_r ON THE NODE: RelationshipNode carries
+      m_meas (snapshots measured; +1 per measured key per snapshot,
+      never journaled -- a global statistic like sculpt_token) and
+      birth_S (global snapshot clock at founding; Background gains the
+      n_snapshots() accessor); q_r = (1 + min(m_meas, opp))/(2 + opp),
+      opp = S - birth_S floored at 1 -- the exact q_C form (1+s_C)/
+      (2+S) moved onto the node, i.e. the spec's "base rates live as
+      counters on Feature nodes" applied to Relationship nodes. This
+      retires the R3-M2 unit mismatch (q_f(relation type) read a
+      PER-TOKEN counter sculpt_token never increments): crit and q_r
+      are the same unit, so the presence factor is honest. Base
+      counters pool on merges (m_meas adds, earliest birth_S kept).
+  The DETECTOR keeps value-only relation events (IC-F1-7 form): its
+  null/shadow/rival comparison is symmetric in whatever form it uses,
+  and changing it would confound the F1-A verdict; the argmax/detector
+  asymmetry is recorded here.
+
+R5-R1-5. REJECTED FORMS (all run, GC seeds 1-3 at 1500 ticks; kept as
+  the negative-results ledger):
+  (a) First build: absent terms against q_f(rtype), no absence
+      sculpting -> context birth-merge TREADMILL (r5r1-gc-1500-s1: 357
+      context births, 333 merges of which 308 near-spawn, in 1500
+      ticks; each unmeasured relation cost ~ -1.7 nats and incumbents
+      bled linearly in store size).
+  (b) Value-only measured relations (rounds-3-5 form) + q_r absence
+      (r5r1c-*): GC seed 1 collapsed to a SINGLE day+night context;
+      every seed's split weakened. The presence gain is load-bearing.
+  (c) Participant-composed absence -- one term per missing derived
+      member, log(1 - derived_crit) - log(1 - q_C), per-relation
+      absence only when both endpoints bound (r5r1d-*): re-ignited the
+      treadmill (seed 3: 200+ births) -- the noisy-OR complement is
+      not w_e-bounded and is far sharper than the per-relation absent
+      terms it summarizes.
+  Chosen form = R5-R1-4 (runs r5r1b-*), which best reproduces the r5c
+  baseline's context dynamics.
+
+R5-R1-6. MERGES AND BIFURCATIONS RE-REFERENCE ARGUMENTS. Concept
+  merge (_rekey_context_references): dict keys re-key AND node.args
+  re-reference in place; colliding keys pool (presence adds with one
+  innate retained, NG conjugate pool, base counters add) and the
+  absorbed node leaves the registry. Concept BIFURCATION needs no
+  re-referencing (the parent stays live; no key or argument dies --
+  same R4-F1-2 reasoning), and shadow materialization re-resolves its
+  keys through the concept alias table at birth. Context merge
+  (apply_context_merge): a moved aggregation keeps its node; a pooled
+  pair keeps the survivor's node and drops the absorbed one.
+  SplitEvidenceRegistry snapshots are value copies keyed by canonical
+  relation keys and re-key through _resolve_snapshot unchanged.
+
+R5-R1-7. VALIDATION (landed build; selftest tmp_r5_r1_selftest.py
+  38/38 PASS; tmp_r4_fixer1_selftest.py updated to construct
+  RelAggregations, still 0 failures; fixer-2 probe and r5 fixer-A
+  selftest untouched and passing; edges 29/29, background 21/21).
+  Runs r5r1b-gc-1500-s1/s2/s3, r5r1b-ow-1500-s9 with analysis:
+  - Treadmill dead: GC s1 5 context births / 4 merges (vs 357/333 in
+    the rejected first build); OW 18 births / 10 merges at 1500 (v4
+    trajectory shape).
+  - Concept tier: GC 8 concepts for 6 true kinds at 1500, kind ARI
+    0.603-0.637 by window, prediction final-quarter 0.966-0.986;
+    COLLAPSE/EXPLOSION OK both gyms (GC PREDICTION line FAIL is the
+    known structurally-unwinnable light clause, R4-F2-6; OW
+    FRAGMENTATION at 1500 is the usual early individuals-forming
+    phase).
+  - Day/night: detector births fire in ALL seeds (~t107-140, s3
+    t271); newborn survives its first commit in all seeds (R5-A
+    first-commit cure NOT regressed); zero NaN/Inf anywhere; zero
+    dangling or orphaned rel_id references; determinism: twin OW
+    800-tick runs byte-identical, and the landed build reproduces
+    r5r1b-gc-1500-s2 byte-identically.
+  - HONEST DELTA vs the r5c baseline at 1500 ticks: seeds 1/3 relock
+    into a day+night blob in BOTH builds (the pre-existing R5-A-13
+    store-Lambda residual; baseline s1 at 1500: one blob 850/366). On
+    seed 2 (the seed where fixer A's cure held), the baseline's night
+    context GROWS to dominance (night-phase share 14 -> 47 of 48)
+    while this build's night context survives unmerged but DECAYS
+    (19 -> 2), a soft re-lock through argmax competition. Measured
+    mechanism (tmp_r5r1_argmax_probe.py, replayed night-tick argmax
+    decomposition): the night context's relation family falls from
+    +7.0 (t450, competitive) to -21.8 nats (t1250) because q_r's
+    denominator runs on the GLOBAL snapshot clock while m_meas only
+    accrues on COMMITTED snapshots -- a context that loses commits has
+    decaying q_r, growing absence charges, and loses more (rich-get-
+    richer for majority-commit contexts). AUTHOR-FACING: this q_r
+    clock coupling is the localization-horizon / absorption-complex
+    family (registry round 3) appearing in the relation base rate; the
+    candidate principled cure (per-context or per-tenure opportunity
+    clocks) is PROVABLY equivalent to value-only scoring (committed-
+    clock q_r reduces to q_r == crit identically, i.e. rejected form
+    R5-R1-5(b)), so any real cure needs an author ruling on what the
+    relation base measure conditions on.
