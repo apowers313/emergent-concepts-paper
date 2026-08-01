@@ -2966,3 +2966,79 @@ R4-MG-8. MULE GYM SMOKE VALIDATION (run r4-mule-smoke1k-s1e, 1000
   15 glider chains under 99 percent sub-kind purity) -- report this
   contamination with any monitor-side conclusion; the probe measures
   it per run.
+
+### Verifier: round-4 landed-build verification (2026-08-01; probe
+### tmp_r4_verifier_probe.py; runs v4-*)
+
+R4-V-1. SCOPE AND METHOD. Verified the landed build = fixer 1 (BUG-11/
+  12 + context-merge backstop) + fixer 2 (BUG-10 rollback + analysis)
+  + mule gym, end to end. New probe tmp_r4_verifier_probe.py adds a
+  TEMPORAL phantom census (a context_matched id must be minted by a
+  context_acquired event at or before the commit tick AND not yet
+  absorbed by a context_merge at that tick) on top of the fixer-1
+  dump-set check, plus stale-ladder-key, NaN (dump + metrics), and
+  twin-run sha256 determinism checks. All runs launched detached
+  (setsid nohup) and analyzed offline.
+
+R4-V-2. STRUCTURAL RESULTS -- ALL PASS. Self-tests: edges 29/29,
+  background 21/21, fixer-1 selftest 0 failures, fixer-2 BUG-10 probe
+  23 checks 0 failures (bitwise-exact rollback re-confirmed). Across
+  ALL verified runs (v4-ow-800-s1, v4-gc-800-s1, v4-mule-800-s1,
+  v4-gc-13k-s1, v4-ow-3k-s9, v4-gc-3k-s2, v4-gc-3k-s3): ZERO phantom
+  commits, ZERO dead-id (post-absorption) commits, ZERO commits
+  missing from the dump node set, ZERO stale member-ladder keys, ZERO
+  NaN/Inf. Determinism: twin 800-tick runs byte-identical events.jsonl
+  in all three gyms. Firewall grep clean (no learner-module import of
+  gyms/harness/analysis/gym_api; matches are docstrings only). The
+  v4 GC 13k run contains 11 in-run concept merges including a late
+  t8918 merge; no phantom or stale key follows any of them -- the
+  round-3 tick-10829-class poisoning (first phantom 11475) is GONE.
+  Mule: v4-mule-800-s1 is byte-identical to the first 800 ticks of
+  the validated r4-mule-smoke1k-s1e (same seed), so R4-MG-8 numbers
+  describe the landed build exactly.
+
+R4-V-3. BEHAVIORAL RESULT, OW -- BACKSTOP WORKS AS PROMISED.
+  v4-ow-3k-s9: contexts live 7/18/28 at 1k/2k/3k vs round-3 baseline
+  15/40/65 (down 57 percent at 3k); 21 context merges (7 near_spawn,
+  14 confusion); ctx ARI cum 0.232 (round-3 20k runs: 0.043-0.055);
+  prediction success 0.981; kind purity 0.842. Close to fixer 1's
+  r4b-ow-3k-s9 (7/18/29, ARI 0.304) -- small trajectory drift from
+  the BUG-10 fix, same shape.
+
+R4-V-4. BEHAVIORAL RESULT, GC -- SYSTEMATIC CONTEXT RE-LOCK
+  (REGRESSION vs round 3, all three seeds tested). v4-gc-13k-s1:
+  day/night newborn (ctx5, detector birth t122, 57 ticks of night
+  tenure) is absorbed into the day context at its FIRST episode
+  commit (t179, deferred-confusion route, Lambda -109 vs theta 0.99
+  eta 76.9); the surviving blob then swallows every subsequent argmax
+  birth by near-spawn merge (26 of 30 merges; survivor chain
+  ctx5 -> ctx12 -> ctx32); windowed ctx ARI is 0.0-0.06 in ALL 13
+  windows (cum 0.004; round-3 same seed: 0.59-0.94 in w0-9, cum
+  0.179); final state ONE effective day+night context (2084 day + 903
+  night commits after t10000). Seeds 2 and 3 at 3k: same lock (2 live
+  contexts, ctx ARI -0.016-0.000, one blob carrying ~700 day + ~300
+  night commits). Kind ARI also regressed on seed 1 (13k: 0.391 vs
+  k-means 0.609; round-3 s1 20k WON 0.620 vs 0.592), consistent with
+  losing the context-conditioning credited for the round-3 win.
+  theta_m goes NEGATIVE (to -0.69) on several near-spawn tests --
+  log(1/p_new_ctx) < log(1+|v|/v0) makes the merge boundary
+  pro-merge, worth an A-5-style note at the context tier.
+
+R4-V-5. ATTRIBUTION. Fixer 1's own post-amendment validation
+  (r4b-gc-3k-s1, day/night intact at 3k) ran BEFORE fixer 2 landed;
+  the landed build diverges from it at tick 108 (first
+  match_committed score delta) because the BUG-10 fix makes
+  terminal-wealth commit gating actually roll back posteriors --
+  an EXPECTED consequence of fixing a silent no-op, not a defect.
+  Under the perturbed trajectory the R4-F1-9 merge bias of the
+  store-based Lambda (inheritance-dominated newborn store vs mature
+  incumbent) re-emerges THROUGH the R4-F1-10 deferral: one episode
+  of tenure does not diverge the shadow store enough to survive the
+  deferred test. r4b passing was trajectory luck, not a property of
+  the amendment. Both fixes are individually verified correct;
+  NEITHER is reverted (BUG-10 is a real, now-proven-fixed defect;
+  the backstop is REQUIRED for OW and delivers there). The GC
+  re-lock is a DESIGN-LEVEL defect of the store-based context
+  Lambda under detector-route births -- registry/A-2 material for
+  round-4 design, not a code break. No code was changed by the
+  verifier; no thresholds introduced.

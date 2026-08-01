@@ -89,7 +89,8 @@ class Learner:
         from .graph import Ontology
         from .journal import Journal
         from .matching import Matcher
-        from .monitors import (ConceptRollup, IdentityMonitor, rearbitrate,
+        from .monitors import (ConceptRollup, FrozenConceptView,
+                               IdentityMonitor, rearbitrate,
                                rearbitrate_context)
         from .prediction import Predictor
         from .scene import SceneLayer
@@ -98,6 +99,7 @@ class Learner:
         self._edges = edges
         self._merge = merge
         self._IdentityMonitor = IdentityMonitor
+        self._FrozenConceptView = FrozenConceptView
         self._ContextMonitor = ContextMonitor
         self._rearbitrate = rearbitrate
         self._rearbitrate_context = rearbitrate_context
@@ -122,6 +124,11 @@ class Learner:
         # ids collide numerically (the BUG-11 lesson), so the registries
         # never share keys.
         self.ctx_hysteresis = merge.PairHysteresis()
+        # Round 5 (R4-V-4 cure): per detector-birth snapshots of every
+        # live context's Lambda basis, so context-merge tests that would
+        # reverse a split adjudicate on POST-SPLIT streams only (spec
+        # 8.3 reversals-pay-with-fresh-evidence, made real).
+        self.ctx_split_registry = merge.SplitEvidenceRegistry()
 
         # Tracking / context state (arch 4.1, IC-1).
         self.tracks: list[Track] = []
@@ -587,13 +594,16 @@ class Learner:
         by construction (spec 0.1). Dedup (R4) is the monitor's."""
         if tr.monitor is None:
             return
-        cview = self.journal.committed_view(cid)
-        edge_map = getattr(cview, "feature_edges", None)
-        if edge_map is None:
-            concept = self.ontology.concepts.get(cid)
-            if concept is None:
-                return
-            edge_map = concept.feature_edges
+        concept = self.ontology.concepts.get(cid)
+        if concept is None:
+            return
+        # BUG-13 fix (round 5, same defect class as monitors.rearbitrate):
+        # committed_view returns a mask DICT, so the old
+        # getattr(cview, "feature_edges") was ALWAYS None and the null
+        # scored LIVE (unmasked) edges -- spec 6.1 requires the committed
+        # state with all uncommitted overlays masked.
+        edge_map = self._FrozenConceptView(
+            concept, self.journal.committed_view(cid)).feature_edges
         present = set(_present_types(tok.features))
         for ftype in present:
             edge = edge_map.get(ftype)
@@ -810,7 +820,8 @@ class Learner:
                 mev = self._merge.context_merge_test(
                     self.ontology, ctx_id, best_kid, self.background,
                     self.ctx_hysteresis, valence, self.config.v0,
-                    self.journal, t, "near_spawn")
+                    self.journal, t, "near_spawn",
+                    self.ctx_split_registry)
                 if mev is not None:
                     events.append(mev)
                     ctx_id = self.ontology.resolve_context(ctx_id)
@@ -1195,6 +1206,12 @@ class Learner:
                 for tkey, tf in concept.transforms.items():
                     if tkey[0] == new_ctx:
                         tf.presence.last_touch_event = self._att_clock
+            # Round 5 (R4-V-4 cure): snapshot every live context's
+            # Lambda basis at the birth tick, so merge tests that would
+            # reverse THIS split price fresh (post-split) streams only.
+            # Taken after _commit_episode above: the partners' stores
+            # are committed state at this instant.
+            self.ctx_split_registry.register(self.ontology, new_ctx, t)
             # DEFERRED near-spawn absorption for the DETECTOR birth
             # route (round 4 backstop; amended after the first GC probe,
             # R4-F1-10): the birth-time strongest rival (most confusable
@@ -1335,7 +1352,8 @@ class Learner:
             mev = self._merge.context_merge_test(
                 self.ontology, ka_id, kb_id, self.background,
                 self.ctx_hysteresis, valence, self.config.v0,
-                self.journal, t, "confusion")
+                self.journal, t, "confusion",
+                self.ctx_split_registry)
             if mev is not None:
                 events.append(mev)
         # A confusion merge can absorb the ACTIVE context: repoint the

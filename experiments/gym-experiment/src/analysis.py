@@ -198,6 +198,25 @@ def _alias_resolver(events: list[dict]):
     return resolve
 
 
+def _context_alias_resolver(events: list[dict]):
+    """Round 5: same treatment for CONTEXT ids, from the round-4
+    "context_merge" events (a deliberately separate tag -- context ids
+    collide numerically with concept ids, the BUG-11 lesson)."""
+    parent: dict[int, int] = {}
+    for ev in events:
+        if ev["ev"] == "context_merge":
+            parent[ev["absorbed_id"]] = ev["survivor_id"]
+
+    def resolve(kid: int) -> int:
+        seen = set()
+        while kid in parent and kid not in seen:
+            seen.add(kid)
+            kid = parent[kid]
+        return kid
+
+    return resolve
+
+
 # =========================================================================
 # I4(a): appearance-only clustering baseline (arch 3.3)
 # =========================================================================
@@ -510,6 +529,98 @@ def _context_rate(rows: list[dict]) -> dict:
             "transition_rate": _safe_div(len(tr_ok), len(transition))}
 
 
+def _context_inscope(ctx_rows: list[dict], events: list[dict],
+                     windows_summaries: list[Optional[dict]],
+                     n_windows: int) -> dict:
+    """Round 5 (fidelity-audit Q-C, ruling #10 re-scope): the IN-SCOPE
+    context success criterion. Ground-truth situation TYPES are
+    situation-KINDS, which form by the out-of-scope abstraction tier
+    (F2 closure), so context-ARI-vs-types is DESCRIPTIVE only. In scope:
+      (1) PURITY over true situation labels (each context consistently
+          one situation; discrimination), context ids alias-RESOLVED
+          through context_merge events;
+      (2) RE-MATCH CONSISTENCY: a re-visited situation label
+          re-activates the same (resolved) context -- label runs
+          (maximal same-label spans of matched ticks) scored against
+          the previous run of the same label by modal context;
+      (3) BOUNDED GROWTH: live context count additions per window not
+          accelerating (threshold-free trend, as the existing clauses).
+    All existing metrics/lines are untouched; this is additive."""
+    cres = _context_alias_resolver(events)
+    rows = [dict(r, rid=cres(r["context_id"]))
+            for r in sorted(ctx_rows, key=lambda x: x["tick"])]
+    headline = [r for r in rows if not r["transition"]]
+
+    pairs = [(r["rid"], r["label"]) for r in headline]
+    stats = _cluster_stats(pairs)
+    purity_w: list[Optional[float]] = []
+    for w in range(n_windows):
+        lo, hi = w * WINDOW, (w + 1) * WINDOW
+        wp = [(r["rid"], r["label"]) for r in headline
+              if lo < r["tick"] <= hi]
+        purity_w.append(_cluster_stats(wp)["purity"] if wp else None)
+
+    # Label runs over ALL matched rows (transition ticks open the new
+    # label's run; a run's context = modal resolved id).
+    runs: list[dict] = []
+    for r in rows:
+        if runs and runs[-1]["label"] == r["label"]:
+            runs[-1]["ids"].append(r["rid"])
+        else:
+            runs.append({"label": r["label"], "tick": r["tick"],
+                         "ids": [r["rid"]]})
+
+    def modal(ids: list) -> Any:
+        counts: dict[Any, int] = {}
+        for i in ids:
+            counts[i] = counts.get(i, 0) + 1
+        return max(sorted(counts, key=str), key=lambda k: counts[k])
+
+    last_modal: dict[Any, Any] = {}
+    n_scored = n_ok = 0
+    rem_w_n = [0] * n_windows
+    rem_w_ok = [0] * n_windows
+    for run in runs:
+        m = modal(run["ids"])
+        prev = last_modal.get(run["label"])
+        if prev is not None:
+            ok = int(m == prev)
+            n_scored += 1
+            n_ok += ok
+            w = min(max(run["tick"] - 1, 0) // WINDOW, n_windows - 1)
+            rem_w_n[w] += 1
+            rem_w_ok[w] += ok
+        last_modal[run["label"]] = m
+    rematch_w = [_safe_div(rem_w_ok[w], rem_w_n[w])
+                 for w in range(n_windows)]
+
+    # Net live-context additions per window (from tick summaries).
+    net_w: list[Optional[float]] = []
+    prev_count: Optional[int] = None
+    for s in windows_summaries:
+        c = s.get("n_contexts") if s else None
+        if c is None:
+            net_w.append(None)
+            continue
+        net_w.append(float(c) if prev_count is None
+                     else float(c - prev_count))
+        prev_count = c
+
+    return {
+        "purity_resolved": stats["purity"],
+        "n_headline": stats["n"],
+        "n_effective_contexts": stats["n_clusters"],
+        "n_labels": stats["n_classes"],
+        "ari_vs_types_descriptive": stats["ari"],
+        "purity_by_window": purity_w,
+        "rematch_consistency": _safe_div(n_ok, n_scored),
+        "rematch_n_runs_scored": n_scored,
+        "rematch_by_window": rematch_w,
+        "n_label_runs": len(runs),
+        "net_context_additions_by_window": net_w,
+    }
+
+
 def _prediction_rows(events: list[dict], sigma: dict[str, float]
                      ) -> list[dict]:
     """Pair prediction_resolved channels with the chain's open
@@ -710,7 +821,7 @@ def analyze_run(run_dir: str) -> dict:
     counted = ("novelty_won", "context_acquired", "monitor_fired",
                "rearbitration", "bifurcation", "merge", "split",
                "rollup_fired", "context_monitor_fired", "edge_acquired",
-               "transform_acquired")
+               "transform_acquired", "context_merge")
     last_summary_by_window: list[Optional[dict]] = [None] * n_windows
     for ev in events:
         w = min(max(ev.get("tick", 1) - 1, 0) // WINDOW, n_windows - 1)
@@ -752,6 +863,7 @@ def analyze_run(run_dir: str) -> dict:
             "rearbitration": c.get("rearbitration", 0),
             "bifurcation": c.get("bifurcation", 0),
             "merge": c.get("merge", 0),
+            "context_merge": c.get("context_merge", 0),
             "split": c.get("split", 0),
             "rollup_fired": c.get("rollup_fired", 0),
             "edge_acquired": c.get("edge_acquired", 0),
@@ -768,6 +880,8 @@ def analyze_run(run_dir: str) -> dict:
     matching_cum = _cluster_stats(
         [(m["concept_id"], m["kind"]) for m in matches])
     context_cum = _context_rate(ctx_rows)
+    context_inscope = _context_inscope(ctx_rows, events,
+                                       last_summary_by_window, n_windows)
     prediction_cum = _prediction_agg(pred_rows)
     # Prediction quarters stay defined on the CONFIGURED span (the
     # mission's late-training claim); verdicts gate them on coverage.
@@ -820,6 +934,7 @@ def analyze_run(run_dir: str) -> dict:
              if s), None),
         "matching": matching_cum,
         "context_matching": context_cum,
+        "context_inscope": context_inscope,
         "prediction": prediction_cum,
         "prediction_final_quarter": prediction_final,
         "prediction_final_quarter_split": prediction_final_split,
@@ -1014,6 +1129,61 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
             " (concept and context monitor fires falling or zero; "
             "matching cost stable; contexts re-match)", cov))
 
+    # CONTEXT IN-SCOPE (round 5; fidelity-audit Q-C / ruling #10):
+    # purity + re-match + bounded growth, threshold-free trend clauses
+    # in the style above; context-ARI-vs-types is DESCRIPTIVE only
+    # (situation-KINDS form by the out-of-scope abstraction tier).
+    ci = cum["context_inscope"]
+    descr = ("[descriptive: ctx ARI vs situation TYPES {} -- "
+             "situation-KINDS out of experiment scope (abstraction; "
+             "ruling #10 / F2 closure)]".format(
+                 _fmt(ci["ari_vs_types_descriptive"])))
+    if ci["n_headline"] == 0 or len(windows) < 2:
+        lines.append("CONTEXT IN-SCOPE: INSUFFICIENT DATA (no matched "
+                     "context ticks or fewer than 2 observed windows) "
+                     + descr + " " + cov)
+    else:
+        reasons = []
+        pw = [p for p in ci["purity_by_window"] if p is not None]
+        if len(pw) >= 2:
+            first_q = pw[:max(len(pw) // 4, 1)]
+            if pw[-1] < float(np.mean(first_q)):
+                reasons.append(
+                    "context purity falling (last window {} vs "
+                    "first-quarter mean {})".format(
+                        _fmt(pw[-1]), _fmt(float(np.mean(first_q)))))
+        rw = [r for r in ci["rematch_by_window"] if r is not None]
+        if len(rw) >= 2:
+            first_q = rw[:max(len(rw) // 4, 1)]
+            if rw[-1] < float(np.mean(first_q)):
+                reasons.append(
+                    "re-match consistency falling (last window {} vs "
+                    "first-quarter mean {})".format(
+                        _fmt(rw[-1]), _fmt(float(np.mean(first_q)))))
+        nw = [x for x in ci["net_context_additions_by_window"]
+              if x is not None]
+        if len(nw) >= 2:
+            qn = max(len(nw) // 4, 1)
+            first_rate = float(np.mean(nw[:qn]))
+            last_rate = float(np.mean(nw[-qn:]))
+            if last_rate > first_rate and last_rate > 0.0:
+                reasons.append(
+                    "context growth accelerating (net additions "
+                    "last-quarter mean {} vs first-quarter mean {} "
+                    "per window)".format(_fmt(last_rate),
+                                         _fmt(first_rate)))
+        lines.append(
+            "CONTEXT IN-SCOPE: {} (purity {} over {} ticks, {} "
+            "effective contexts / {} labels; re-match consistency {} "
+            "over {} re-visited label runs{}) {} {}".format(
+                "FAIL" if reasons else "OK",
+                _fmt(ci["purity_resolved"]), ci["n_headline"],
+                ci["n_effective_contexts"], ci["n_labels"],
+                _fmt(ci["rematch_consistency"]),
+                ci["rematch_n_runs_scored"],
+                "; " + "; ".join(reasons) if reasons else "",
+                descr, cov))
+
     # BASELINE NOT BEATEN (I4). ARI is the deciding matching statistic
     # (purity alone is gameable, arch 3.3); prediction compares
     # final-quarter success on moving channels vs the baseline (IC-32).
@@ -1161,6 +1331,31 @@ def _report(config: dict, windows: list[dict], cum: dict,
                        c.get("n_transition")))
     out.append("- late context re-match rate: {}".format(
         _fmt(cum["late_context_rematch_rate"])))
+    ci = cum.get("context_inscope")
+    if ci:
+        out.append("- IN-SCOPE (round 5, ruling #10): purity over "
+                   "situation labels (alias-resolved) {} over {} ticks; "
+                   "{} effective contexts / {} labels".format(
+                       _fmt(ci["purity_resolved"]), ci["n_headline"],
+                       ci["n_effective_contexts"], ci["n_labels"]))
+        out.append("- IN-SCOPE re-match consistency (label-run modal "
+                   "context vs previous run of the same label): {} over "
+                   "{} re-visited runs ({} label runs total)".format(
+                       _fmt(ci["rematch_consistency"]),
+                       ci["rematch_n_runs_scored"], ci["n_label_runs"]))
+        nw = [x for x in ci["net_context_additions_by_window"]
+              if x is not None]
+        qn = max(len(nw) // 4, 1) if nw else 1
+        out.append("- IN-SCOPE growth: net live-context additions per "
+                   "window first-quarter mean {} vs last-quarter mean "
+                   "{}; context merges {}".format(
+                       _fmt(float(np.mean(nw[:qn]))) if nw else "n/a",
+                       _fmt(float(np.mean(nw[-qn:]))) if nw else "n/a",
+                       cum["counts"].get("context_merge", 0)))
+        out.append("- DESCRIPTIVE: context ARI vs situation TYPES {} "
+                   "(situation-KINDS need the out-of-scope abstraction "
+                   "tier; ruling #10 / F2 closure)".format(
+                       _fmt(ci["ari_vs_types_descriptive"])))
     out.append("")
 
     out.append("## Prediction (IC-2 confirm; expired excluded per IC-18)")

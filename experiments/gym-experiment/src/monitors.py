@@ -420,6 +420,110 @@ def _replay_into(concept: Concept, records: list[InstanceRecord],
 # =========================================================================
 
 
+def _committed_ng(ng: Any, pre_state: Any) -> Any:
+    """Frozen NG copy for the committed view, overridden to a journaled
+    4-tuple pre-state when one exists (the contexts._copy_ng convention
+    one tier down; BUG-13 fix, round 5)."""
+    ed = _edges()
+    if isinstance(pre_state, tuple) and len(pre_state) == 4:
+        return ed.NGSummary(mu=pre_state[0], kappa=pre_state[1],
+                            alpha=pre_state[2], beta=pre_state[3])
+    if ng is None:
+        return None
+    return ed.NGSummary(mu=ng.mu, kappa=ng.kappa, alpha=ng.alpha,
+                        beta=ng.beta)
+
+
+class FrozenConceptView:
+    """BUG-13 fix (round 5): the committed-state view of a CONCEPT for
+    monitor-null scoring and re-arbitration.
+
+    journal.committed_view returns a {"created", "pre"} MASK DICT, not a
+    Concept; rounds 1-4 passed that dict straight to _score_concept,
+    whose getattr(dict, "feature_edges", {}) read {} -- so the incumbent
+    AND every rival scored STRUCTURELESS (prior_weight only) at every
+    concept-tier re-arbitration, making the verdict a prior-vs-shadow
+    contest instead of a structure contest (R4-F2-4). This class mirrors
+    contexts.FrozenContextView one tier down: LIVE structure with the
+    journal's earliest pre-states overriding (masking) uncommitted
+    overlays (spec 6.1 committed-state masking), and structures FOUNDED
+    this episode (creation entries, pre None) dropped.
+
+    Masking key conventions (concept-tier write-site census, round 5):
+      feature edges   ("feature", ftype)                 pre None: created
+                      ("feature", ftype, "presence")     Beta 2-tuple
+                      ("feature", ftype, "ng"|"value")   NG 4-tuple
+                      ("feature", ftype, "w_e")          float
+      transforms      ("transform", ctx, ttype)          pre None: created
+                      ("transform_debit", ctx, sem)      Beta 2-tuple
+                      ("transform_presence", ctx, sem, ch)  Beta 2-tuple
+                      ("transform_ng", ctx, sem, ch)     NG 4-tuple
+                      ("transform", sem, "presence")     Beta 2-tuple
+                      ("transform", sem, "value")        NG 4-tuple
+    Presence precedence follows FrozenContextView: debit pre is the
+    earliest, then the sculpt pre, then the replay pre (best effort).
+    Known residual, recorded honestly: a concept CREATED this episode by
+    acquire_concept has no per-edge creation entries, so its founding
+    structure appears committed here (the "created" flag cannot
+    distinguish concept birth from edge founding -- _replay_into records
+    created with the concept id)."""
+
+    def __init__(self, concept: Any, view: Any) -> None:
+        ed = _edges()
+        pre = view["pre"] if isinstance(view, dict) else {}
+        self.concept_id = concept.concept_id
+        self.feature_edges: dict[str, Any] = {}
+        for ftype, edge in concept.feature_edges.items():
+            if pre.get(("feature", ftype), "absent") is None:
+                continue  # founded this episode: no committed state
+            a, b = edge.presence.a, edge.presence.b
+            p_pre = pre.get(("feature", ftype, "presence"))
+            if isinstance(p_pre, tuple):
+                a, b = p_pre
+            ng_pre = pre.get(("feature", ftype, "ng"))
+            if not isinstance(ng_pre, tuple):
+                ng_pre = pre.get(("feature", ftype, "value"))
+            w_pre = pre.get(("feature", ftype, "w_e"))
+            w_e = w_pre if isinstance(w_pre, float) else edge.w_e
+            self.feature_edges[ftype] = ed.ValueEdge(
+                presence=ed.BetaCount(a, b),
+                ng=_committed_ng(edge.ng, ng_pre), w_e=w_e)
+        self.transforms: dict[Any, Any] = {}
+        tcls = _transform_cls()
+        for tkey, tr in concept.transforms.items():
+            if pre.get(("transform",) + tuple(tkey), "absent") is None:
+                continue  # founded this episode
+            a, b = tr.presence.a, tr.presence.b
+            sem = tr.transform_type
+            ctxk = tkey[0]
+            d_pre = pre.get(("transform_debit", ctxk, sem))
+            p_pre = None
+            for ch in sorted(tr.channels):
+                cand = pre.get(("transform_presence", ctxk, sem, ch))
+                if isinstance(cand, tuple):
+                    p_pre = cand
+                    break
+            r_pre = pre.get(("transform", sem, "presence"))
+            if isinstance(d_pre, tuple):
+                a, b = d_pre       # best effort: debit pre is earliest
+            elif isinstance(p_pre, tuple):
+                a, b = p_pre
+            elif isinstance(r_pre, tuple):
+                a, b = r_pre
+            channels: dict[str, Any] = {}
+            for ch, ng in tr.channels.items():
+                ng_pre = pre.get(("transform_ng", ctxk, sem, ch))
+                if not isinstance(ng_pre, tuple):
+                    ng_pre = pre.get(("transform", sem, "value"))
+                frozen = _committed_ng(ng, ng_pre)
+                if frozen is not None:
+                    channels[ch] = frozen
+            ft = tcls(transform_type=sem)
+            ft.presence = ed.BetaCount(a, b)
+            ft.channels = channels
+            self.transforms[tkey] = ft
+
+
 def rearbitrate(track: Track, ontology: Ontology, background: Background,
                 journal: Journal, tick: int) -> Rearbitration:
     """One-shot exact rescore of the full chain record against the
@@ -435,9 +539,10 @@ def rearbitrate(track: Track, ontology: Ontology, background: Background,
     (MM-11)."""
     c0_id = ontology.resolve(track.concept_id)
     c0_live = ontology.concepts[c0_id]
-    committed = journal.committed_view(c0_id)
-    if committed is None:
-        committed = c0_live
+    # BUG-13 fix (round 5): committed_view returns a mask DICT; wrap it
+    # into a real committed-structure view (rounds 1-4 scored the dict,
+    # i.e. NO structure -- prior-only incumbents and rivals, R4-F2-4).
+    committed = FrozenConceptView(c0_live, journal.committed_view(c0_id))
     records = _chain_records(c0_live, track, tick)
     events = _record_events(records)
     ledger = ontology.concept_ledger
@@ -453,10 +558,12 @@ def rearbitrate(track: Track, ontology: Ontology, background: Background,
         rid = rival.concept_id
         if rid == c0_id:
             continue
-        view = journal.committed_view(rid)
-        if view is None:
-            view = rival
-        s = ledger.prior_weight(rid) + _score_concept(view, events, background)
+        # Rivals score their LIVE structure (spec 6.3 "fresh retrieval";
+        # the context tier's LiveContextView convention). Only the
+        # INCUMBENT null is frozen/masked -- it is the structure this
+        # chain's own overlays sit on (BUG-13 fix, round 5).
+        s = ledger.prior_weight(rid) + _score_concept(rival, events,
+                                                      background)
         if s > best_rival_score:
             best_rival_score = s
             best_rival_id = rid

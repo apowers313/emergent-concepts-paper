@@ -113,6 +113,31 @@ reopened for a materially new mechanism, invariant, or construction.
   shared global attendance clock; a context inactive ~100 events loses all
   local mass; cross-tenure in-context recall unprotected.
 
+### Round-4 (truncated) + protocol change (2026-08-01)
+- Author directives adopted (see mission-brief.md AUTHOR DIRECTIVES): small runs
+  first; blocking adversarial tex-consistency gate before launches; fidelity
+  failures (episodic timeline, ruling-#11 relationships) must be remediated and
+  prior experiments re-run. Round-4's run/audit phases were cancelled as
+  invalidated; its fix phase landed and verified:
+- BUG-10/11/12 FIXED and proven (bitwise-exact journal rollback; zero phantom
+  commits; zero stale keys). Context-merge backstop works in OW (live contexts
+  -57% at 3k) but OVER-MERGES in GC: bifurcation-born night context absorbed at
+  its first deferred test (inheritance-dominated store; systematic re-lock
+  across seeds) -- principled fix in round 5 (post-birth fresh evidence /
+  certificate-respecting Lambda).
+- NEW BUG-13 (found in verification): monitors.rearbitrate scored incumbent AND
+  rivals STRUCTURELESS (committed_view dict treated as Concept) in every round
+  -- re-arbitration verdicts were prior-vs-shadow contests (explains the
+  99%-bifurcate mix). Fix in round 5.
+- MULE GYM built + calibrated (proposals/gym-mule.md): per-tick-ambiguous curl
+  channel, chains median 140 / p90 708 commits, appearance k-means 0.500 on the
+  hidden split -- the ruling-#13 certification instrument.
+- Round 5 = fidelity remediation round: R1 ruling-#11 RelationshipNodes
+  (membership derived, NG on relationship, Beta on aggregation), R2 episodic
+  timeline (ordered, successor stats derived, lossy-reconstruction probe),
+  BUG-13 + re-lock fixes, then GATE -> SMALL RUNS -> full matrix -> audits.
+  All prior run conclusions are provisional until re-derived on this build.
+
 ## Architectural-defect ledger (design-level; no tuned counterweights allowed)
 
 - A-2 CONTEXT ACQUISITION: GC lock face CURED by F1-A (round 3, verified);

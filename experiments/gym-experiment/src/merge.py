@@ -651,6 +651,281 @@ def _lambda_value_edge_pair(ea: Any, eb: Any, beta0: float,
     return total
 
 
+# -------------------------------------------------------------------------
+# Fresh-evidence stream pricing (round 5; spec 8.3 "REVERSALS PAY WITH
+# FRESH EVIDENCE" made real for the context tier). A merge that would
+# undo a detector (split-route) birth "may be decided only on evidence
+# accrued after the earlier action" -- rounds 1-4 enforced only a
+# same-tick skip and then ran the FULL-LIFETIME store Lambda, so the
+# incumbent's pre-split history (thousands of effective observations)
+# adjudicated the reversal and re-absorbed every GC day/night newborn at
+# its first commit (R4-V-4, Lambda -109).
+#
+# FORM, with its derivation recorded: the first construction tried --
+# conditioning both hypotheses on the pre-split data as informative
+# priors and pricing the post-split streams by conjugate normalizer
+# ratios -- is PROVABLY A NO-OP: with conjugate summaries the pooled
+# posterior of (prior at T + post-T data) equals the pool of the current
+# summaries, so Z(then)/Z(innate) multiplies split and pooled sides
+# identically and Lambda is unchanged (verified numerically to 1e-12
+# before discarding). The fresh-evidence rule therefore requires the
+# CONCEPT-TIER form: the concept tier's Lambda runs over the pair's
+# BOUNDED RETAINED RECORDS priced from birth-table priors -- pre-split
+# history enters neither as evidence nor as prior. The store-based
+# analog: build each side's EFFECTIVE POST-SPLIT STORE from
+# sufficient-statistic differences (current summary minus birth-tick
+# snapshot; one innate Beta(1,1) restored; NG rebuilt as a birth-grown
+# summary of the fresh stream) and run the EXISTING full-store Lambda
+# formulas on those effective stores. The split-born side has no
+# pre-split store, so its effective store IS its store (its founding
+# materialization is the chain record that fired the detector -- the
+# 5.3 certificate evidence in store form, exactly what the concept
+# tier's newborn contributes as records). A channel with no fresh
+# stream on EITHER side is skipped (spec 3.1 unknown-to-one cancels);
+# a pair with NO adjudicable fresh channel DEFERS (the MM-12
+# convention) -- the test simply waits until the partner has accrued
+# post-split evidence, which replaces any tuned deferral window. With
+# no snapshot the effective store is the full store, so non-split pairs
+# and the argmax near-spawn route reduce EXACTLY to the round-4 test.
+# -------------------------------------------------------------------------
+
+
+def _lambda_beta_counts(fa: tuple, fb: tuple) -> float:
+    """_lambda_beta_pair over bare (a, b) count tuples."""
+    split = _log_ml_beta(fa[0], fa[1]) + _log_ml_beta(fb[0], fb[1])
+    pooled = _log_ml_beta(fa[0] + fb[0] - 1.0, fa[1] + fb[1] - 1.0)
+    return split - pooled
+
+
+def _fresh_beta(now: Any, then: Optional[tuple]) -> Optional[tuple]:
+    """Effective post-snapshot Beta state (a, b) with one innate (1,1)
+    restored; None when no fresh presence mass has accrued (negative
+    increments under interleaved lazy decay clamp to zero -- decayed
+    counts are accepted as effective evidence, R4-F1-5)."""
+    if then is None:
+        return (now.a, now.b)  # whole store is the fresh stream
+    da = max(0.0, now.a - then[0])
+    db = max(0.0, now.b - then[1])
+    if da + db <= 1e-9:
+        return None
+    return (1.0 + da, 1.0 + db)
+
+
+def _fresh_ng(now: Any, then4: Optional[tuple], beta0: float) -> Any:
+    """Effective post-snapshot NG summary: the fresh value stream's
+    sufficient statistics (n, mean, SS) recovered by conjugate-update
+    inversion, rebuilt as a birth-grown summary (novelty prior kappa0=0,
+    alpha0=1/2, beta0), so _log_ml_ng_summary prices it exactly as the
+    concept tier prices fresh records. None when no fresh data. The
+    beta floor and lazy decay make the inversion approximate; SS is
+    clamped at 0 (recorded, same acceptance as R4-F1-5)."""
+    ed = _edges()
+    if now is None or now.kappa <= 0.0:
+        return None
+    if then4 is None or then4[1] <= 0.0:
+        return now  # whole store is the fresh stream
+    mu_t, k_t, _a_t, b_t = then4
+    n = now.kappa - k_t
+    if n <= 1e-9:
+        return None
+    sum_x = now.kappa * now.mu - k_t * mu_t
+    xbar = sum_x / n
+    corr = k_t * n / (k_t + n) * (xbar - mu_t) ** 2
+    ss = max(0.0, 2.0 * (now.beta - b_t) - corr)
+    alpha = 0.5 + 0.5 * n
+    return ed.NGSummary(mu=xbar, kappa=n, alpha=alpha,
+                        beta=max(beta0 + 0.5 * ss, alpha * beta0))
+
+
+def _lambda_value_edge_fresh(ea: Any, eb: Any,
+                             then_a: Optional[tuple],
+                             then_b: Optional[tuple],
+                             beta0: float, log_p0: float
+                             ) -> tuple[float, bool]:
+    """(Lambda contribution, scored?) of one shared ValueEdge channel
+    over the sides' effective post-snapshot stores. then_x = ((a, b),
+    ng4 | None) at the governing split tick, or None (full store).
+    Reduces exactly to _lambda_value_edge_pair when both thens are
+    None. A sub-channel (presence / value) with no fresh stream on
+    either side is skipped; scored = False when nothing adjudicates."""
+    fa = _fresh_beta(ea.presence, None if then_a is None else then_a[0])
+    fb = _fresh_beta(eb.presence, None if then_b is None else then_b[0])
+    nga = None if ea.ng is None else _fresh_ng(
+        ea.ng, None if then_a is None else then_a[1], beta0)
+    ngb = None if eb.ng is None else _fresh_ng(
+        eb.ng, None if then_b is None else then_b[1], beta0)
+    total = 0.0
+    scored = False
+    if fa is not None and fb is not None:
+        total += _lambda_beta_counts(fa, fb)
+        scored = True
+    if nga is not None and ngb is not None:
+        pooled = _pool_ng_group([nga, ngb])
+        total += (_log_ml_ng_summary(nga, beta0, log_p0)
+                  + _log_ml_ng_summary(ngb, beta0, log_p0)
+                  - _log_ml_ng_summary(pooled, beta0, log_p0))
+        scored = True
+    return total, scored
+
+
+def snapshot_context_basis(ontology: Ontology, node: Any) -> dict:
+    """Frozen copy of one context's Lambda-basis stores (the R4-F1-4
+    basis: member ladders, relation / scene / scene-delta ValueEdges,
+    strongest (C, K)-keyed transform per (concept, semantic type))."""
+
+    def edge_state(e: Any) -> tuple:
+        ng4 = None
+        if e.ng is not None and e.ng.kappa > 0.0:
+            ng4 = (e.ng.mu, e.ng.kappa, e.ng.alpha, e.ng.beta)
+        return ((e.presence.a, e.presence.b), ng4)
+
+    snap: dict[str, Any] = {
+        "ladders": {cid: [(r.a, r.b) for r in ladder]
+                    for cid, ladder in node.member_ladders.items()},
+        "relation": {k: edge_state(e)
+                     for k, e in node.relation_edges.items()},
+        "scene": {k: edge_state(e) for k, e in node.scene_edges.items()},
+        "scene_delta": {k: edge_state(e)
+                        for k, e in node.scene_delta_edges.items()},
+        "transforms": {},
+    }
+    kid = node.context_id
+    for concept in ontology.live_concepts():
+        ttypes = sorted({tr.transform_type
+                         for tk, tr in concept.transforms.items()
+                         if tk[0] == kid})
+        for ttype in ttypes:
+            tr = _strongest_transform(concept, kid, ttype)
+            if tr is None:
+                continue
+            snap["transforms"][(concept.concept_id, ttype)] = (
+                (tr.presence.a, tr.presence.b),
+                {ch: (ng.mu, ng.kappa, ng.alpha, ng.beta)
+                 for ch, ng in tr.channels.items() if ng.kappa > 0.0})
+    return snap
+
+
+def _pool_snap_beta(x: tuple, y: tuple) -> tuple:
+    """Counts add, one innate (1,1) retained (spec 8.3)."""
+    return (x[0] + y[0] - 1.0, x[1] + y[1] - 1.0)
+
+
+def _pool_snap_ng4(x4: Optional[tuple], y4: Optional[tuple]
+                   ) -> Optional[tuple]:
+    ed = _edges()
+    if x4 is None:
+        return y4
+    if y4 is None:
+        return x4
+    p = _pool_ng_group([
+        ed.NGSummary(mu=x4[0], kappa=x4[1], alpha=x4[2], beta=x4[3]),
+        ed.NGSummary(mu=y4[0], kappa=y4[1], alpha=y4[2], beta=y4[3])])
+    if p is None:
+        return None
+    return (p.mu, p.kappa, p.alpha, p.beta)
+
+
+def _resolve_snapshot(ontology: Ontology, snap: Optional[dict]
+                      ) -> Optional[dict]:
+    """Re-key a birth-time snapshot through the CONCEPT alias table so
+    it matches the live stores' keys after concept merges (the BUG-12
+    re-key-on-event discipline applied to the frozen copy); colliding
+    resolved keys pool with the spec 8.3 conventions."""
+    if snap is None:
+        return None
+    out: dict[str, Any] = {
+        "ladders": {}, "relation": {},
+        "scene": dict(snap["scene"]),
+        "scene_delta": dict(snap["scene_delta"]),
+        "transforms": {},
+    }
+    for cid, rungs in snap["ladders"].items():
+        rid = ontology.resolve(cid)
+        cur = out["ladders"].get(rid)
+        if cur is None:
+            out["ladders"][rid] = [tuple(r) for r in rungs]
+            continue
+        merged = []
+        for j in range(max(len(cur), len(rungs))):
+            if j < len(cur) and j < len(rungs):
+                merged.append(_pool_snap_beta(cur[j], tuple(rungs[j])))
+            elif j < len(cur):
+                merged.append(cur[j])
+            else:
+                merged.append(tuple(rungs[j]))
+        out["ladders"][rid] = merged
+    for (a, b, rt), st in snap["relation"].items():
+        ra, rb = ontology.resolve(a), ontology.resolve(b)
+        nk = (min(ra, rb), max(ra, rb), rt)
+        cur = out["relation"].get(nk)
+        if cur is None:
+            out["relation"][nk] = st
+        else:
+            out["relation"][nk] = (_pool_snap_beta(cur[0], st[0]),
+                                   _pool_snap_ng4(cur[1], st[1]))
+    for (cid, tt), st in snap["transforms"].items():
+        nk = (ontology.resolve(cid), tt)
+        cur = out["transforms"].get(nk)
+        if cur is None:
+            out["transforms"][nk] = st
+        else:
+            chans = dict(cur[1])
+            for ch, ng4 in st[1].items():
+                chans[ch] = _pool_snap_ng4(chans.get(ch), ng4)
+            out["transforms"][nk] = (_pool_snap_beta(cur[0], st[0]), chans)
+    return out
+
+
+class SplitEvidenceRegistry:
+    """Round 5: per detector-born (split-route) context, the Lambda-basis
+    snapshots of every context live at the birth tick, so any later
+    merge test involving the newborn can price fresh (post-split)
+    streams only (spec 8.3 reversals-pay-with-fresh-evidence). Entries
+    deactivate when the node's provenance stops being "split" (a later
+    merge stamps the survivor "merge" -- the latest action is then no
+    longer the split) and are discarded when the newborn is absorbed."""
+
+    def __init__(self) -> None:
+        self._entries: dict[int, dict[str, Any]] = {}
+
+    def register(self, ontology: Ontology, newborn_id: int,
+                 tick: int) -> None:
+        partners: dict[int, dict] = {}
+        for kid, node in sorted(ontology.contexts.items()):
+            if node.alias_of is not None or kid == newborn_id:
+                continue
+            partners[kid] = snapshot_context_basis(ontology, node)
+        self._entries[newborn_id] = {"tick": tick, "partners": partners}
+
+    def discard(self, kid: int) -> None:
+        self._entries.pop(kid, None)
+
+    def entry_for_pair(self, ka: Any, kb: Any
+                       ) -> tuple[Optional[dict], Optional[dict]]:
+        """(then-snapshot for side a, then-snapshot for side b): the
+        prior states for the fresh-evidence Lambda. The split-born side
+        gets None (its whole store is post-action); the partner gets its
+        snapshot at the split tick (None if unborn then = whole store
+        fresh, which prices identically). Both None when no live split
+        entry applies -- the full-store Lambda, unchanged. With two
+        split-born members the LATEST action governs (its reversal is
+        the one at stake)."""
+        cands = []
+        for node, other in ((ka, kb), (kb, ka)):
+            e = self._entries.get(node.context_id)
+            if e is not None and node.provenance == "split":
+                cands.append((e["tick"], node.context_id,
+                              other.context_id, e))
+        if not cands:
+            return None, None
+        cands.sort(key=lambda c: (c[0], c[1]))
+        _t, s_id, p_id, e = cands[-1]
+        p_snap = e["partners"].get(p_id)
+        if s_id == ka.context_id:
+            return None, p_snap
+        return p_snap, None
+
+
 def _strongest_transform(concept: Concept, kid: int,
                          ttype: str) -> Optional[Any]:
     """Strongest (largest a+b) transform of semantic type ttype keyed to
@@ -668,18 +943,39 @@ def _strongest_transform(concept: Concept, kid: int,
 
 
 def lambda_context_split_vs_pooled(ontology: Ontology, ka: Any, kb: Any,
-                                   background: Background
+                                   background: Background,
+                                   snap_a: Optional[dict] = None,
+                                   snap_b: Optional[dict] = None
                                    ) -> Optional[float]:
     """Lambda = log ML_split - log ML_pooled over the pair's SHARED
-    record-store channels (module-section conventions above). Returns
-    None when the pair shares no channel (test defers)."""
+    record-store channels (module-section conventions above). snap_a /
+    snap_b (round 5): each side's Lambda-basis snapshot at the governing
+    split tick -- when present, only that side's POST-SNAPSHOT stream is
+    priced (fresh-evidence rule); None prices the full store, and with
+    both None this is exactly the round-4 full-store Lambda. Returns
+    None when the pair shares no channel OR when a snapshot applies and
+    no fresh stream has accrued yet on any shared channel (both defer,
+    the MM-12 no-adjudicable-partition convention)."""
+    sa = _resolve_snapshot(ontology, snap_a)
+    sb = _resolve_snapshot(ontology, snap_b)
     total = 0.0
     shared = 0
 
+    def then_of(snap: Optional[dict], section: str, key: Any) -> Any:
+        return None if snap is None else snap[section].get(key)
+
     for cid in sorted(set(ka.member_ladders) & set(kb.member_ladders)):
         la, lb = ka.member_ladders[cid], kb.member_ladders[cid]
+        ta_l = then_of(sa, "ladders", cid) or []
+        tb_l = then_of(sb, "ladders", cid) or []
         for j in range(min(len(la), len(lb))):
-            total += _lambda_beta_pair(la[j], lb[j])
+            fa = _fresh_beta(la[j], ta_l[j] if sa is not None
+                             and j < len(ta_l) else None)
+            fb = _fresh_beta(lb[j], tb_l[j] if sb is not None
+                             and j < len(tb_l) else None)
+            if fa is None or fb is None:
+                continue  # no fresh stream on a side: skip (defers)
+            total += _lambda_beta_counts(fa, fb)
             shared += 1
 
     for key in sorted(set(ka.relation_edges) & set(kb.relation_edges)):
@@ -689,10 +985,13 @@ def lambda_context_split_vs_pooled(ontology: Ontology, ka: Any, kb: Any,
             lp0 = background.log_p0(rtype)
         except KeyError:
             continue
-        total += _lambda_value_edge_pair(
+        lam_c, scored = _lambda_value_edge_fresh(
             ka.relation_edges[key], kb.relation_edges[key],
+            then_of(sa, "relation", key), then_of(sb, "relation", key),
             sigma * sigma, lp0)
-        shared += 1
+        if scored:
+            total += lam_c
+            shared += 1
 
     for ftype in sorted(set(ka.scene_edges) & set(kb.scene_edges)):
         try:
@@ -700,10 +999,13 @@ def lambda_context_split_vs_pooled(ontology: Ontology, ka: Any, kb: Any,
             lp0 = background.log_p0(ftype)
         except KeyError:
             continue
-        total += _lambda_value_edge_pair(
+        lam_c, scored = _lambda_value_edge_fresh(
             ka.scene_edges[ftype], kb.scene_edges[ftype],
+            then_of(sa, "scene", ftype), then_of(sb, "scene", ftype),
             sigma * sigma, lp0)
-        shared += 1
+        if scored:
+            total += lam_c
+            shared += 1
 
     for ftype in sorted(set(ka.scene_delta_edges)
                         & set(kb.scene_delta_edges)):
@@ -712,10 +1014,14 @@ def lambda_context_split_vs_pooled(ontology: Ontology, ka: Any, kb: Any,
             lp0 = background.log_p0_delta(ftype)
         except KeyError:
             continue
-        total += _lambda_value_edge_pair(
+        lam_c, scored = _lambda_value_edge_fresh(
             ka.scene_delta_edges[ftype], kb.scene_delta_edges[ftype],
+            then_of(sa, "scene_delta", ftype),
+            then_of(sb, "scene_delta", ftype),
             2.0 * sigma * sigma, lp0)
-        shared += 1
+        if scored:
+            total += lam_c
+            shared += 1
 
     # (C, K)-keyed transform posteriors (the 8.3 behavior pin one level
     # up: without them, contexts split on regime dynamics would re-merge
@@ -730,22 +1036,39 @@ def lambda_context_split_vs_pooled(ontology: Ontology, ka: Any, kb: Any,
             tb = _strongest_transform(concept, kid_b, ttype)
             if ta is None or tb is None:
                 continue
-            total += _lambda_beta_pair(ta.presence, tb.presence)
-            shared += 1
+            tkey = (concept.concept_id, ttype)
+            then_a = then_of(sa, "transforms", tkey)
+            then_b = then_of(sb, "transforms", tkey)
+            fa = _fresh_beta(ta.presence,
+                             None if then_a is None else then_a[0])
+            fb = _fresh_beta(tb.presence,
+                             None if then_b is None else then_b[0])
+            if fa is not None and fb is not None:
+                total += _lambda_beta_counts(fa, fb)
+                shared += 1
             for ch in sorted(set(ta.channels) & set(tb.channels)):
                 try:
                     sigma = background.sigma_f(ch)
                     lp0 = background.log_p0_delta(ch)
                 except KeyError:
                     continue
-                pooled = _pool_ng_group([ta.channels[ch], tb.channels[ch]])
                 beta0 = 2.0 * sigma * sigma
-                total += (_log_ml_ng_summary(ta.channels[ch], beta0, lp0)
-                          + _log_ml_ng_summary(tb.channels[ch], beta0, lp0)
+                nga = _fresh_ng(ta.channels[ch],
+                                None if then_a is None
+                                else then_a[1].get(ch), beta0)
+                ngb = _fresh_ng(tb.channels[ch],
+                                None if then_b is None
+                                else then_b[1].get(ch), beta0)
+                if nga is None or ngb is None:
+                    continue
+                pooled = _pool_ng_group([nga, ngb])
+                total += (_log_ml_ng_summary(nga, beta0, lp0)
+                          + _log_ml_ng_summary(ngb, beta0, lp0)
                           - _log_ml_ng_summary(pooled, beta0, lp0))
+                shared += 1
 
     if shared == 0:
-        return None
+        return None  # no adjudicable (fresh) overlap: defer
     return total
 
 
@@ -879,7 +1202,9 @@ def apply_context_merge(ontology: Ontology, survivor_id: int,
 def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
                        background: Background, hysteresis: PairHysteresis,
                        valence: float, v0: float, journal: Journal,
-                       tick: int, route: str) -> Optional[ContextMergeEvent]:
+                       tick: int, route: str,
+                       split_registry: Optional[SplitEvidenceRegistry]
+                       = None) -> Optional[ContextMergeEvent]:
     """The 8.3 test one level up: per-pair cached Lambda + per-pair eta
     (the SAME PairHysteresis machinery on a SEPARATE registry -- context
     ids collide numerically with concept ids, so the registries never
@@ -918,9 +1243,19 @@ def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
     for node in (ka, kb):
         if node.provenance == "split" and tick <= node.provenance_tick:
             return None
-    lam = lambda_context_split_vs_pooled(ontology, ka, kb, background)
+    # Round 5 (R4-V-4 cure): a pair whose merge would reverse a
+    # detector-route split is adjudicated on POST-SPLIT streams only,
+    # via the birth-tick snapshots in the SplitEvidenceRegistry; the
+    # round-4 build ran the full-lifetime store Lambda here and the
+    # incumbent's pre-split history re-absorbed every GC day/night
+    # newborn at its first commit (Lambda -109).
+    snap_a = snap_b = None
+    if split_registry is not None:
+        snap_a, snap_b = split_registry.entry_for_pair(ka, kb)
+    lam = lambda_context_split_vs_pooled(ontology, ka, kb, background,
+                                         snap_a, snap_b)
     if lam is None:
-        return None  # no shared channel: no adjudicable overlap (defer)
+        return None  # no shared channel / no fresh stream yet (defer)
     state = hysteresis.pair(a_id, b_id)
     state.observe(lam)
     eta = state.eta()
@@ -938,4 +1273,6 @@ def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
     ev.theta_m = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
     ev.eta = eta
     ev.route = route
+    if split_registry is not None:
+        split_registry.discard(ev.absorbed_id)  # dead id: entry inert
     return ev
