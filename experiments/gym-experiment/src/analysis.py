@@ -855,6 +855,68 @@ def _tracking_metrics(matches: list[dict], truth: list[dict],
 
 
 # =========================================================================
+# AN-1 (round 7): structure-mass and learner-cost information rows.
+# REPORTING ONLY -- no thresholds, no verdict changes (round-6 mechanism
+# audit item 6 / required next step 2: the UNUSABILITY clause was blind
+# to transform-registry growth and wall-clock throughput decay).
+# =========================================================================
+
+
+def _structure_mass(run_dir: str) -> dict:
+    """Structure-mass counts from ontology.json (written at run end):
+    live transform entries (non-alias concepts), total transform entries
+    in the dump (incl. absorbed nodes -- the D-1 distinction), live
+    relationship nodes, episodic-timeline length."""
+    path = os.path.join(run_dir, "ontology.json")
+    if not os.path.exists(path):
+        return {"available": False}
+    try:
+        with open(path) as f:
+            d = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return {"available": False}
+    concepts = d.get("concepts", {})
+    live_tf = total_tf = 0
+    for c in concepts.values():
+        n = len(c.get("transforms", {}))
+        total_tf += n
+        if c.get("alias_of") is None:
+            live_tf += n
+    rels = d.get("relationships", {})
+    tl = d.get("timeline", {})
+    tl_len = tl.get("n_entries") if isinstance(tl, dict) else (
+        len(tl) if hasattr(tl, "__len__") else None)
+    return {
+        "available": True,
+        "live_transforms": live_tf,
+        "total_transforms_in_dump": total_tf,
+        "relationship_nodes": len(rels),
+        "timeline_entries": tl_len,
+    }
+
+
+def _learner_cost(run_dir: str) -> dict:
+    """Windowed wall-clock throughput from timing.jsonl (harness-side
+    stamps). Confounded by box contention on shared machines -- quote
+    with that caveat (round-6 metrics audit Section 0(c))."""
+    path = os.path.join(run_dir, "timing.jsonl")
+    if not os.path.exists(path):
+        return {"available": False}
+    rows = _load_jsonl(path)
+    tps = [r["ticks_per_sec"] for r in rows
+           if r.get("ticks_per_sec") is not None]
+    if not tps:
+        return {"available": False}
+    return {
+        "available": True,
+        "n_timing_windows": len(tps),
+        "ticks_per_sec_first": tps[0],
+        "ticks_per_sec_last": tps[-1],
+        "ticks_per_sec_min": min(tps),
+    }
+
+
+# =========================================================================
 # The main offline pass
 # =========================================================================
 
@@ -1019,6 +1081,10 @@ def analyze_run(run_dir: str) -> dict:
             if q is not None and sigma.get(c) is not None
             and q > sigma[c]),
         "baselines": baselines,
+        # AN-1 (round 7): reporting-only structure-mass and learner-cost
+        # rows; surfaced next to UNUSABILITY as information lines.
+        "structure_mass": _structure_mass(run_dir),
+        "learner_cost": _learner_cost(run_dir),
     }
 
     verdicts = _verdicts(window_lines, cumulative, n_windows)
@@ -1199,6 +1265,34 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
             " (" + "; ".join(reasons) + ")" if reasons else
             " (concept and context monitor fires falling or zero; "
             "matching cost stable; contexts re-match)", cov))
+    # AN-1 (round 7): information lines beside the UNUSABILITY verdict.
+    # REPORTING ONLY -- no thresholds, never OK/FAIL, no verdict change.
+    # Motivation: the clause read candidates-scored only and missed mule
+    # s1's 39,704-transform registry and 19.8 -> 2.2 t/s decay.
+    sm = cum.get("structure_mass") or {}
+    if sm.get("available"):
+        lines.append(
+            "UNUSABILITY-INFO (AN-1, reporting only): structure mass -- "
+            "live transforms {}, transforms in dump incl. absorbed {}, "
+            "relationship nodes {}, timeline entries {}".format(
+                sm["live_transforms"], sm["total_transforms_in_dump"],
+                sm["relationship_nodes"], sm["timeline_entries"]))
+    else:
+        lines.append("UNUSABILITY-INFO (AN-1, reporting only): structure "
+                     "mass unavailable (no ontology.json yet)")
+    lcost = cum.get("learner_cost") or {}
+    if lcost.get("available"):
+        lines.append(
+            "UNUSABILITY-INFO (AN-1, reporting only): learner cost -- "
+            "windowed ticks/sec first {} -> last {} (min {}, {} timing "
+            "windows; wall-clock, box-contention-confounded)".format(
+                _fmt(lcost["ticks_per_sec_first"]),
+                _fmt(lcost["ticks_per_sec_last"]),
+                _fmt(lcost["ticks_per_sec_min"]),
+                lcost["n_timing_windows"]))
+    else:
+        lines.append("UNUSABILITY-INFO (AN-1, reporting only): learner "
+                     "cost unavailable (no timing.jsonl)")
 
     # CONTEXT IN-SCOPE (round 5; fidelity-audit Q-C / ruling #10):
     # purity + re-match + bounded growth, threshold-free trend clauses

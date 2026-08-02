@@ -78,6 +78,15 @@ class IdentityMonitor:
         self.component_wealth: dict[str, float] = {}
         self._scored: set[tuple[str, str]] = set()  # R4 dedup
         self._shadow_signs: dict[str, int] = {}     # channel -> net sign
+        # BUG-14 fix (round 7): caller-side R4(b) bookkeeping for
+        # BEHAVIORAL increments (spec 6.1: first resolution of each
+        # transform type per encounter, plus outcome-change increments
+        # to unscored delta buckets). Lives on the monitor so it resets
+        # with every re-arm (fresh commitment = fresh encounter dedup),
+        # exactly like _scored. The learner writes these; update() only
+        # sees the resulting distinct keys (its documented contract).
+        self.behavior_buckets: dict[str, set[int]] = {}  # ttype -> scored
+        self.behavior_last: dict[str, int] = {}          # ttype -> last
 
     def update(self, event_key: tuple[str, str], null_ll: float,
                alt_lls: dict[str, float]) -> None:

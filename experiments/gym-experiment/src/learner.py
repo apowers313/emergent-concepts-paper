@@ -90,8 +90,8 @@ class Learner:
         from .journal import Journal
         from .matching import Matcher
         from .monitors import (ConceptRollup, FrozenConceptView,
-                               IdentityMonitor, rearbitrate,
-                               rearbitrate_context)
+                               IdentityMonitor, _transform_ratio,
+                               rearbitrate, rearbitrate_context)
         from .prediction import Predictor
         from .scene import SceneLayer
 
@@ -100,6 +100,10 @@ class Learner:
         self._merge = merge
         self._IdentityMonitor = IdentityMonitor
         self._FrozenConceptView = FrozenConceptView
+        # BUG-14 fix (round 7): the behavioral null scores with the SAME
+        # smoothed transform predictive re-arbitration uses (spec 6.1
+        # INCREMENTS / 7.3(b) one-computation rule).
+        self._transform_ratio = _transform_ratio
         self._ContextMonitor = ContextMonitor
         self._rearbitrate = rearbitrate
         self._rearbitrate_context = rearbitrate_context
@@ -298,13 +302,17 @@ class Learner:
 
             # Monitor feature/absence evidence against the committed view
             # (spec 6.1; R4 dedup is the monitor's, keyed by event_key).
-            self._monitor_feature_evidence(tr, cid, tok)
+            # The frozen view is returned for reuse by the behavioral
+            # feed below (BUG-14 fix, round 7): both evidence species
+            # score the SAME committed null.
+            frozen_view = self._monitor_feature_evidence(tr, cid, tok)
 
             # -- step 5: settle the open prediction against this
             # observation (spec 2.5, 7.3); failed channels feed the
             # escape locus as unexplained deltas (spec 5.1).
             un_deltas: dict[str, float] = {}
             un_mispred: dict[str, Any] = {}
+            tick_outcomes: dict[str, float] = {}
             if not new_track and tr.open_prediction is not None:
                 # Transform presence decay on touch (spec 8.2 R1;
                 # round-2 BUG-3 fix): resolve() sculpts the asserted
@@ -327,6 +335,14 @@ class Learner:
                         # 7.3 one-computation rule -- no new measurement).
                         self._tick_transform_outcomes.append(
                             (cid, ch.type, ch.observed_delta))
+                        tick_outcomes[ch.type] = ch.observed_delta
+                        # BUG-14 fix (round 7): spec 7.3(b) -- the SAME
+                        # resolved outcome becomes the behavioral
+                        # increment of the chain's identity monitor,
+                        # R4(b)-deduplicated. Both configs: this is the
+                        # theory as written (spec 6.1/6.3/6.4).
+                        self._monitor_behavior_evidence(
+                            tr, frozen_view, ch.type, ch.observed_delta)
                     if ch.status == "failed" and ch.observed_delta is not None:
                         un_deltas[ch.type] = ch.observed_delta
                         un_mispred[ch.type] = tr.asserted_transforms.get(
@@ -334,7 +350,7 @@ class Learner:
 
             # Match-commit sculpting (spec 8.1; journaled overlays, E7)
             # and unexplained present features for the escape locus.
-            un_feats = self._sculpt_match(tr, cid, tok, t)
+            un_feats = self._sculpt_match(tr, cid, tok, t, tick_outcomes)
 
             unexplained[v.token_idx] = {
                 "chain_id": tr.chain_id, "concept_id": cid,
@@ -612,23 +628,27 @@ class Learner:
         return tr
 
     def _monitor_feature_evidence(self, tr: Track, cid: int,
-                                  tok: LearnerToken) -> None:
+                                  tok: LearnerToken) -> Optional[Any]:
         """Per-binding evidence for the chain's identity monitor
         (spec 6.1): null = the committed concept's edge terms (spec 3.1
         forms via edges.py), alternative = the background, whose LLR is 0
-        by construction (spec 0.1). Dedup (R4) is the monitor's."""
+        by construction (spec 0.1). Dedup (R4) is the monitor's.
+        Returns the FrozenConceptView (committed null) for reuse by the
+        behavioral feed this tick (BUG-14 fix, round 7), or None when
+        no monitor/concept exists."""
         if tr.monitor is None:
-            return
+            return None
         concept = self.ontology.concepts.get(cid)
         if concept is None:
-            return
+            return None
         # BUG-13 fix (round 5, same defect class as monitors.rearbitrate):
         # committed_view returns a mask DICT, so the old
         # getattr(cview, "feature_edges") was ALWAYS None and the null
         # scored LIVE (unmasked) edges -- spec 6.1 requires the committed
         # state with all uncommitted overlays masked.
-        edge_map = self._FrozenConceptView(
-            concept, self.journal.committed_view(cid)).feature_edges
+        frozen = self._FrozenConceptView(
+            concept, self.journal.committed_view(cid))
+        edge_map = frozen.feature_edges
         present = set(_present_types(tok.features))
         for ftype in present:
             edge = edge_map.get(ftype)
@@ -647,9 +667,55 @@ class Learner:
                                               self.background.q_f(ftype))
             tr.monitor.update(("absence", ftype), null_ll,
                               {"background": 0.0})
+        return frozen
+
+    def _monitor_behavior_evidence(self, tr: Track, frozen_view: Any,
+                                   ttype: str, delta: float) -> None:
+        """BUG-14 fix (round 7): spec 7.3(b) -- the resolved outcome's
+        likelihood becomes the behavioral increment of the chain's
+        identity monitor, deduplicated per spec 6.1 R4(b): the first
+        resolution of each transform type per encounter scores under
+        key ("behavior", ttype); a later outcome scores again ONLY when
+        it CHANGES to a delta bucket not already scored this encounter,
+        under a key carrying the bucket (the monitor's documented
+        contract: the caller encodes the change rule as a distinct
+        key). Bucket width = max(Delta_f, sigma_f) on the delta channel
+        (IC-F1-4, the recorded fill for spec 6.1's undefined bucket;
+        LC-15 records reuse here). Null = the committed (frozen) view's
+        smoothed transform predictive crit*St + (1-crit)*bg vs
+        background (monitors._transform_ratio -- the same scoring
+        re-arbitration uses, spec 6.3); alternatives = {"background":
+        0.0}, the feature-evidence convention. A type with NO transform
+        on the committed view is acquisition evidence, not identity
+        evidence -- skipped, mirroring the missing-edge skip above
+        (LC-16)."""
+        mon = tr.monitor
+        if mon is None or frozen_view is None:
+            return
+        has_type = any(tf.transform_type == ttype
+                       for tf in frozen_view.transforms.values())
+        if not has_type:
+            return  # acquisition evidence, not identity evidence
+        width = self.background.bucket_width(ttype)
+        bucket = int(round(delta / width)) if width > 0.0 else 0
+        scored = mon.behavior_buckets.get(ttype)
+        if scored is None:
+            key = ("behavior", ttype)  # R4(b) first resolution
+        elif (bucket != mon.behavior_last.get(ttype)
+                and bucket not in scored):
+            key = ("behavior#%d" % bucket, ttype)  # outcome-change key
+        else:
+            mon.behavior_last[ttype] = bucket
+            return  # dwell on a scored bucket: no further increment
+        null_ll = self._transform_ratio(frozen_view, ttype, delta,
+                                        self.background)
+        mon.update(key, null_ll, {"background": 0.0})
+        mon.behavior_buckets.setdefault(ttype, set()).add(bucket)
+        mon.behavior_last[ttype] = bucket
 
     def _sculpt_match(self, tr: Track, cid: int, tok: LearnerToken,
-                      t: int) -> dict[str, Optional[float]]:
+                      t: int, outcomes: Optional[dict[str, float]] = None
+                      ) -> dict[str, Optional[float]]:
         """Sculpt on committed match (spec 8.1), all journaled (E7);
         instance record written immediately (instance-first, spec 0.5).
         Returns present types with no edge on C (escape-locus food).
@@ -717,8 +783,15 @@ class Learner:
                                      ("feature", ftype, "presence",
                                       edge.presence),
                                      pre, False)
+        # BUG-14 fix (round 7): the record carries this tick's resolved
+        # transform outcomes (spec 6.3 record enumeration: "features
+        # with values, relationships, transform outcomes"), so
+        # re-arbitration shadows/rivals and record materialization
+        # (monitors._record_events, _materialize_from_records,
+        # _replay_into -- all already outcome-aware) see behavior.
         concept.instances.append(InstanceRecord(
-            tick=t, chain_id=tr.chain_id, features=dict(tok.features)))
+            tick=t, chain_id=tr.chain_id, features=dict(tok.features),
+            transform_outcomes=dict(outcomes or {})))
         while len(concept.instances) > self.config.retained_cap:
             concept.instances.pop(0)  # FIFO cap, IC-7
         return unexplained
@@ -1475,13 +1548,23 @@ class Learner:
             lam = self._merge.lambda_split_vs_pooled(a, b, self.background)
             pair = self.hysteresis.pair(a.concept_id, b.concept_id)
             pair.observe(lam)
+            eta = pair.eta()
             verdict = self._merge.merge_verdict(
-                lam, p_new, valence, self.config.v0,
-                pair.eta()).upper()
+                lam, p_new, valence, self.config.v0, eta).upper()
             if verdict == "MERGE":
                 surv, absorbed = self._by_mass(a.concept_id, b.concept_id)
-                events.append(self._merge.apply_merge(
-                    self.ontology, surv, absorbed, self.journal, t))
+                mev = self._merge.apply_merge(
+                    self.ontology, surv, absorbed, self.journal, t)
+                # BUG-15 fix (round 7): apply_merge's contract says the
+                # CALLER fills lam/theta_m/eta; the confusion route
+                # shipped 0.0 defaults (round-6 mechanism audit item 6).
+                # These are the values the decision above actually used.
+                mev.lam = lam
+                mev.theta_m = (math.log(1.0 / p_new)
+                               - math.log(1.0 + abs(valence)
+                                          / self.config.v0))
+                mev.eta = eta
+                events.append(mev)
         # PROTOTYPE (R6-C-4): context-tier confusion merge tests (round
         # 4 backstop, spec 8.3 one level up): recorded pairs where two
         # contexts both beat nu_K on one snapshot; per-pair Lambda
@@ -1551,9 +1634,10 @@ class Learner:
         # fresh each firing (MM-20, round-2 BUG-1 fix).
         pair = self.hysteresis.pair(concept.concept_id, concept.concept_id)
         pair.observe(lam)
+        p_new = self.ontology.concept_ledger.p_new()
+        eta = pair.eta()
         verdict = self._merge.merge_verdict(
-            lam, self.ontology.concept_ledger.p_new(), valence,
-            self.config.v0, pair.eta()).upper()
+            lam, p_new, valence, self.config.v0, eta).upper()
         if verdict == "SPLIT":
             trial.provenance = "split"
             trial.provenance_counterpart = concept.concept_id
@@ -1562,6 +1646,14 @@ class Learner:
                                      new_concept_id=trial.concept_id,
                                      lam=lam))
         else:
-            events.append(self._merge.apply_merge(
+            mev = self._merge.apply_merge(
                 self.ontology, concept.concept_id, trial.concept_id,
-                self.journal, t))
+                self.journal, t)
+            # BUG-15 fix (round 7): fill lam/theta_m/eta with the values
+            # the verdict above actually used (apply_merge contract:
+            # caller fills; the rollup route shipped 0.0 defaults).
+            mev.lam = lam
+            mev.theta_m = (math.log(1.0 / p_new)
+                           - math.log(1.0 + abs(valence) / self.config.v0))
+            mev.eta = eta
+            events.append(mev)

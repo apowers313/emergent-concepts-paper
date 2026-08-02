@@ -141,6 +141,31 @@ to base rates.
 --------------------------------------------------------------------------
 ## D3. What does a LONG ABSENCE do to recallability?
 
+>>> REVISED BY ROUND-6 EVIDENCE (2026-08-02) -- read this block first. The
+>>> instrumented replay of the mule absence run (decision-identical to the
+>>> headline run) OVERTURNS the diagnosis below: incumbent priors were
+>>> HEALTHY (-2.6..-4.0 nats) at the failed re-encounters -- prior
+>>> starvation / localization horizon is NOT the driver. The real drivers,
+>>> with measured magnitudes: (a) the spec 4.3 COUNT-LADDER charge -- a
+>>> pooled concept whose expected co-instances are absent at sequential
+>>> per-token anchoring pays -4.9..-6.3 nats, while well-ordered anchoring
+>>> flips the same term to +1.8..+6.0 (a ~12-nat swing on a term already
+>>> tagged AUTHOR-RULING-REQUIRED in the spec); (b) per-tick ambiguity
+>>> between lookalikes (-1.4..-4.8); (c) joint-binding track loss; (d) a
+>>> transient novelty ratchet (each birth briefly lowers the next win's
+>>> bar until merge re-accounting catches up). 4 of 5 merged-back newborns
+>>> were absorbed the SAME TICK they were born: assignment churn, not
+>>> discovery. And at 20k ticks the catastrophic per-encounter churn does
+>>> NOT reproduce -- re-encounter recall mostly works (only 4.5% of
+>>> re-encounters win novelty); the stable residue is DUPLICATE CONCEPTS
+>>> (3.08 live per individual) that nothing consolidates. So the decision
+>>> is no longer "how should priors treat absence" but: (1) rule on the
+>>> 4.3 count-ladder term (its swing dominates these failures), and
+>>> (2) same-individual duplicate consolidation (a D1-family comparison
+>>> question). Options (a)/(b)/(c) below are retained for the record but
+>>> address a mechanism round 6 showed was not the binding one.
+
+
 WHAT HAPPENS: in the mule gym (few individuals; attention rotation makes
 each individual unseen for ~500-tick stretches), a returning, well-known
 individual LOSES the match competition to the novelty hypothesis -- a fresh

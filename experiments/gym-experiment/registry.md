@@ -176,6 +176,62 @@ reopened for a materially new mechanism, invariant, or construction.
   author-decision-sheet.md. No further large runs until ruled (they would
   need re-running after any ruling).
 
+### Round-6 evidence (2026-08-02; the theory-as-written headline round)
+Audits: audits/round6-audit-{metrics,mechanism}.md. As-written config verified
+in all 10 headline runs (zero invented-mechanism events). Per-mechanism:
+- PREDICTION: PROVEN as mechanism (beats channel-matched persistence in every
+  comparable run, all seeds; bold L1 share 0.93-1.00).
+- MATCHING: CONDITIONAL -- proven in persistent-individual worlds (GC 9-13
+  concepts / 7 kinds, 4 seeds, no collapse/explosion); resampling world (OW)
+  cost-unusable as written (linear scan, candidates 41->422+; all OW runs
+  truncated at 3h; TF-3/A-6).
+- ACQUISITION: CONDITIONAL -- reserved-mass comparison works (creation falls
+  every complete run; mule re-encounter novelty only 4.5%); context tier
+  shows BOTH failure faces (GC accelerating blob accumulation 33-44 ctx / 4
+  labels, births never fall; OW SERIAL BLOB MONOPOLY 1-3 ctx / 6 labels,
+  predecessors abandoned -- NOT explosion; re-scoped).
+- CONTEXT TIER AS WRITTEN: DISPROVEN on the directive-6 criterion, with the
+  measured cost: night speed prediction 0.58-0.69 vs day 0.86-0.90 (loss
+  0.17-0.31, stable to 50k); burrower at/below persistence floor; phase-flat
+  control unaffected. Mechanism proven: blob contexts straddle phases so
+  (C,K) transforms pool bimodal deltas; 82-87% of night failures cluster on a
+  learnable-but-unlearned night mode.
+- RULING #13: NOT CERTIFIED, NOT REFUTED -- structurally unreachable as
+  written: (a) pooled-kind premise never forms (per-individual concepts,
+  0/8 pooled, both MI seeds); (b) monitor supply dedup-frozen (3-7 events
+  per chain regardless of length; one +7.8-nat intra-tick transient shows
+  the machinery is sharp, the SUPPLY is starved); (c) BUG-14.
+- D3 FRAMING REVISED (T-5, instrumented replay, decision-identical): the
+  round-5 "prior starvation / localization horizon" explanation of mule
+  re-encounter churn is NOT supported -- incumbent priors were healthy
+  (-2.6..-4.0 nats). Real drivers: spec 4.3 COUNT-LADDER charge on pooled
+  concepts (a +-6-nat swing term), per-tick ambiguity, joint-binding track
+  loss, and a transient p_new|X ratchet; 4/5 newborns near-spawn-merged the
+  SAME tick (assignment churn, not discovery). At 20k the catastrophic churn
+  does NOT reproduce; stable residue = 3.08 duplicate concepts/individual
+  that nothing consolidates.
+- NEW BUGS: BUG-14 (substantive): identity monitors never receive
+  behavioral/transform evidence (spec 6.1 R4(b)/6.3/6.4/7.3(b) and ruling
+  #13's own evidence definition violated; recorded round 4 as audit material,
+  never fixed, missed by both gates) -- invalidates the "zero confounds"
+  starvation certificate; fix + mule reruns required before any monitor
+  conclusion. BUG-15 (logging): confusion/rollup-route MergeEvents ship
+  zeroed lam/theta_m/eta. BUG-16 (probe infra): replay monkey-patches must
+  export PYTHONHASHSEED=0 in the parent env. AN-1: UNUSABILITY verdict blind
+  to transform-registry/wall cost (mule 39,704 transforms, solo-verified
+  throughput 32.7->9.3 t/s by 8k, clause read OK).
+- NEW LEDGER ITEM A-7 (transform-tier consolidation gap, T-1/TF-4): spec 5.1
+  births a rival transform per failed channel resolution; nothing merges or
+  retires them (~2/tick forever; GC rising 296->671/1k). The transform-tier
+  sibling of the context tier's missing-merge open item.
+- A-4 RE-SCOPED: "dedup-frozen supply + BUG-14 missing behavior feed";
+  re-test after BUG-14 fix.
+- TF-7: GC s4 wall-cost anomaly UNRESOLVED (confounded by box contention);
+  clean-box rerun required before any structural claim.
+- Kind-baseline claim seed-fragile as written (beats k-means 3/4 GC seeds).
+- Full-mission single-run claim rests on GC s4 alone; does not survive the
+  seed matrix (each seed fails a different clause).
+
 ## Architectural-defect ledger (design-level; no tuned counterweights allowed)
 
 - A-2 CONTEXT ACQUISITION: GC lock face CURED by F1-A (round 3, verified);

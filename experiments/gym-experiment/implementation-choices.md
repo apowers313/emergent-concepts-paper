@@ -5011,3 +5011,173 @@ R6-GC4-4. CAPTURED ANOMALIES (documented, NOT fixed, per directive
   spec Section 13's "spawn contexts indefinitely" open item observed
   at 50k scale. (d) Tracking remains weak (continuity 0.438, chain
   purity 0.536, ~700 swaps/1k), unchanged from prior rounds.
+
+### Round 6 (adversarial auditor, metrics lens; report
+### audits/round6-audit-metrics.md; 2026-08-02)
+
+R6-AM-1. VERIFICATION METHOD. Probe tmp_r6_audit_metrics_verify.py
+  re-derives every audit-relied number independently from the run
+  artifacts (metrics.jsonl cumulative row for ARI/purity/prediction/
+  context numbers; events.jsonl line counts for the 12 event kinds;
+  timing.jsonl for throughput; ontology.json for the mule transform
+  registry; runs/r6-mi-wealth-replay-s1/wealth.jsonl for the MI-s1
+  wealth ceiling; cert-probe.out line 58 for the MI-s2 max wealth;
+  novelty_won tick extraction for the mule re-encounter timeline).
+  No run-owner summary number is quoted unverified. All re-derived
+  numbers MATCH the run matrix.
+
+R6-AM-2. DISCREPANCIES RECORDED (minor; no verdict changes):
+  (a) mule ontology dump has 20 concept entries (live + absorbed) vs
+  11 live in metrics -- the 39,704 transform total is over all 20;
+  the top-3 drifter concepts carry 34,707, so R6-MU-5 stands.
+  (b) GC s2 FRAGMENTATION line "11 concepts" vs final_n_concepts 12
+  (already recorded R6-GC2-2(c)). (c) run-matrix mi-s1 dir given as a
+  relative path.
+
+R6-AM-3. AUDIT CONVENTIONS. (i) Proof-state vocabulary: PROVEN /
+  DISPROVEN / CONDITIONAL applied per mechanism, scoped to world
+  class where the evidence splits (matching: proven in
+  persistent-individual worlds, cost-unusable in resampling worlds --
+  not averaged into one word). (ii) Ruling-#13 verdict wording: NOT
+  CERTIFIED and NOT REFUTED -- "structurally unreachable as written"
+  (premise never forms + A-4 starvation), keeping the distinction
+  between an untestable path and a failed one. (iii) Directive-6
+  exhibit = final-quarter phase-conditioned SPEED rows for GC (the
+  only per-creature motion channel) and heading channels for OW,
+  read directly from prediction_final_quarter_phase_split; the
+  persistence fallback (s4 speed 0.565) used as the interpretive
+  floor for the burrower rows. (iv) GC s4 wall-cost anomaly
+  (quadratic wall with flat candidates) is left ATTRIBUTION
+  UNRESOLVED (contention confound); explicitly barred from being
+  quoted as an architecture defect without a clean-box rerun.
+  (v) Seed-stability standard: a claim survives only if it holds on
+  every seed; "no GC seed passes all seven verdicts, each fails a
+  different clause" is the recorded headline-stability statement.
+
+R6-AM-4. VERDICT SUMMARY (details in the report): round verdict
+  MIXED, high confidence. PROVEN: concept-tier matching/acquisition
+  stability (persistent-individual worlds) and prediction (beats
+  channel-matched persistence in all 9 comparable runs). DISPROVEN
+  as-written: context tier on the directive-6 criterion (lock
+  reproduced in all 7 GC/OW runs; night motion loss 0.17-0.31, worst
+  kind at/below persistence, phase-independent control loses
+  nothing); ruling-#13 certification path unreachable. UNPROVEN at
+  scale: resampling-world matching cost (A-6; all OW runs truncated
+  by cost). Nine theory follow-ups recorded in the report and the
+  structured output, per directive 5.
+
+### Round 6 (adversarial auditor, MECHANISM lens; report
+### audits/round6-audit-mechanism.md; probes tmp_audit6_*.py;
+### 2026-08-02)
+
+R6-MX-1. PROBE SET (all read-only except the two replays, which are
+  pure-logging monkey-patch replays per the tmp_r6_mi_wealth_replay
+  precedent): tmp_audit6_config.py (item 1: config_mode both levels,
+  forbidden-event scan, scene-edge/context-alias dump scan, 4.2-monitor
+  activity, fire-tick-birth check -- 10/10 headline runs clean);
+  tmp_audit6_mi_monitor.py (item 2: wealth-log event-key census,
+  n_events histogram, chain-completion census, pooling census,
+  counterfactual R4(b) behavior-event supply); tmp_audit6_gc_phase.py
+  (item 3: independent events+truth re-derivation of the phase split,
+  emission-context-by-phase census, failure-mode clustering, transform-
+  registry reads); tmp_audit6_ow_ctx.py (item 4: birth-vs-cut join,
+  per-context label census by quarter); tmp_audit6_mule_decomp_replay.py
+  + tmp_audit6_mule_decomp_analyze.py (item 5: instrumented replay of
+  mule s1 to tick 14100 logging EVERY Interpretation's component
+  decomposition for ticks 11900-14100; run dir
+  runs/r6a-mule-decomp-replay; prefix determinism asserted against the
+  headline events.jsonl before any number is used).
+
+R6-MX-2. NEW BUGS RECORDED (fix-first rule applies; NOT theory
+  verdicts):
+  - BUG-14: identity monitors never receive behavioral/transform
+    evidence -- learner.py feeds tr.monitor.update() only feature/
+    absence events (~641/648); prediction llr_vs_background goes to the
+    CONTEXT monitor only (~1032-1034); InstanceRecord.transform_outcomes
+    never populated (~720), so re-arbitration records and shadows carry
+    zero behavior. Violates spec 6.1 R4(b), 6.3 record enumeration, 6.4
+    arithmetic, 7.3(b), and ruling #13's own evidence definition
+    ("observed behavior conforms to predictions"). Known as R4-MG-4
+    "audit material" since round 4 but never fixed and never on a gate
+    waiver sheet. Invalidates the "zero confounds" framing of the
+    ruling-#13 starvation certificate (the non-pooling finding stands
+    independently). Fix + mule/MI reruns required before any monitor-
+    channel theory conclusion.
+  - BUG-15 (logging only): confusion-route (learner.py ~1483) and
+    rollup-route (~1565) MergeEvents ship lam/theta_m/eta = 0.0
+    defaults; apply_merge's contract says the caller fills them and only
+    near_spawn_test does. Artifact: mule s1 merges at ticks
+    6626/11000/14000/16000 all-zero.
+  - BUG-16 (probe infrastructure): in-process os.environ
+    PYTHONHASHSEED pinning in the monkey-patch replays does not pin
+    the RUNNING interpreter's hash seed (only suppresses the harness
+    re-exec), so replay monitor-wealth sums re-associate over the
+    feature SET and differ at the last ulp. Verified decision-
+    identical (3 ulp-only diffs in 268k event lines through mule tick
+    9500); ROOT CAUSE of the R6-MI-2 W_C residual. Future probes:
+    export PYTHONHASHSEED=0 in the parent environment.
+  - AN-1 (analysis blindness): UNUSABILITY reads monitor fires +
+    mean candidates scored + late context re-match only; no structure-
+    mass or learner-cost term, so the mule transform registry growing
+    ~2,000/1k ticks to 39,704 entries passed "matching cost stable".
+    Solo-box evidence (this audit's uncontended replay): throughput
+    32.7 -> 9.3 t/s by tick 8k with zero sibling load -- the decay is
+    learner-internal, not contention.
+
+R6-MX-3. AUDIT CONVENTIONS. (i) "Behavior-starvation" claims are split
+  into three separable mechanisms (dedup exhaustion at chain birth
+  tick; BUG-14 missing feed; rollup fed but feature-only w_end) --
+  numbers for each in report section 2. (ii) Within-tick wealth
+  transients (chain 189, +7.805 over the 6.908 boundary inside its
+  birth tick, end-of-tick +4.78) are reported as machinery-sharpness
+  evidence, NOT as a missed fire: step-8 boundary checking is spec 2.8's
+  own cadence, and within-tick event order is a set-iteration artifact.
+  (iii) Item-5 decomposition uses the components dict of
+  matching.Matcher.interpretations (prior/llr/priming/count/relations/
+  w_id; novelty p_new_x) captured by replay -- no reconstruction from
+  dumps. (iv) OW context-tier findings are stated as SERIAL BLOB
+  MONOPOLY (succession, not accumulation); the verdict-line "re-match
+  consistency 0.93-1.0" is flagged as trivially high under monopoly
+  and must not be quoted as context recall working. (v) Item-5
+  headline finding recorded for the decision sheet: the mule
+  re-encounter novelty wins are NOT prior starvation (incumbent
+  priors -2.6..-4.0, healthy; single always-active context,
+  n_x ~ 98); the dominant term is the spec 4.3 count-ladder charge on
+  pooled concepts (-4.9..-6.3 nats, sign-flipping to +1.8..+6.0 in
+  successful control re-matches), plus ambiguity llr, joint-binding
+  track loss, and a transient p_new|X ratchet (2e-4 -> 0.01 during
+  the 12079-13876 burst). Full table in
+  audits/round6-audit-mechanism.md section 5; archived analyzer
+  output runs/r6a-mule-decomp-replay/decomp-analysis.out. D3 framing
+  revision proposed there.
+
+### Round 6 (final-report drafter; final-report-draft.md; 2026-08-02)
+
+R6-FR-1. SOURCE DISCIPLINE. Every number in final-report-draft.md is
+  taken from an adversarial-audit document (round6-audit-mechanism.md /
+  round6-audit-metrics.md / tex-gate-round6-pass1.md), the registry, or
+  the author decision sheet -- never from a run owner's summary alone.
+  All headline claims are scoped to the round-6 as-written build;
+  pre-r5d reserved-mass-derived numbers are cited only as history and
+  flagged as quarantined (R5-GR-5).
+R6-FR-2. FOLLOW-UP NUMBERING. The report renumbers the author-facing
+  theory questions F1-F9 (F1 context birth wall; F2 context
+  consolidation / D1; F3 absence clocks / D2; F4 recallability +
+  multiplicity ladder / D3 REVISED per T-5; F5 pooling premise; F6
+  encounter boundary / monitor accumulation (gated on BUG-14); F7
+  transform consolidation; F8 resampling-world matching cost / A-6;
+  F9 waiver ratification / D4). Mapping to the audits' TF/T numbers is
+  by citation, not renamed there. The F1-A family and the context-merge
+  backstop are marked PROTOTYPE NOTES (experiment inventions that
+  demonstrated sufficiency, not theory), per directive 5.
+R6-FR-3. D3 REVISION FLAGGED, NOT APPLIED. The report tells the author
+  that round-6 evidence (healthy incumbent priors; count-ladder
+  dominant term; same-tick birth-then-merge-back pairs) revises the D3
+  framing; author-decision-sheet.md itself is left unedited for the
+  author to amend after reading.
+R6-FR-4. HONESTY GATES CARRIED INTO CONCLUSIONS. Ruling-#13 verdict
+  stated as NOT CERTIFIED / NOT REFUTED with the BUG-14 caveat inline;
+  GC s4 wall-cost anomaly stated as attribution-unresolved; OW context
+  re-match consistency never quoted as recall working (monopoly
+  triviality); MI seed-2 lattice anomaly noted where sub-kind
+  separability could be misread.
