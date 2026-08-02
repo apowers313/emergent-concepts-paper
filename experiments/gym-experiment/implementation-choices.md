@@ -4222,6 +4222,43 @@ R6-H-3. HEALTH VERDICT: OVERALL PASS, zero failures across the 8
   8 live concepts for 8 always-attended individuals, chain median
   150-157 / max 999 commits.
 
+### Headline runner: mule-insight 20k seed 2 (ruling-#13 certification
+### run; 2026-08-02)
+
+R6-MI-1. RUN IDS. The directed headline command is run with an explicit
+  --run-id r6-mi-20k-s2 (r6h short-name convention) so the run dir is
+  predictable for analysis/audit; console log stays at the directed
+  path runs/r6-mule-insight-s2.log. --config as-written passed
+  explicitly (it is also the default) so config.json records intent.
+
+R6-MI-2. WEALTH-TRAJECTORY INSTRUMENT. Ruling-#13 certification needs
+  monitor wealth TRAJECTORIES on split-kind chains, but the event
+  stream records wealth only at monitor_fired (W at crossing) and the
+  ontology dump carries no per-chain monitor state. The only recorded
+  instrument is the R6-T-1 trace: ONTOLOGY SNAPSHOT blocks print every
+  active identity monitor (chain, concept, W, n_events) every 50
+  ticks. So a traced TWIN of the headline run (r6-mi-20k-s2-trace,
+  same seeds + --trace) runs alongside; R6-T-3(a) verified traces are
+  harness-side and non-interfering (byte-identical twins), and the
+  twin doubles as the determinism twin (events.jsonl + ontology.json
+  sha256 equality asserted before any trace-derived number is used).
+  Smallest filling: no learner change, no new event type.
+
+R6-MI-3. PROBE + SUMMARY DEFINITIONS. Certification probe =
+  tmp_r6_mi20k_cert_probe.py (chains, pooling census, wealth
+  trajectories from the trace, monitor/rearbitration/bifurcation
+  census with truth join, post-split epochs, glider per-channel
+  prediction pooled vs post-split, Section-5 appearance-only k-means
+  recipe incl. within-glider k=2). Structured-summary conventions:
+  purity/ari = analysis.py matching block (KIND-level, 3 classes --
+  sub-kind numbers are reported separately as the mule readout);
+  kmeans_baseline_ari = analysis baselines.appearance_only.kmeans.ari
+  (the built-in all-channel baseline, reported as-is per gym-mule.md
+  Section 5); bold_pred_share / bold_pred_success = rung-L1 share and
+  success within prediction_final_quarter (consistent with
+  pred_success_last_quarter); night_motion_rows = "n/a" (single-phase
+  gym "yard", R6-T-2 rendering rule).
+
 R6-H-4. AUTHOR TRACE DEMOS (tmp_r6h_trace_launch.sh, launched after
   health passed): trace-gridcreatures-s1 (400 ticks), trace-
   gridcreatures-s7 (400), trace-objectworld-s5 (400), trace-mule-
@@ -4237,3 +4274,37 @@ R6-H-4. AUTHOR TRACE DEMOS (tmp_r6h_trace_launch.sh, launched after
   all four (GC s1 night-transition tick 107, GC s7 snapshot + tick
   201, OW s5 episode cut tick 142, MI tick 300) found no formatting
   defects; no trace-module changes made this round.
+
+### Headline runner: r6-objectworld-s2 (objectworld 20k seed 2,
+### as-written; probe tmp_r6_ow_s2_summary.py; 2026-08-02)
+
+R6-OW2-1. LAUNCH. Command as directed (setsid nohup python3 -m
+  src.harness --gym objectworld --ticks 20000 --seed 2) plus an
+  explicit --run-id r6-objectworld-s2 so the run dir matches the
+  sibling headline convention (r6-objectworld-s1/-s3 use explicit ids;
+  without it the harness mints a timestamped id and the log/dir names
+  diverge). No other flag: --config defaults to as-written (R6-C-1)
+  and gym_seed = harness_seed = 2. Launched on the gate-pass build
+  (src/ mtimes 2026-08-02 08:48-09:21, unchanged; no src edit made by
+  this runner, so the R6-G-1 clearance stands).
+
+R6-OW2-2. SUMMARY-PROBE CHOICES (tmp_r6_ow_s2_summary.py, adapted
+  from tmp_r3_ow20k_s2_summary.py; extraction is metrics.jsonl-first
+  -- cumulative row -- instead of report.md regexes):
+  (a) bold_pred_share/success = rungs L1+L2 over all scored rungs,
+      FINAL QUARTER (prediction_final_quarter.by_rung), matching the
+      round-3 L1+L2 bold convention but scoped to the same window as
+      pred_success_last_quarter rather than cumulative.
+  (b) night_motion_rows: OW HAS a night phase under the R6-T-2
+      prefix rule (situation "night-glade" -> phase "night"; the
+      other five prefixes are rock/meadow/pond/hatchery/storm).
+      Rows reported = final-quarter motion channels (pos_x, pos_y,
+      heading_cos, heading_sin) night vs pooled non-night from
+      by_channel_phase, plus per-kind night rows from
+      by_kind_phase_channel. Motion-channel list is the OW extractor
+      position/heading channels only (no tuned threshold; a channel
+      list, recorded here).
+  (c) merges/bifurcations/monitor_fired = concept-tier event counts
+      ("merge"/"bifurcation"/"monitor_fired"); context_merge is
+      structurally zero in as-written (R6-C-4) and is reported
+      separately as confirmation, not folded into merges.
