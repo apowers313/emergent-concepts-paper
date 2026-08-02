@@ -714,6 +714,69 @@ def _prediction_channel_split(rows: list[dict]) -> dict:
     return out
 
 
+def _tag_phase_kind(pred_rows: list[dict], matches: list[dict],
+                    truth: list[dict]) -> None:
+    """Round 6 (author directive 6): tag each resolved prediction row
+    with (a) the ground-truth PHASE at its EMISSION tick (r-1, the tick
+    the transform was selected under) and (b) the TRUE KIND of the
+    object the chain was committed to at that tick. Phase = the
+    situation label's segment before the first '-' (exact for the
+    gridcreatures phase-terrain compounds, e.g. 'day-meadow' -> 'day';
+    for gyms without compound labels it degenerates to the full label
+    -- recorded choice R6-T-2, threshold-free). true_kind is None
+    (unjoined) when the chain had no committed match at r-1."""
+    label_by_tick = {line["tick"]: line.get("context_label", "")
+                     for line in truth}
+    kind_by = {(m["tick"], m["chain_id"]): m["kind"] for m in matches}
+    for r in pred_rows:
+        lab = label_by_tick.get(r["tick"] - 1)
+        r["true_situation"] = lab
+        r["true_phase"] = (lab.split("-", 1)[0] if lab else None)
+        r["true_kind"] = kind_by.get((r["tick"] - 1, r["chain_id"]))
+
+
+def _prediction_phase_split(rows: list[dict]) -> dict:
+    """Round 6 (author directive 6): per-channel prediction success
+    split by ground-truth phase, and by (true kind, phase, channel).
+    Threshold-free reporting rows only -- quantifies what (e.g.)
+    night-tick motion prediction loses when the context tier pools or
+    locks (snapper/fuzzit/burrower motion vs the patroller control).
+    Rows pre-tagged by _tag_phase_kind; expired rows excluded (IC-18)."""
+    by_cp: dict[str, dict[str, dict]] = {}
+    by_kpc: dict[str, dict[str, dict[str, dict]]] = {}
+    n_unjoined = 0
+    for r in rows:
+        if r["status"] == "expired":
+            continue
+        conf = int(r["status"] == "confirmed")
+        phase = r.get("true_phase")
+        kind = r.get("true_kind")
+        if phase is None:
+            n_unjoined += 1
+            continue
+        d = by_cp.setdefault(r["type"], {}).setdefault(
+            phase, {"n": 0, "confirmed": 0})
+        d["n"] += 1
+        d["confirmed"] += conf
+        if kind is None:
+            n_unjoined += 1
+            continue
+        d = by_kpc.setdefault(kind, {}).setdefault(phase, {}).setdefault(
+            r["type"], {"n": 0, "confirmed": 0})
+        d["n"] += 1
+        d["confirmed"] += conf
+    for phases in by_cp.values():
+        for d in phases.values():
+            d["success"] = _safe_div(d["confirmed"], d["n"])
+    for phases in by_kpc.values():
+        for chans in phases.values():
+            for d in chans.values():
+                d["success"] = _safe_div(d["confirmed"], d["n"])
+    return {"by_channel_phase": by_cp,
+            "by_kind_phase_channel": by_kpc,
+            "n_unjoined": n_unjoined}
+
+
 def _prediction_agg(rows: list[dict]) -> dict:
     """Success = confirmed / (confirmed + failed) over NON-expired
     channels (IC-18); expired reported separately (arch 3.3)."""
@@ -815,6 +878,7 @@ def analyze_run(run_dir: str) -> dict:
     ctx_rows = _context_rows(events, truth)
     pred_rows = _prediction_rows(events, sigma)
     _tag_moving(pred_rows, matches, truth)  # round-4 steady/moving split
+    _tag_phase_kind(pred_rows, matches, truth)  # round-6 phase/kind rows
 
     counts_by_window: list[dict[str, int]] = [
         {} for _ in range(n_windows)]
@@ -890,6 +954,11 @@ def analyze_run(run_dir: str) -> dict:
         [r for r in pred_rows if r["tick"] >= final_lo])
     prediction_final_split = _prediction_channel_split(
         [r for r in pred_rows if r["tick"] >= final_lo])
+    # Round 6 (directive 6): phase-conditioned rows, cumulative and
+    # final-quarter (the report prints the final-quarter tables).
+    prediction_phase = _prediction_phase_split(pred_rows)
+    prediction_final_phase = _prediction_phase_split(
+        [r for r in pred_rows if r["tick"] >= final_lo])
     first_q_hi = max(ticks // 4, 1)
     prediction_first = _prediction_agg(
         [r for r in pred_rows if r["tick"] < first_q_hi])
@@ -938,6 +1007,8 @@ def analyze_run(run_dir: str) -> dict:
         "prediction": prediction_cum,
         "prediction_final_quarter": prediction_final,
         "prediction_final_quarter_split": prediction_final_split,
+        "prediction_phase_split": prediction_phase,
+        "prediction_final_quarter_phase_split": prediction_final_phase,
         "prediction_first_quarter": prediction_first,
         "late_context_rematch_rate": late_rematch,
         "tracking": tracking,
@@ -1419,6 +1490,53 @@ def _report(config: dict, windows: list[dict], cum: dict,
                        "truth at the emission tick; excluded from "
                        "both populations.)".format(unj))
         out.append("")
+    # Round 6 (author directive 6): phase-conditioned prediction rows,
+    # final quarter. Threshold-free reporting only: quantifies the
+    # night-tick loss on motion channels when the context tier is
+    # pooled/locked (kinds with phase-dependent dynamics show it; the
+    # phase-independent kind is the control). Phase = situation-label
+    # prefix at the emission tick (R6-T-2).
+    ph = cum.get("prediction_final_quarter_phase_split", {})
+    phases = sorted({p_ for chans in ph.get("by_channel_phase", {})
+                     .values() for p_ in chans})
+    if len(phases) >= 2:
+        out.append("### Phase-conditioned prediction, final quarter "
+                   "(round 6, directive 6)")
+        out.append("")
+        out.append("| channel | " + " | ".join(
+            "{} success (n)".format(p_) for p_ in phases) + " |")
+        out.append("|---|" + "---|" * len(phases))
+        for chn, chans in sorted(ph["by_channel_phase"].items()):
+            cells = []
+            for p_ in phases:
+                d = chans.get(p_)
+                cells.append("{} ({})".format(_fmt(d["success"]), d["n"])
+                             if d else "-")
+            out.append("| {} | {} |".format(chn, " | ".join(cells)))
+        out.append("")
+        out.append("Per true kind x channel (final quarter):")
+        out.append("")
+        out.append("| kind | channel | " + " | ".join(
+            "{} success (n)".format(p_) for p_ in phases) + " |")
+        out.append("|---|---|" + "---|" * len(phases))
+        for kind, kp in sorted(ph.get("by_kind_phase_channel",
+                                      {}).items()):
+            chan_names = sorted({c for chans in kp.values()
+                                 for c in chans})
+            for chn in chan_names:
+                cells = []
+                for p_ in phases:
+                    d = kp.get(p_, {}).get(chn)
+                    cells.append("{} ({})".format(_fmt(d["success"]),
+                                                  d["n"]) if d else "-")
+                out.append("| {} | {} | {} |".format(
+                    kind, chn, " | ".join(cells)))
+        out.append("")
+        if ph.get("n_unjoined"):
+            out.append("({} resolved channels unjoined to phase or kind "
+                       "at the emission tick; excluded row-wise.)"
+                       .format(ph["n_unjoined"]))
+            out.append("")
     if p.get("by_rung"):
         out.append("Per rung (cumulative): " + "; ".join(
             "{} {} (n={})".format(r, _fmt(v["success"]), v["n"])

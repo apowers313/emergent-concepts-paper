@@ -4033,3 +4033,33 @@ R6-C-6. MULE-INSIGHT GYM VARIANT (world constants only, no mechanism
   regime never arises. The ORIGINAL mule stays available unchanged as
   the document of that failure. World probe tmp_r6_insight_probe.py:
   population/split/attention/curl-calibration/determinism all pass.
+
+R6-C-7. SMOKE EVIDENCE (recorded after the R6-C-5 matrix ran;
+  tmp_r6_smoke_check.py TOTAL FAILURES: 0 over runs
+  r6-{gc,ow,mule,mi}-800-s1 + -det twins, all --config as-written):
+  every run complete 1..800 with no truncation; zero NaN/Inf tokens in
+  events/ontology/truth; determinism twins byte-identical (events.jsonl
+  AND ontology.json sha256) in all four gyms; ZERO forbidden events
+  (edge_acquired scene/scene_delta, context_rearbitration,
+  context_merge) and zero scene edges in any dumped context;
+  config_mode recorded in every config.json. KEPT machinery confirmed
+  live in the same runs: concept-tier merges (1-4/run), identity
+  monitor fires with structure-scoring re-arbitration (OW: 2 fires ->
+  2 rearbitrations incl. 1 bifurcation; mule likewise), episodic
+  timeline populated (GC 494 entries), RelationshipNodes populated
+  (GC 616, OW 1010). The spec 4.2 context monitor FIRES and only
+  reopens the argmax (GC 31 fires, zero eviction/birth side effects).
+  EXPECTED HONEST AS-WRITTEN CONTEXT BEHAVIOR, noted for auditors:
+  GC context tier degrades exactly as the as-written record predicts
+  -- 19 live contexts at 800 ticks with birth rate NOT falling
+  ([11,0,2,6] per 200-tick window; spec Section 13's "spawn contexts
+  indefinitely" open item, no merge machinery to consolidate) and
+  day/night MIXED committed censuses on the heavy contexts (e.g.
+  57 day/35 night; 20/45) -- the A-2 lock/blob face reproduced
+  deliberately as the headline as-written baseline. PROTOTYPE side of
+  the switch verified alive for audit probes (r6-proto-gc-300-s1,
+  --config prototype): 20 scene-edge acquisitions, 7 context
+  re-arbitrations, 3 context merges, config_mode "prototype" recorded.
+  Mule-insight learner-side sanity at 800 ticks: 8 live concepts for
+  the 8 always-attended individuals, chain commits median 128 / max
+  799 (chains of hundreds of commits without attention breaks).

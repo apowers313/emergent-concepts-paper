@@ -1256,10 +1256,14 @@ class RunConfig:
     learner: LearnerConfig = field(default_factory=LearnerConfig)
 
 
-def run_experiment(gym: Gym, config: RunConfig, run_dir: str) -> None:
+def run_experiment(gym: Gym, config: RunConfig, run_dir: str,
+                   trace: bool = False) -> None:
     """Build gym + learner, loop config.ticks, write events.jsonl and
     truth.jsonl (one-tick-lagged true_next per I2), dump ontology.json
-    and config.json into run_dir (arch harness.py)."""
+    and config.json into run_dir (arch harness.py). trace (round 6,
+    R6-T-1; default OFF): additionally write the human-readable
+    trace.txt + TRACE-README.txt (harness-side join of gym truth with
+    learner events; strictly read-only w.r.t. the learner)."""
     ...
 
 

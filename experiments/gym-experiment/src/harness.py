@@ -207,7 +207,8 @@ class StubLearner:
 # =========================================================================
 
 
-def run_experiment(gym: Gym, config: RunConfig, run_dir: str) -> None:
+def run_experiment(gym: Gym, config: RunConfig, run_dir: str,
+                   trace: bool = False) -> None:
     """Build the real learner and run (interfaces run_experiment).
     src.learner is imported lazily so the harness module itself imports
     before the learner module exists (staged build, arch Section 5)."""
@@ -215,11 +216,11 @@ def run_experiment(gym: Gym, config: RunConfig, run_dir: str) -> None:
 
     learner = Learner(gym.extractor_registry(), gym.relation_registry(),
                       config.learner)
-    _run_loop(gym, learner, config, run_dir)
+    _run_loop(gym, learner, config, run_dir, trace=trace)
 
 
 def _run_loop(gym: Gym, learner: Any, config: RunConfig,
-              run_dir: str) -> None:
+              run_dir: str, trace: bool = False) -> None:
     """The shared loop: any object with the Learner surface (tick,
     dump_ontology) can drive it (StubLearner for stage 0)."""
     os.makedirs(run_dir, exist_ok=True)
@@ -238,6 +239,15 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
     cfg["action_space"] = list(gym.action_space())
     with open(os.path.join(run_dir, "config.json"), "w") as f:
         json.dump(cfg, f, indent=2)
+
+    # R6-T-1: optional human-readable trace for author review. The
+    # TraceWriter is strictly read-only w.r.t. the learner (joins truth
+    # with learner events; a traced run's events.jsonl is byte-identical
+    # to an untraced run at the same seeds).
+    tracer = None
+    if trace:
+        from .trace import TraceWriter
+        tracer = TraceWriter(run_dir, gym, learner, config)
 
     rng = np.random.default_rng(config.harness_seed)
     scene = gym.reset(config.gym_seed)
@@ -278,8 +288,11 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
                     # pending is tick t-1; this scene is tick t (lag).
                     tf.write(json.dumps(
                         _fill_true_next(pending, scene.true_state)) + "\n")
-                pending = _pending_truth(scene, truth_toks,
-                                         _learner_tick(out, scene.tick))
+                learner_tick = _learner_tick(out, scene.tick)
+                if tracer is not None:
+                    tracer.record(learner_tick, scene, learner_scene,
+                                  truth_toks, out)
+                pending = _pending_truth(scene, truth_toks, learner_tick)
                 # IC-3: one gym step per learner tick; the learner's
                 # action (habit rule, IC-8; None for action-free gyms)
                 # drives it.
@@ -308,6 +321,8 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
     finally:
         for sig, handler in prev_handlers.items():
             signal.signal(sig, handler)
+        if tracer is not None:
+            tracer.close()  # flushed even on truncation (R6-T-1)
 
     # BUG-5: the ontology is dumped even on SIGTERM/SIGINT truncation.
     ontology = learner.dump_ontology()
@@ -344,6 +359,14 @@ def main(argv: Optional[list[str]] = None) -> str:
     parser.add_argument("--stage-tag", default="")
     parser.add_argument("--stub", action="store_true",
                         help="use the stage-0 StubLearner (IC-26)")
+    parser.add_argument("--trace", action="store_true",
+                        help="write a human-readable per-tick trace "
+                             "(runs/<run-id>/trace.txt + "
+                             "TRACE-README.txt) joining gym ground "
+                             "truth with learner events; off by "
+                             "default (R6-T-1). Read-only w.r.t. the "
+                             "learner; events.jsonl is byte-identical "
+                             "with or without it.")
     parser.add_argument("--config", default="as-written",
                         choices=["as-written", "prototype"],
                         help="learner configuration (R6-C-1): "
@@ -368,9 +391,9 @@ def main(argv: Optional[list[str]] = None) -> str:
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),
                               gym.relation_registry(), config.learner)
-        _run_loop(gym, learner, config, run_dir)
+        _run_loop(gym, learner, config, run_dir, trace=args.trace)
     else:
-        run_experiment(gym, config, run_dir)
+        run_experiment(gym, config, run_dir, trace=args.trace)
     print(run_dir)
     return run_dir
 
