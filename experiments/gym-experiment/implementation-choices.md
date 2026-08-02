@@ -5307,3 +5307,26 @@ R7-G-5. [bookkeeping] LC-12's round-1 sentence "Transform-outcome
   the rounds-1-6 build (BUG-14); it is true for the first time on
   this build. R4-MG-4's starvation arithmetic is superseded by the
   fixed evidence regime and must not be quoted against post-fix runs.
+
+### MULE-INSIGHT rerun (ruling-#13 instrument, post-BUG-14; 2026-08-02)
+
+R7-MI-1. SEED PRE-CHECK (R6-MI-4(c) anomaly; round-6 mechanism audit
+  item 2(e); tex-gate-round7 launch condition 3). Probe
+  tmp_r7_mi_seedcheck.py, log runs/r7-mi-seedcheck.log. Method: for
+  each candidate seed (1, 3, 4, 5, 6, 7, 8; 2 is the known-bad seed),
+  instantiate the mule-insight gym, reset(seed), read the six gliders'
+  noiseless (hue, size, shape) traits, then (a) replicate the round-6
+  cert-probe k-means (k=2, single init, rng(0)) for sub-kind purity,
+  (b) adversarially take MAX purity over 50 k-means restarts, and
+  (c) test each channel for single-channel linear separation of
+  cw/ccw (the exact seed-2 defect). PASS = replica AND best-restart
+  purity <= 0.667 (the chance band for 3+3 points in 2 clusters; 0.5
+  is the design-premise floor, only reachable via a 4/2 cluster
+  split) AND no linearly separating channel. RESULT: seed 1 PASSES
+  (0.667 / 0.667 / none) and is the ONLY candidate whose best-restart
+  purity stays in the chance band (all others reach 0.833; seed 4
+  also linearly separates on shape). Control: seed 2 FAILS as
+  expected (best-restart 1.000, hue linearly separates) -- probe
+  validated. CHOSEN CERTIFICATION SEED: 1 (first passing candidate;
+  also the seed the round-6 audit cleared at 0.672 ~ chance, giving
+  direct r6-vs-r7 comparability on the identical world stream).
