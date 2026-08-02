@@ -4063,3 +4063,84 @@ R6-C-7. SMOKE EVIDENCE (recorded after the R6-C-5 matrix ran;
   Mule-insight learner-side sanity at 800 ticks: 8 live concepts for
   the 8 always-attended individuals, chain commits median 128 / max
   799 (chains of hundreds of commits without attention breaks).
+
+### Trace engineer: --trace author-review instrumentation +
+### phase-conditioned prediction rows (src/trace.py NEW / harness.py /
+### interfaces.py / analysis.py; 2026-08-02)
+
+R6-T-1. TRACE OPTION (harness-side only; the learner is UNCHANGED).
+  New harness CLI flag --trace (OFF by default; run_experiment/_run_loop
+  gain a trace=False keyword, declared in interfaces.py) writes ONE
+  human-readable runs/<run-id>/trace.txt plus TRACE-README.txt (reader
+  guide for the author, theory vocabulary). src/trace.py:TraceWriter is
+  a pure JOIN of (a) GymScene ground truth (situation label, world
+  events, lineage, per-token kind/object-id/occlusion -- every such
+  item printed under an explicit "[TRUTH -- hidden from learner]"
+  marking), (b) the LearnerScene exactly as the learner saw it
+  (feature name=value per attended token, absent/not-measured features
+  listed, relation measurements), and (c) the learner's own emitted
+  events (match_committed / novelty_won with score vs novelty score
+  and chain binding, context_matched / context_acquired with score vs
+  context-novelty mass + p_new_ctx, prediction_emitted per channel
+  pred +- scale with the transform rung, prediction_resolved paired
+  with the PREVIOUS tick's emission per chain -- predicted vs observed
+  delta, CONFIRMED/FAILED/EXPIRED, and a running success rate
+  confirmed/(confirmed+failed), expired excluded per IC-18 -- plus all
+  structural events). Every ~50 ticks (SNAPSHOT_EVERY = 50) an
+  ONTOLOGY SNAPSHOT block reads the learner's structures READ-ONLY
+  (live concept/context counts, top concepts by commits in the last 50
+  ticks with top criterial features crit = a/(a+b) and NG means,
+  identity-monitor and context-monitor wealth). TraceWriter reads
+  plain data attributes only (never a learner method with side
+  effects), uses no RNG, and is closed in the harness finally block so
+  truncated runs keep their partial trace. Throwaway quality per the
+  round-6 brief: clarity over polish.
+
+R6-T-2. ANALYSIS: PHASE-CONDITIONED PREDICTION ROWS (author directive
+  6; analysis.py, additive only, threshold-free reporting rows).
+  _tag_phase_kind tags every resolved prediction row with the
+  ground-truth situation at its EMISSION tick (row tick - 1, the tick
+  the transform was selected under): true_phase = the situation
+  label's segment before the first "-" (exact for the gridcreatures
+  phase-terrain compounds, e.g. "night-meadow" -> "night"; degenerates
+  to the full label for gyms without compound labels -- recorded
+  choice, not claimed general), plus true_kind joined through the
+  chain's committed match at the emission tick (same join _tag_moving
+  uses). _prediction_phase_split emits per-channel x phase and
+  per-kind x phase x channel {n, confirmed, success} with an unjoined
+  count. metrics.jsonl cumulative gains "prediction_phase_split"
+  (cumulative) and "prediction_final_quarter_phase_split"; report.md
+  gains a "Phase-conditioned prediction, final quarter" section with
+  the two pivot tables (rendered only when >= 2 phases observed).
+  Purpose per the directive: quantify exactly what night-tick motion
+  prediction loses when the context tier is pooled/locked
+  (phase-dependent kinds show the loss; the phase-independent
+  patroller is the control). No thresholds, no verdict clause.
+
+R6-T-3. VALIDATION (run r6-trace-gc-300-s1, gridcreatures 300 ticks
+  seed 1, as-written config). (a) DETERMINISM/NON-INTERFERENCE:
+  events.jsonl AND ontology.json sha256-identical between the traced
+  run and an untraced twin at the same seeds (events
+  8b171e7a..., ontology 7058300a...) -- the trace changes nothing.
+  (b) The full trace was read end-to-end by the implementer; defects
+  found and fixed during that read: (i) edge_acquired lines mislabeled
+  relation/rung acquisitions as concept-owned -- the event's
+  concept_id field holds the CONTEXT id for edge_kind relation/rung/
+  scene/scene_delta (acquisition.py convention), now printed as
+  "context N relationship aggregation ..." with same-type
+  acquisitions aggregated ("x6"); (ii) resolution blocks now name the
+  concept AT EMISSION time (from the paired prediction_emitted), not
+  the chain's possibly re-bound concept; (iii) "EXPIRED" glossed as
+  "delta unobservable" (IC-P6: absent/valueless at either end), not
+  "instance gone"; (iv) runner-up scores can exceed the committed
+  score because commitment is the snapshot-wide JOINT binding -- such
+  lines are marked "(higher: joint snapshot binding decided)" and the
+  README explains it; (v) README notes section order within a tick is
+  thematic, not chronological (a near-spawn merge can precede
+  prediction emission, so emitted lines may already name the merge
+  survivor). (c) The analysis phase rows render on the same run
+  (day/night columns; snapper night speed 0.903 n=31 vs day absent --
+  snappers are night-active -- and the per-kind table separates the
+  phase-dependent kinds). Trace runs cost ~4.7 MB/300 ticks of
+  trace.txt; intended for designated small-to-mid runs, not the full
+  matrix.

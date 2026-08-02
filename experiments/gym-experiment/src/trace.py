@@ -203,6 +203,13 @@ class TraceWriter:
             ru = ("runner-up concept {} @ {}".format(
                 ev.runner_up_id, _fmt(ev.runner_up_score))
                 if ev.runner_up_id is not None else "no runner-up")
+            # The committed interpretation comes from the snapshot-wide
+            # JOINT binding (spec 2 step 6a), not a solo per-token
+            # argmax, so a runner-up may out-score the commitment when
+            # another token claimed the higher-scoring candidate.
+            if (ev.runner_up_score is not None
+                    and ev.runner_up_score > ev.score):
+                ru += " (higher: joint snapshot binding decided)"
             rows.append((ev.token_idx, (
                 "token {} -> concept {} (chain {}, {}) score {} vs "
                 "novelty {} | {} | {} candidates {}".format(
@@ -255,11 +262,15 @@ class TraceWriter:
             em = self._open_pred.pop(ev.chain_id, None)
             pred_by_type = ({c.type: c for c in em.channels}
                             if em is not None else {})
-            cid = self._chain_concept.get(ev.chain_id)
+            # Concept AT EMISSION TIME (the transform's owner), not the
+            # chain's possibly-updated concept after this tick's match.
+            cid = em.concept_id if em is not None else None
             truth = self._chain_truth.get(ev.chain_id, "?")
             rung = em.rung if em is not None else "?"
-            self._w("  chain {} (concept {}, rung {}) [TRUTH: {}]:".format(
-                ev.chain_id, cid if cid is not None else "?", rung, truth))
+            self._w("  chain {} (concept {} at emission, rung {}) "
+                    "[TRUTH last bound: {}]:".format(
+                        ev.chain_id, cid if cid is not None else "?",
+                        rung, truth))
             parts = []
             for ch in ev.channels:
                 pc = pred_by_type.get(ch.type)
@@ -272,7 +283,7 @@ class TraceWriter:
                     tag = "FAILED"
                 else:
                     self._n_expired += 1
-                    tag = "EXPIRED (instance gone; not scored)"
+                    tag = "EXPIRED (delta unobservable; not scored)"
                 parts.append("{}: pred {} obs {} -> {}".format(
                     ch.type, _sd(pred), _sd(ch.observed_delta), tag))
             for i in range(0, len(parts), 3):
@@ -326,9 +337,36 @@ class TraceWriter:
 
     def _structural(self, by_ev: dict) -> None:
         lines: list[str] = []
+        # edge_acquired: for kind "feature" the id field is a CONCEPT;
+        # for "relation"/"rung"/"scene"/"scene_delta" it is the CONTEXT
+        # the edge was sculpted into (acquisition.py convention).
+        # Aggregated by (kind, owner, type) -- one snapshot often
+        # acquires the same relation type over several pairs.
+        edge_tally: dict[tuple[str, int, str], int] = {}
+        edge_order: list[tuple[str, int, str]] = []
         for ev in by_ev.get("edge_acquired", []):
-            lines.append("edge acquired: concept {} {} edge '{}'".format(
-                ev.concept_id, ev.edge_kind, ev.type))
+            key = (ev.edge_kind, ev.concept_id, ev.type)
+            if key not in edge_tally:
+                edge_order.append(key)
+            edge_tally[key] = edge_tally.get(key, 0) + 1
+        for kind, owner, etype in edge_order:
+            n = edge_tally[(kind, owner, etype)]
+            mult = " x{}".format(n) if n > 1 else ""
+            if kind == "feature":
+                lines.append("edge acquired: concept {} feature edge "
+                             "'{}'{}".format(owner, etype, mult))
+            elif kind == "relation":
+                lines.append("edge acquired: context {} relationship "
+                             "aggregation, relation type '{}'{}"
+                             .format(owner, etype, mult))
+            elif kind == "rung":
+                cid, _, j = etype.partition(":")
+                lines.append("edge acquired: context {} multiplicity "
+                             "rung {} for concept {}{}"
+                             .format(owner, j, cid, mult))
+            else:  # scene / scene_delta (prototype config only)
+                lines.append("edge acquired: context {} {} edge '{}'{}"
+                             .format(owner, kind, etype, mult))
         for ev in by_ev.get("transform_acquired", []):
             lines.append("transform acquired: ({}, context {}) type '{}'"
                          .format(ev.concept_id, ev.context_id,
@@ -514,7 +552,7 @@ OBSERVATIONS -- the attended tokens exactly as the learner sees them:
   score). Relations are the learner-visible pairwise measurements
   (distance, heading, ...) between token indices.
 
-MATCHING -- the per-token argmax (spec Section 3): every token is
+MATCHING -- the per-token match (spec Section 3): every token is
   scored against each candidate Concept (a log-odds sum of criterial
   presence terms, Student-t value terms, and expected-but-absent
   terms) AND against the reserved generative novelty hypothesis (the
@@ -525,15 +563,26 @@ MATCHING -- the per-token argmax (spec Section 3): every token is
   that this is the same individual across ticks); NEW vs continuing
   tells you whether the binding continued an existing track. The
   [TRUTH: kind id] tag lets you judge whether the match was right.
+  NOTE: commitments come from the snapshot-wide JOINT binding of all
+  tokens to tracks (each track can take at most one token), so a
+  token's runner-up can out-score its commitment when another token
+  claimed that candidate; such lines are marked "(higher: joint
+  snapshot binding decided)".
 
 RESOLUTION -- last tick's predictions checked against this tick's
   observations, per channel: predicted change vs observed change, and
   the verdict (CONFIRMED / FAILED under the single likelihood-ratio
   confirm rule -- the observed change is likelier under the predicted
   transform than under the background change law; no tuned tolerance).
-  EXPIRED = the instance disappeared before resolution; excluded from
+  EXPIRED = the change could not be observed (the instance vanished,
+  or the feature was occluded/valueless at either end); excluded from
   the running success rate. The running rate is cumulative over the
-  whole run: confirmed / (confirmed + failed) channels.
+  whole run: confirmed / (confirmed + failed) channels. The concept
+  shown is the one the prediction was emitted under; [TRUTH last
+  bound: ...] names the true object most recently bound to the chain
+  (at resolution for live tracks; the final binding for a track
+  retiring with EXPIRED channels). A change against the emission
+  tick's truth means the track drifted between objects.
 
 CONTEXT -- the scene-level argmax (spec 4.1): which Context the
   snapshot matched, its score against the reserved context-novelty
@@ -550,6 +599,15 @@ STRUCTURAL EVENTS -- acquisition of edges/transforms, identity-monitor
   log(1/alpha), reopening the identity question), re-arbitration
   verdicts (retain / reassign / bifurcate), concept merges (Lambda vs
   theta_m with the self-measured dead zone eta), rollups, and splits.
+  Feature edges live on Concepts; relationship aggregations and
+  multiplicity rungs live on the committed Context. Repeated same-type
+  acquisitions in one snapshot are aggregated ("x6").
+
+SECTION ORDER IS THEMATIC, NOT CHRONOLOGICAL, within a tick: e.g. a
+near-spawn merge (STRUCTURAL EVENTS) can absorb a just-acquired
+Concept BEFORE predictions are emitted, so PREDICTIONS EMITTED may
+already name the merge survivor rather than the id MATCHING printed.
+The events.jsonl file preserves exact emission order.
 
 TICK SUMMARY -- live Concept/Context counts, open tracks, the reserved
   novelty masses at both tiers, and matching cost (candidates scored).
