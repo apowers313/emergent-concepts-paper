@@ -3920,3 +3920,116 @@ R5-S-6. VERDICT: pass=false for launching the FULL matrix. GC and OW
   BLOCKED by R5-S-4 until re-calibrated or ruled. Large runs should
   not launch as a full matrix; a GC/OW-only launch is an orchestrator
   decision against R5-S-3.
+
+## Round 6
+
+### Config engineer: theory-as-written default configuration
+### (interfaces.py / harness.py / learner.py / contexts.py / merge.py /
+### monitors.py / acquisition.py / gyms/mule.py / gyms/mule_insight.py;
+### 2026-08-02)
+
+R6-C-1. THE SWITCH (author directive 5). LearnerConfig gains
+  mode: "as-written" (DEFAULT) | "prototype"; harness CLI --config
+  as-written|prototype (default as-written) sets it, and config.json
+  records it twice (top-level "config_mode" + learner.mode) so
+  auditors never infer the configuration from behavior. HEADLINE runs
+  use as-written; the mechanisms invented in rounds 3-5 (reclassified
+  by the directive as PROTOTYPE EVIDENCE) stay in the tree, clearly
+  marked PROTOTYPE in their docstrings, and run ONLY under --config
+  prototype so audit probes can still exercise them. The
+  ContextMonitor CLASS default is mode="prototype" so every existing
+  round-3-5 selftest/probe exercises the machinery it was written
+  against unchanged; the LEARNER passes its own mode explicitly, so
+  runs get as-written unless the harness is told otherwise.
+
+R6-C-2. AS-WRITTEN CONTEXT TIER = SPEC 4.2 VERBATIM (F1-A detector
+  birth route + prequential shadow challenger DISABLED). ContextMonitor
+  in as-written mode is the spec 4.2 context identity monitor as
+  originally implemented: null = K_act committed state (the
+  FrozenContextView committed-state masking is KEPT in both modes --
+  it is the Section-6 species' own rule and the BUG-13 fix class, not
+  an F1-A invention); challenger mixture = episodic successors at
+  frozen tempered ledger masses + nu_K at mass 1 scoring the
+  background rate r = 0 (Z_mix = sum m_j + 1); NO shadow (shadow =
+  None); evidence = member arrivals/departures and relation
+  resolutions ONLY (no scene / scene-delta / transform events);
+  per-tenure dedup key = (event kind, type) exactly per IC-11 (member:
+  (arr|dep, concept); relation: relation TYPE) -- the coarse key whose
+  wealth-freezing behavior round 1 documented is part of the honest
+  as-written record; no pre-commit spending (spending is
+  shadow-serving machinery). FIRING follows 4.2's sentence "reopens
+  the context decision (re-run the argmax of 4.1); it never evicts by
+  itself": under IC-3 the 4.1 argmax re-runs at the very next snapshot
+  with the full candidate slate, so the reopened decision IS that
+  argmax; the boundary is spent and a fresh chain guards the retained
+  tenure. monitors.rearbitrate_context is never reached in as-written
+  runs. CHAIN lifecycle is unchanged (tenure intersect episode):
+  tenure and episode boundaries coincide except at the IC-1 500-tick
+  valve, so this realizes 4.2's per-TENURE alpha spending up to the
+  valve (recorded as the smallest filling, not claimed as ruled).
+  The null-coverage discipline (uncovered keys score no wealth,
+  IC-F1-14) is kept in as-written: spec 4.2 declares "the same
+  e-process species as Section 6", and the concept-tier species never
+  scores identity wealth on structure the null does not carry.
+
+R6-C-3. SCENE / SCENE-DELTA EDGES DISABLED IN AS-WRITTEN (tex-absent
+  structure; round-3 F1-A part A). In as-written config the learner
+  empties the pooled scene readings at the top of _context_step, so:
+  no scene-background sculpts, zero scene terms in the context argmax
+  (no candidate carries a scene edge AND no reading is offered), no
+  row-6 scene seeding at context birth (acquire_context receives {}),
+  no scene-edge sculpting, and the escape-locus payload never names a
+  scene channel (acquire_scene_edge unreachable). Scene channels enter
+  neither context scoring nor acquisition, exactly as directed. The
+  scene-value computation itself (a per-tick mean) still runs -- it is
+  a few adds and keeps the tick structure identical across modes.
+
+R6-C-4. CONTEXT-TIER MERGE MACHINERY DISABLED IN AS-WRITTEN. Spec 4.2
+  states the as-written position outright: "contexts currently have no
+  merge machinery" (the open stability item, spec Section 13). In
+  as-written config: the near-spawn context merge test at birth never
+  runs, context-tier confusion pairs are never recorded (so the
+  episode-commit context merge loop never executes), the
+  SplitEvidenceRegistry never registers (detector births do not
+  exist), and no context alias is ever created -- resolve_context is
+  identity in practice (resolution calls kept; they are the BUG-11
+  discipline and cost nothing). ContextMergeEvent cannot be emitted.
+  merge.context_merge_test + SplitEvidenceRegistry and the fresh-
+  evidence / dead-zone support rules stay in tree marked PROTOTYPE.
+
+R6-C-5. KEPT ACTIVE IN AS-WRITTEN (verified in the smoke matrix, all
+  documented theory / fidelity / spec compliance): all BUG-1..13
+  fixes (incl. BUG-13 FrozenConceptView structure-scoring
+  re-arbitration at the concept tier and the R5-G-1 single-owner
+  ledger discipline); ruling-#11 RelationshipNodes (derived
+  membership, NG on relationship, Beta on aggregation, q_r base
+  rates); the episodic timeline (R5-R2, successor stats derived);
+  spec 8.2(i) prior localization (per-context sub-ledgers); spec 8.3
+  concept-tier merge with per-pair Lambda cache + eta (near-spawn,
+  confusion, rollup/retrospective-split routes); spec 4.3 count
+  ladders as multiplicity-only evidence (R5-R1-3); spec 6 identity
+  monitors, rollup, and the concept-tier re-arbitration. SMOKE
+  EVIDENCE (runs r6-{gc,ow,mule,mi}-800-s1 + -det twins, --config
+  as-written; checker tmp_r6_smoke_check.py): see the checker output
+  recorded in the round-6 report; acceptance = complete 800 ticks,
+  zero NaN/Inf, twins byte-identical (events.jsonl + ontology.json
+  sha256), ZERO scene-edge acquisitions / context_rearbitration /
+  context_merge events, zero scene edges in dumps. EXPECTED AND
+  CONFIRMED HONEST BEHAVIOR: the GC context tier re-locks (day+night
+  blob / starved second context) -- that is the theory-as-written
+  outcome the round-1/2 record already documented (A-2 lock face),
+  now reproduced deliberately as the headline baseline.
+
+R6-C-6. MULE-INSIGHT GYM VARIANT (world constants only, no mechanism
+  change; proposals/gym-mule.md Section 8). src/gyms/mule.py gains
+  population world-constants n_gliders/n_pulsers/n_drifters (defaults
+  6/3/3 reproduce the original yard BIT-IDENTICALLY -- the module
+  smoke output diffs empty across the refactor); mule_insight.py
+  registers the IN-VIEW variant (harness maps --gym mule-insight to
+  the module name): population 8 == m_att 8 (6 gliders = 3 cw + 3 ccw
+  >= 2 per behavioral sub-kind, 1 pulser, 1 drifter), so NO individual
+  ever leaves the attended set (rotation becomes a no-op), chains run
+  hundreds-to-thousands of commits, and the R5-S-4 re-encounter-recall
+  regime never arises. The ORIGINAL mule stays available unchanged as
+  the document of that failure. World probe tmp_r6_insight_probe.py:
+  population/split/attention/curl-calibration/determinism all pass.
