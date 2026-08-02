@@ -308,3 +308,51 @@ Calibration runs, all 1000 ticks seed 1, all retained under runs/:
 The decisive experiment is the standard protocol: 20k-30k ticks x >= 3
 seeds, analysis + tmp_r4_mule_probe.py per run, auditor checklist of
 Section 4.
+
+## 8. VARIANT: mule-insight -- the IN-VIEW yard (round 6, R6-C-6)
+
+A GYM VARIANT (world constants only, author directive 5 -- no
+mechanism change), registered as src/gyms/mule_insight.py and run as
+`--gym mule-insight`. The ORIGINAL mule gym stays available unchanged:
+it documents the re-encounter-recall failure (R5-S-4: after the
+500-tick unattended phase, re-encounters win novelty on the round-5
+honest-ledger build, so the kind never stays pooled and the ruling-#13
+certification premise is unavailable there until the localization-
+horizon question is ruled).
+
+CHANGE: population set equal to the attended capacity, so NO
+individual ever leaves the attended set.
+
+  n_gliders  6  (3 clockwise + 3 counter-clockwise: the hidden 50/50
+                 behavioral split stays populated with 3 individuals
+                 per behavioral sub-kind)
+  n_pulsers  1
+  n_drifters 1
+  -> population 8 == m_att 8; the rotating window always contains the
+     whole population (attention machinery unchanged; rotation becomes
+     a no-op). Every other constant -- channels, sensor noise, anchor
+     grid, appearance lattice, curl ambiguity calibration (jitter
+     0.08, |turn| 0.12-0.16) -- is identical to Section 1.
+
+WHY: the round-5 small-run gate (R5-S-4) showed the original mule's
+1000-attended / 500-absent cycle turns the run into a measurement of
+re-encounter recall (per-encounter concepts via the localization
+horizon), not of behavior-only bifurcation. The IN-VIEW variant
+removes absence entirely: chains never break for attention reasons
+(commits accrue every tick, chains of hundreds-to-thousands of
+commits), concepts never fall past the prior floor unused, and the
+glider kind can pool AND STAY pooled -- so whatever the monitor /
+rollup / bifurcation machinery does or fails to do on the hidden split
+is attributable to that machinery, not to recall. Trade-off, recorded
+honestly: encounters never COMPLETE (no W_end rollup at instance end
+except at monitor re-arbitrations), so the spec 6.5 cross-encounter
+rollup channel is largely quiet here; the ORIGINAL mule remains the
+instrument for that channel once re-encounter recall is ruled.
+
+World-level smoke (tmp_r6_insight_probe.py, 3000 ticks seed 7):
+population 8 == m_att, attended set == whole population on every tick,
+3 cw + 3 ccw gliders, curl calibration unchanged (means +-0.13-0.16,
+sd ~0.08 -- the ~1.8-sigma per-tick ambiguity of Section 1), 400-tick
+determinism trace identical across duplicate seeds. Default-config
+regression: the Section 7 smoke reproduces BIT-IDENTICALLY after the
+population-constant refactor (mule-smoke-before/after diff empty).
