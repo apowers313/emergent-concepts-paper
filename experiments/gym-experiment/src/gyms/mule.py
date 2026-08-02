@@ -78,6 +78,15 @@ from ..interfaces import (
 _DEFAULTS: dict = {
     "m_att": 8,                 # attended window size (spec m_att <= 8)
     "rotation_period": 125,     # ticks between one-step window advances
+    # Population sizes (round 6, R6-C-6: world constants so the
+    # mule-insight IN-VIEW variant can set population == attended
+    # capacity; defaults reproduce the original 12-individual yard
+    # bit-identically -- RNG draw order is unchanged when the defaults
+    # are in force). n_gliders must be even (cw/ccw halves) and <= 6;
+    # n_pulsers, n_drifters <= 3 (anchor slots).
+    "n_gliders": 6,
+    "n_pulsers": 3,
+    "n_drifters": 3,
     "glider_radius": (0.05, 0.08),    # orbit radius U-range
     "glider_turn": (0.12, 0.16),      # |w_i| U-range, rad/tick
     "glider_jitter": 0.08,      # phase jitter sd (rad): the AMBIGUITY
@@ -226,8 +235,14 @@ class MuleYardGym:
         gl_anchors = [(_GRID_X[c], _GRID_Y[r]) for c, r in _GLIDER_SLOTS]
         ot_anchors = [(_GRID_X[c], _GRID_Y[r]) for c, r in _OTHER_SLOTS]
 
+        n_gl = int(self.cfg["n_gliders"])
+        n_pu = int(self.cfg["n_pulsers"])
+        n_dr = int(self.cfg["n_drifters"])
+        assert n_gl % 2 == 0 and 2 <= n_gl <= 6, "n_gliders even, 2..6"
+        assert 0 <= n_pu <= 3 and 0 <= n_dr <= 3, "n_pulsers/n_drifters 0..3"
+
         gliders: list[_Obj] = []
-        for i in range(6):
+        for i in range(n_gl):
             sub = "glider-cw" if i % 2 == 0 else "glider-ccw"
             o = _Obj(f"{sub}#{i // 2}", "glider", sub, gl_anchors[i])
             o.mover = True
@@ -245,12 +260,12 @@ class MuleYardGym:
             gliders.append(o)
 
         pulsers: list[_Obj] = []
-        for j in range(3):
+        for j in range(n_pu):
             o = _Obj(f"pulser#{j}", "pulser", "pulser", ot_anchors[j])
             pulsers.append(o)
 
         drifters: list[_Obj] = []
-        for j in range(3):
+        for j in range(n_dr):
             o = _Obj(f"drifter#{j}", "drifter", "drifter",
                      ot_anchors[3 + j])
             o.mover = True
@@ -266,10 +281,19 @@ class MuleYardGym:
         # kind mean plus a lattice offset (permuted by the init RNG, so
         # offsets carry no sub-kind information) on hue/size, and a
         # tight shape draw.
+        # Interleaved attention order; index guards generalize the
+        # original 12-individual interleave (R6-C-6) and reproduce it
+        # exactly at the defaults (6, 3, 3).
         allobjs = []
         for k in range(3):
-            allobjs += [gliders[2 * k], pulsers[k],
-                        gliders[2 * k + 1], drifters[k]]
+            if 2 * k < n_gl:
+                allobjs.append(gliders[2 * k])
+            if k < n_pu:
+                allobjs.append(pulsers[k])
+            if 2 * k + 1 < n_gl:
+                allobjs.append(gliders[2 * k + 1])
+            if k < n_dr:
+                allobjs.append(drifters[k])
         by_kind: dict[str, list[_Obj]] = {}
         for o in allobjs:
             by_kind.setdefault(o.kind, []).append(o)

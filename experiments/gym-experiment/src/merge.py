@@ -928,7 +928,11 @@ def _resolve_snapshot(ontology: Ontology, snap: Optional[dict]
 
 
 class SplitEvidenceRegistry:
-    """Round 5: per detector-born (split-route) context, the Lambda-basis
+    """PROTOTYPE (round 6, R6-C-4: context-merge support machinery;
+    exercised only under --config prototype -- in as-written config
+    contexts never merge and no detector births occur, so nothing is
+    ever registered). Round 5: per detector-born (split-route) context,
+    the Lambda-basis
     snapshots of every context live at the birth tick, so any later
     merge test involving the newborn can price fresh (post-split)
     streams only (spec 8.3 reversals-pay-with-fresh-evidence). Entries
@@ -1288,7 +1292,11 @@ def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
                        tick: int, route: str,
                        split_registry: Optional[SplitEvidenceRegistry]
                        = None) -> Optional[ContextMergeEvent]:
-    """The 8.3 test one level up: per-pair cached Lambda + per-pair eta
+    """PROTOTYPE (round 6, R6-C-4): the context-tier merge backstop is
+    NOT part of the theory as written (spec 4.2: "contexts currently
+    have no merge machinery") -- the learner calls this only under
+    --config prototype. The 8.3 test one level up: per-pair cached
+    Lambda + per-pair eta
     (the SAME PairHysteresis machinery on a SEPARATE registry -- context
     ids collide numerically with concept ids, so the registries never
     mix, BUG-11 discipline); theta_m = log(1/p_new_ctx) - log(1+|v|/v0)

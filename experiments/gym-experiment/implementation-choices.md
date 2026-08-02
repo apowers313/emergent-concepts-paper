@@ -3806,3 +3806,117 @@ R5-GR-6. SMALL-RUN SANITY COMPARISON (r5d fixed build vs r5c pre-fix
   by phantom singleton mass -> less reserved mass -> fewer/later
   births), and the GC context re-lock family (R5-A-13) remains the
   open author-facing item it already was.
+
+### Small-run checker (author directive 1; runs r5s-*; probes
+### tmp_r5s_checker.py, tmp_r5s_mule_pool.py, tmp_r5s_mule_mergeprobe.py,
+### tmp_r5s_launch.sh; 2026-08-01)
+
+R5-S-1. MATRIX AND BUILD. Nine 1500-tick runs on the gate-pass-2 build
+  (src/ mtimes 13:02-13:29 UNCHANGED; no src edit was made by the
+  checker, so the gate clearance stands): r5s-{gc,ow,mule}-1500-s{1,2}
+  plus one seed-1 determinism twin per gym (-det). Analysis run on all
+  six primary runs. All artifacts under runs/r5s-*.
+
+R5-S-2. HEALTH CHECKS PASSING (all six runs unless noted): end-to-end
+  completion (ticks 1..1500, no gaps, no truncation flag); ZERO
+  phantom-context commits (temporal minted-before/not-absorbed census
+  over ~1500 commits/run); ZERO stale keys (member-ladder keys,
+  relation-edge endpoint keys vs the concept alias table, relation-edge
+  key == canonical node args, zero dangling rel_id references,
+  successor-key census; 123-3086 keys/run); ZERO NaN/Inf (dump +
+  metrics + events); determinism twins byte-identical (events.jsonl
+  AND ontology.json sha256, all three gyms); events well-formed for
+  every emitted type (field sets extracted from src.interfaces
+  dataclasses, exact match incl. the lam->lambda rename; 17 of 18
+  types exercised across the matrix -- only "split" never fired);
+  timeline dumps well-formed (contiguous entry_index, spans in range,
+  known reasons, derived-from-adjacency successor view == stored view
+  in ALL SIX runs); relationships registry well-formed (args are
+  registered concepts, rel_id round-trips); report.md renders the
+  R5-A-8 context rows (CONTEXT IN-SCOPE verdict + IN-SCOPE purity /
+  re-match / growth / DESCRIPTIVE ARI bullets) in all six reports.
+  OW context growth: births 25-26, merges 5-6, live 20 at 1500
+  (trajectory 9 -> 15/16 -> 20), consistent with the backstop family
+  (r5r1b-ow-1500-s9: 18/10), no explosion signature at this horizon.
+  Mule chains: median 107/124 commits (> 100), p90 645/665.
+
+R5-S-3. GC DAY/NIGHT: ROUND-4 MECHANISM GONE, SEED-SPLIT OUTCOME.
+  The R4-V-4 signature (detector newborn absorbed at its first
+  deferred test) does NOT occur in either seed: every absorption in
+  the merge trace happens at eta > 0 (second-or-later observations;
+  s1: lam -70.5 at eta 51.4 t273, -57.4 at 57.3 t282, -81.9 at 67.2
+  t668) -- the recorded R5-A-13 store-Lambda residual, not the
+  round-4 bug. Seed 2 PASSES the check as stated: day ctx 2 (1065
+  day / 389 night) and night ctx 6 (40/40 night, born t139, never
+  absorbed) both live and committing in the last quarter -- though
+  ctx 6 is starved (4 last-quarter commits vs ctx 2's 92 night), the
+  R5-R1-7 q_r soft-relock family. Seed 1 FAILS as stated: one live
+  blob at dump (1066 day / 430 night) after confusion-route merges.
+  Classification: pre-recorded author-facing architecture item
+  (R5-A-13 / A-2 context face), NOT a new implementation bug; the
+  pass-2 gate cleared launch with it open. Recorded here as a
+  blocking-decision input, not remediated (no small fix exists; all
+  R5-A-13 cure candidates need author rulings).
+
+R5-S-4. MULE KIND-POOLING FAILURE (NEW, BLOCKING FOR THE MULE ARM).
+  Both seeds: glider commits spread over 6-7 live concepts, top
+  resolved-concept share 0.198 (s1) / 0.167 (s2) -- the calibrated
+  premise "the kind still pools into a single concept and
+  re-encounters re-match it" (proposals/gym-mule.md, R4-MG-8 smoke:
+  one concept at 1776 cw + 538 ccw) does not hold on the round-5
+  build. Evidence (tmp_r5s_mule_pool.py, tmp_r5s_mule_mergeprobe.py):
+  (a) ACQUISITION SIDE: first encounters of rotation-introduced
+      gliders now win novelty (s1 t126 -> cw#2 solo concept 10, t501)
+      where the round-4 build re-matched the kind concept
+      (v4-mule-800-s1: zero novelty wins after t5); re-encounters
+      after the 500-tick unattended phase also win novelty (ccw#0:
+      concepts 2/5 t2-375, unattended 375-875, NEW concept 12 from
+      t876; drifter#0 likewise 7 -> 13) -- per-encounter concepts,
+      the localization-horizon / prior-decay family (registry round 3)
+      surfacing under mule's long-absence attention cycle on the
+      honest (post-R5-G-1) ledger.
+  (b) CONSOLIDATION SIDE: instrumented replay of s1 (merge_verdict
+      monkey-patch, full-tick-count rebuild) shows the record-based
+      concept Lambda REFUSES every pooling: 60 pair-tests, verdicts
+      2 merge (both same-tick near-spawn newborns) / 3 keep / 55
+      split, with Lambda +21..+1173 nats on all cross-concept glider
+      pairs -- the FIFO-64 instance records resolve the gym's
+      2.5-5 sigma per-individual hue/size lattice offsets (R4-MG-7)
+      that per-tick matching cannot, so same-kind concepts can never
+      merge in this gym; even the same-individual duplicate pair
+      (7,13) lands in the dead zone (lam -70.4 then +6.0, eta 76.3,
+      keep).
+  Consequence: per-individual (sub-kind-pure-at-birth) concepts mean
+  the ruling-#13 certification target -- behavior-only bifurcation of
+  a POOLED kind -- cannot be exercised; a 20-30k mule matrix on this
+  build would measure per-encounter churn instead. NOT remediated by
+  the checker: no small fix exists (candidate causes are the CORRECT
+  gate-mandated ledger fix, the R5-R1-2 derived-membership priming,
+  and the recorded localization-horizon item; any src change re-opens
+  the gate), and re-calibrating the mule world constants is a gym
+  redesign, not a checker fix. AUTHOR/ORCHESTRATOR-FACING: either
+  re-calibrate the mule gym against the honest-ledger build (e.g.
+  tighter within-kind lattice vs the record-Lambda resolution limit,
+  or attention cadence inside the localization horizon) with fresh
+  R4-MG-5-style smoke evidence, or resolve the underlying
+  re-encounter-recall question (localization horizon) by ruling.
+
+R5-S-5. MINOR OBSERVATIONS (non-blocking, for the auditors): GC s1
+  UNUSABILITY FAIL is a 1500-tick monitor-trend clause (14 fires last
+  window vs 7 first-quarter mean) not present in the r5d 3k matrix;
+  mule FRAGMENTATION FAIL (12-13 concepts / 3 kinds at ratio ~1.0 to
+  individuals) is the F2-closure reported-phenomenon re-scope, not an
+  in-scope explosion; mule BASELINE clause loses to appearance k-means
+  by construction of the gym (noiseless-truth clustering separates
+  kinds perfectly; the mule-specific claim uses the proposal's
+  appearance-columns recipe). Checker-probe defects fixed during the
+  round (in the probe, not src): GC label parsing (phase-terrain
+  compounds) and report-needle phrasing.
+
+R5-S-6. VERDICT: pass=false for launching the FULL matrix. GC and OW
+  arms are implementation-clean (every plumbing check green; the only
+  GC failure is the pre-recorded R5-A-13 residual, present in exactly
+  the seed pattern rounds 5a-5d already showed); the mule arm is
+  BLOCKED by R5-S-4 until re-calibrated or ruled. Large runs should
+  not launch as a full matrix; a GC/OW-only launch is an orchestrator
+  decision against R5-S-3.

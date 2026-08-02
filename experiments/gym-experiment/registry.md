@@ -156,6 +156,26 @@ reopened for a materially new mechanism, invariant, or construction.
   minors recorded (R5-G2P-1/2, both waiver-class); launch cleared on the
   build at src/ mtimes 13:02-13:29; any later src/ change re-opens the gate.
 
+### Round-5 evidence (2026-08-01; the fidelity-remediated build)
+- Remediations LANDED and gate-verified: ruling-#11 RelationshipNodes (NG on
+  relationship, Beta on aggregation, derived membership), episodic timeline
+  (ordered, successor stats derived, lossy-reconstruction probe), BUG-13 fix
+  (re-arbitration now scores real structure), GC first-commit re-lock fix.
+- TEX GATE: PASS on pass 2 (audits/tex-gate-round5-pass2.md) with 12 recorded
+  waiver candidates (see author-decision-sheet.md D4).
+- SMALL-RUN GATE: plumbing 100% clean (zero phantoms/stale keys/NaN; byte-
+  identical determinism x3 gyms; timeline+relationship dumps well-formed).
+  BLOCKED the large matrix on two behavioral items, both author-facing:
+  (1) mule kind not pooled -- re-encounters after absence win novelty
+  (re-encounter recall / localization horizon, decision D3) and record-based
+  Lambda cannot re-pool (per-individual lattice); ruling-#13 certification
+  premise unavailable until ruled. (2) GC seed-1 day/night blob -- the
+  R5-A-13 store-Lambda residual (decision D1) + q_r clock starvation
+  (decision D2); seed 2 survives but night context starves (soft re-lock).
+- STATUS: iteration paused AWAITING AUTHOR RULINGS D1-D4 in
+  author-decision-sheet.md. No further large runs until ruled (they would
+  need re-running after any ruling).
+
 ## Architectural-defect ledger (design-level; no tuned counterweights allowed)
 
 - A-2 CONTEXT ACQUISITION: GC lock face CURED by F1-A (round 3, verified);

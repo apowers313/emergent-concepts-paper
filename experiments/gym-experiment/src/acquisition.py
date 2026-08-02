@@ -201,7 +201,10 @@ def acquire_relation_edge(context: ContextNode, key: tuple[int, int, str],
 def acquire_scene_edge(context: ContextNode, ftype: str, value: float,
                        is_delta: bool, background,
                        journal, chain_id: int, tick: int) -> None:
-    """F1-A part A (round 3): scene value/delta ValueEdge on a matched
+    """PROTOTYPE (round 6, R6-C-3): scene edges are tex-absent
+    structure; under --config as-written the learner's escape-locus
+    payload never names a scene channel and this is never called.
+    F1-A part A (round 3): scene value/delta ValueEdge on a matched
     context -- the spec 5.1 EDGE rung extended to scene channels ('match
     succeeded, but the snapshot contains pooled measurements with no
     edge on K'; no test: influence bounded by w_e). Birth-table row 2

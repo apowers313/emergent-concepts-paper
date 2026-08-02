@@ -1189,6 +1189,20 @@ class LearnerConfig:
     track_gap: int = 1            # G, IC-1
     episode_commit_cap: int = 500  # IC-1 safety valve, logged if hit
     retained_cap: int = 64         # IC-7 instance-retention horizon
+    # Round 6 (author directive 5): configuration switch, R6-C-1.
+    #   "as-written"  = the theory-as-written configuration (DEFAULT;
+    #     headline runs). Context tier runs the spec 4.2 identity
+    #     monitor (firing reopens the 4.1 argmax; no detector birth
+    #     route, no prequential shadow challenger); contexts carry NO
+    #     scene / scene-delta edges (they enter neither scoring nor
+    #     acquisition); contexts NEVER merge (no near-spawn test, no
+    #     confusion tests, no split-evidence registry) -- spec 4.2's
+    #     own open item ("contexts currently have no merge machinery").
+    #   "prototype"   = the rounds 3-5 mechanisms (F1-A detector birth
+    #     route + shadow, scene edges, context-merge backstop), kept in
+    #     tree as PROTOTYPE EVIDENCE for the follow-up report; audit
+    #     probes only, never headline runs.
+    mode: str = "as-written"
 
 
 @dataclass

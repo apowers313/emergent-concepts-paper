@@ -797,8 +797,13 @@ def _materialize_context_from_shadow(shadow: Any, ontology,
 
 def rearbitrate_context(monitor: Any, ontology, background: Background,
                         journal: Journal, tick: int, new_chain_tag: int):
-    """One-shot exact rescore of the context chain's deduplicated record
-    (single event per (kind, key, bucket) -- recorded choice IC-F1-13)
+    """PROTOTYPE (round 6, R6-C-2): the F1-A context-tier
+    re-arbitration / detector BIRTH route -- called by the learner only
+    under --config prototype. In as-written config the spec 4.2 monitor
+    fires into a re-run of the 4.1 argmax and this function is never
+    reached. One-shot exact rescore of the context chain's deduplicated
+    record (single event per (kind, key, bucket) -- recorded choice
+    IC-F1-13)
     against the incumbent FROZEN at chain start, every live rival
     context (reference full scan = the index-retrieval superset, IC-5
     one level up), and the prequential shadow replayed from empty.

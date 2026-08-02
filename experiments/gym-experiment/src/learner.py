@@ -105,6 +105,14 @@ class Learner:
         self._rearbitrate_context = rearbitrate_context
 
         self.config = config
+        # Round 6 configuration switch (R6-C-1, author directive 5):
+        # as-written = theory-as-written (DEFAULT; headline runs) --
+        # spec 4.2 context identity monitor (no F1-A detector birth
+        # route / shadow), no scene or scene-delta edges on contexts,
+        # and NO context-tier merge machinery (spec 4.2's own open
+        # item). prototype = the rounds 3-5 mechanisms, kept in tree
+        # as PROTOTYPE EVIDENCE (audit probes only).
+        self.as_written = config.mode != "prototype"
         self.background = Background(extractor_registry, relation_registry)
         self.ontology = Ontology()
         self.journal = Journal()
@@ -798,23 +806,37 @@ class Learner:
                                  list[tuple[tuple[int, int, str], float]],
                                  list[tuple[str, float]],
                                  list[tuple[str, float]]]:
-        """Context argmax (with F1-A scene terms), acquisition, episodic
-        edge, detector evidence, count-ladder / pooled-relation / scene
-        sculpts (spec 2.6c/e, 4.1-4.3; f1-evaluation.md steps 1-2)."""
-        # Scene-level backgrounds sculpt BEFORE scoring (row-1 semantics,
-        # mirroring sculpt_token's order; IC-F1-2).
-        self.background.sculpt_scene(sorted(scene_values))
-        if self._have_prev_scene:
-            self.background.sculpt_scene_delta(sorted(scene_deltas))
+        """Context argmax (with F1-A scene terms under --config
+        prototype only), acquisition, episodic edge, monitor evidence,
+        count-ladder / pooled-relation sculpts (spec 2.6c/e, 4.1-4.3).
+        R6-C-3/4 (as-written config): scene readings never reach
+        scoring, acquisition, or sculpting, and NO context-tier merge
+        machinery runs (no confusion pairs, no near-spawn test) --
+        spec 4.2: "contexts currently have no merge machinery"."""
+        if self.as_written:
+            # R6-C-3: scene channels are tex-absent structure; the
+            # as-written context tier never sees pooled scene readings
+            # (no background sculpt, no argmax terms, no birth seeding,
+            # no edge sculpts, no escape-locus rung).
+            scene_values = {}
+            scene_deltas = {}
+        else:
+            # Scene-level backgrounds sculpt BEFORE scoring (row-1
+            # semantics, mirroring sculpt_token's order; IC-F1-2).
+            self.background.sculpt_scene(sorted(scene_values))
+            if self._have_prev_scene:
+                self.background.sculpt_scene_delta(sorted(scene_deltas))
 
         (ctx_id, score, nov, n_scored, best_kid, best_kscore,
          second_kid, second_kscore) = self.ctx_matcher.argmax_context(
             verdicts, relations, self.active_context, self.prev_action,
             valence, scene_values, scene_deltas)
-        # Context-tier confusion event (round 4, spec 8.3 one level up):
-        # two contexts both individually beat nu_K on this snapshot;
-        # the merge test runs at episode commit.
-        if (best_kid is not None and second_kid is not None
+        # PROTOTYPE (R6-C-4): context-tier confusion event (round 4,
+        # spec 8.3 one level up): two contexts both individually beat
+        # nu_K on this snapshot; the merge test runs at episode commit.
+        # Never recorded in as-written config: contexts never merge.
+        if (not self.as_written
+                and best_kid is not None and second_kid is not None
                 and best_kscore is not None and second_kscore is not None
                 and best_kscore > nov and second_kscore > nov):
             a, b = best_kid, second_kid
@@ -842,11 +864,11 @@ class Learner:
             events.append(ContextAcquired(
                 tick=t, context_id=ctx_id,
                 n_members=len(self._multiplicities(verdicts))))
-            # Near-spawn context merge test against the argmax runner-up
-            # (round 4 backstop; spec 8.3's near-spawn confusion one
-            # level up: the best existing context on the founding
-            # snapshot is by construction the most confusable).
-            if best_kid is not None:
+            # PROTOTYPE (R6-C-4): near-spawn context merge test against
+            # the argmax runner-up (round 4 backstop; spec 8.3's
+            # near-spawn confusion one level up). Never runs in
+            # as-written config: contexts never merge (spec 4.2).
+            if not self.as_written and best_kid is not None:
                 mev = self._merge.context_merge_test(
                     self.ontology, ctx_id, best_kid, self.background,
                     self.ctx_hysteresis, valence, self.config.v0,
@@ -925,8 +947,9 @@ class Learner:
             missing_rungs = self._sculpt_ladders(node, counts, t)
             un_relations = self._sculpt_relations(node, verdicts, relations,
                                                   t)
-            un_scene, un_scene_d = self._sculpt_scene(
-                node, scene_values, scene_deltas, t)
+            if not self.as_written:  # PROTOTYPE scene edges (R6-C-3)
+                un_scene, un_scene_d = self._sculpt_scene(
+                    node, scene_values, scene_deltas, t)
             self._sculpt_significance(node, valence, t)
 
         # Per-concept snapshot background (spec 4.1, E1).
@@ -951,7 +974,8 @@ class Learner:
             self._ctx_chain_next -= 1
         self.ctx_monitor = self._ContextMonitor(
             ctx_id, tag, self.config.alpha_s0, self.ontology,
-            self.journal, self.background)
+            self.journal, self.background,
+            mode=("as-written" if self.as_written else "prototype"))
         # Re-arm membership arrivals for the chain-opening snapshot so
         # the reseeded shadow founds member structure (its spent events;
         # without this a mid-tenure chain's shadow -- and any context it
@@ -992,6 +1016,12 @@ class Learner:
             ca, cb = onto.resolve(ca), onto.resolve(cb)
             key = (min(ca, cb), max(ca, cb), r.name)
             mon.observe(("relation", key, r.value), onto, bg)
+        if self.as_written:
+            # spec 4.2 as-written (R6-C-2): evidence events are member
+            # arrivals/departures and relation resolutions ONLY -- no
+            # scene, scene-delta, or transform-outcome events (the
+            # F1-A extensions are prototype machinery).
+            return
         w_scene = bg.token_weights(sorted(scene_values))
         for ftype in sorted(scene_values):
             mon.observe(("scene", ftype, scene_values[ftype]), onto, bg,
@@ -1236,6 +1266,18 @@ class Learner:
             boundary=mon.boundary(valence, self.config.v0),
             n_events=mon.n_events,
             family_wealth=dict(mon.family_wealth)))
+        if self.as_written:
+            # spec 4.2 as-written (R6-C-2): "Firing reopens the context
+            # decision (re-run the argmax of 4.1); it never evicts by
+            # itself." Under IC-3 the 4.1 argmax already re-runs at the
+            # next snapshot with the full candidate slate, so the
+            # reopened decision IS the next snapshot's argmax; the
+            # boundary is spent -- a fresh monitor (fresh chain) guards
+            # the retained tenure. No detector birth route, no
+            # re-arbitration, no shadow (F1-A machinery is prototype
+            # config only).
+            self._start_context_chain(self.active_context)
+            return
         old_ctx = self.active_context
         # Pre-allocate the successor chain's tag: REASSIGN replays the
         # record under it so the replay overlays belong to the new chain.
@@ -1440,10 +1482,13 @@ class Learner:
                 surv, absorbed = self._by_mass(a.concept_id, b.concept_id)
                 events.append(self._merge.apply_merge(
                     self.ontology, surv, absorbed, self.journal, t))
-        # Context-tier confusion merge tests (round 4 backstop, spec 8.3
-        # one level up): recorded pairs where two contexts both beat
-        # nu_K on one snapshot; per-pair Lambda cache + eta hysteresis
-        # live in ctx_hysteresis; fresh-evidence rule inside the test.
+        # PROTOTYPE (R6-C-4): context-tier confusion merge tests (round
+        # 4 backstop, spec 8.3 one level up): recorded pairs where two
+        # contexts both beat nu_K on one snapshot; per-pair Lambda
+        # cache + eta hysteresis live in ctx_hysteresis; fresh-evidence
+        # rule inside the test. In as-written config _ctx_confusions is
+        # never populated and this loop never runs (contexts never
+        # merge, spec 4.2).
         for (ka_id, kb_id) in sorted(self._ctx_confusions):
             mev = self._merge.context_merge_test(
                 self.ontology, ka_id, kb_id, self.background,

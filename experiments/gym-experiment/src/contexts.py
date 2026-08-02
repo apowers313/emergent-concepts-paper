@@ -271,7 +271,13 @@ class ContextMatcher:
 
     def _scene_terms(self, context, scene_values: dict[str, float],
                      scene_deltas: dict[str, float]) -> float:
-        """F1-A part A: scene value/delta terms with 3.1 semantics --
+        """PROTOTYPE (round 6, R6-C-3): scene edges are tex-absent
+        structure; under --config as-written the learner never
+        acquires or sculpts them and passes empty pooled readings, so
+        this sum is exactly 0 for every candidate (no context carries
+        a scene edge and no reading is offered). Active only under
+        --config prototype. F1-A part A: scene value/delta terms with
+        3.1 semantics --
         G_e(x) = log[w_e*(crit_e/q_sf)*(St_e(x)/P0_f(x)) + (1-w_e)] for a
         pooled-present type, O_e = log[1 - w_e*(crit_e - q_sf)/(1-q_sf)]
         for an expected-but-absent one; types with no edge are free (open
@@ -695,11 +701,13 @@ def score_event(view, event: tuple, background) -> float:
 
 
 class ShadowContext:
-    """The prequential shadow context (spec 6.1(ii) one level up): a
-    virtual context seeded EMPTY at chain start and grown from the
-    chain's own deduplicated record -- each event scored under its
-    current state (background, r = 0, for first occurrences), then
-    updated by ordinary sculpting. Virtual mass 1."""
+    """PROTOTYPE (round 6, R6-C-2: F1-A machinery; runs only under
+    --config prototype -- the as-written spec 4.2 monitor carries no
+    shadow challenger). The prequential shadow context (spec 6.1(ii)
+    one level up): a virtual context seeded EMPTY at chain start and
+    grown from the chain's own deduplicated record -- each event scored
+    under its current state (background, r = 0, for first occurrences),
+    then updated by ordinary sculpting. Virtual mass 1."""
 
     def __init__(self) -> None:
         from .edges import BetaCount  # lazy (IC-19f pattern)
@@ -822,36 +830,61 @@ class ShadowContext:
 
 
 class ContextMonitor:
-    """F1-A round 3: the context-tier detector -- the spec 6.1 e-process
-    species one level up (REPLACES the round-1 accumulate-only hook whose
-    per-tenure (kind, type) dedup froze wealth, IC-11/audit 2.1).
+    """The context-tier monitor, in one of two configurations (R6-C-2):
 
-    NULL = FrozenContextView of K_act at chain start. CHALLENGERS =
-    episodic successors of K_act at chain-start frozen tempered ledger
-    masses (a~_j + 1) (per the adjudicated F1-A mixture,
-    f1-evaluation.md step 2) + the prequential ShadowContext (virtual
-    mass 1) + the scene background (mass 1, r = 0). Z_mix = sum m_j + 2,
-    frozen. Wealth per deduplicated event o:
+    mode="as-written" (round 6 DEFAULT; spec 4.2 verbatim): the always-
+    on context identity monitor -- null "still in K_act", the same 6.1
+    e-process species, CHALLENGER MIXTURE = episodic successors at
+    frozen tempered ledger masses (a~_j + 1) + nu_K (mass 1, scoring
+    the background rate r = 0; ruling #12's reserved comparison), NO
+    shadow. Z_mix = sum m_j + 1, frozen. Wealth per deduplicated event:
 
-      W += w_corr(o) * (log[(sum_j m_j e^{r_j(o)} + e^{r_sh(o)} + 1)
-                            / Z_mix] - r_null(o))
+      W += log[(sum_j m_j e^{r_j(o)} + 1) / Z_mix] - r_null(o)
+
+    Evidence = member arrivals/departures and relation resolutions at
+    snapshot cadence (spec 4.2; the learner feeds nothing else in this
+    mode); per-tenure dedup key = (event kind, type) exactly as
+    originally implemented (IC-11: one increment per (member concept,
+    arrival|departure) and per relation TYPE per tenure). No
+    pre-commit spending (spending is shadow-serving machinery; covered
+    events score from the chain-opening snapshot). Firing reopens the
+    context decision -- under IC-3 the 4.1 argmax already re-runs at
+    the next snapshot -- and never evicts by itself (R6-C-2 records
+    the reading); the null-coverage discipline (uncovered keys score
+    no wealth) is kept in both modes -- it is the Section-6 species'
+    own rule (spec 6.1 committed-state masking; BUG-13 fix class).
+
+    mode="prototype" (PROTOTYPE EVIDENCE, rounds 3-5; --config
+    prototype only): the F1-A detector -- adds the prequential
+    ShadowContext (virtual mass 1) + scene background (mass 1) to the
+    mixture (Z_mix = sum m_j + 2), evidence extended to scene / scene-
+    delta / transform events, dedup key = (kind, key, bucket) with
+    bucket width max(Delta_f, sigma_f) (IC-F1-4), PRE-COMMIT SPENDING
+    of the chain-opening snapshot into the shadow, and firing routed
+    to monitors.rearbitrate_context (the detector BIRTH route).
 
     CHAIN = tenure intersect episode (ends at fire-resolution, tenure
-    end, or episode commit; the learner then builds a fresh monitor).
-    Dedup key = (kind, key, bucket), bucket width max(Delta_f, sigma_f)
-    (IC-F1-4). PRE-COMMIT SPENDING: every key resolved in the
-    chain-opening snapshot updates the shadow and scores nothing.
+    end, or episode commit; the learner then builds a fresh monitor) --
+    the tenure and episode boundaries coincide except at the IC-1
+    valve, so the as-written chain realizes spec 4.2's per-TENURE
+    alpha spending up to that valve (R6-C-2).
     FIRE at W >= max(0, log(1/alpha_s0) - log(1 + |v|/v0)); at the
     clamped endpoint B = 0 the monitor fires on the first positive
     increment (MM-3 convention). alpha_s0 spent per chain (IC-F1-5)."""
 
     def __init__(self, context_id: int, chain_tag: int, alpha_s0: float,
-                 ontology, journal, background) -> None:
+                 ontology, journal, background,
+                 mode: str = "prototype") -> None:
         self.context_id = context_id
         self.chain_tag = chain_tag
         self.alpha_s0 = alpha_s0
+        self.mode = mode
+        self.as_written = mode == "as-written"
         self.frozen = FrozenContextView(ontology, context_id, journal)
-        self.shadow = ShadowContext()
+        # The prequential shadow challenger exists ONLY in the
+        # prototype configuration (R6-C-2); as-written spec 4.2 names
+        # successors + nu_K and nothing else.
+        self.shadow = None if self.as_written else ShadowContext()
         # Successor challengers at frozen tempered ledger masses.
         node = ontology.contexts[context_id]
         ledger = ontology.context_ledger
@@ -867,7 +900,10 @@ class ContextMonitor:
         # (spec 6.1; ledger._a_eff is the decayed floored a~, IC-F1-10).
         self.rival_masses: dict[int, float] = {
             kid: ledger._a_eff(kid) + 1.0 for kid in succ_ids}
-        self.z_mix = sum(self.rival_masses.values()) + 2.0
+        # Mixture normalizer: as-written = successors + nu_K (mass 1);
+        # prototype = successors + shadow (mass 1) + background (mass 1).
+        self.z_mix = (sum(self.rival_masses.values())
+                      + (1.0 if self.as_written else 2.0))
         self.W = 0.0
         self.n_events = 0
         self.n_spent = 0
@@ -886,6 +922,13 @@ class ContextMonitor:
 
     def _dedup_key(self, event: tuple, background):
         kind, key, value = event
+        if self.as_written:
+            # IC-11, as originally implemented (spec 4.2 "per-tenure
+            # deduplicated"): one increment per (member concept,
+            # arrival|departure) pair and per relation TYPE per tenure.
+            if kind == "relation":
+                return (kind, key[2])
+            return (kind, key)
         if value is None:
             return (kind, key, None)
         if kind == "relation":
@@ -935,6 +978,29 @@ class ContextMonitor:
             return
         self._scored.add(dkey)
         self.record.append(event)
+        if self.as_written:
+            # spec 4.2 as-written (R6-C-2): no shadow, no pre-commit
+            # spending; uncovered keys are acquisition evidence and
+            # score no wealth (Section-6 species rule, kept).
+            if not self._null_covers(event):
+                self.n_spent += 1
+                return
+            r_null = score_event(self.frozen, event, background)
+            num = 1.0  # nu_K at mass 1, r = 0 (background rate)
+            for kid, mass in self.rival_masses.items():
+                node = ontology.contexts.get(kid)
+                if node is None or node.alias_of is not None:
+                    continue
+                r_j = score_event(LiveContextView(node, ontology), event,
+                                  background)
+                num += mass * math.exp(min(r_j, 500.0))
+            inc = math.log(num / self.z_mix) - r_null
+            self.W += inc
+            self.n_events += 1
+            kind = event[0]
+            self.family_wealth[kind] = (
+                self.family_wealth.get(kind, 0.0) + inc)
+            return
         if self.n_snapshots <= 1 or not self._null_covers(event):
             self.shadow.score_and_update(event, background)
             self.n_spent += 1

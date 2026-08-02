@@ -107,6 +107,23 @@ AUTHOR DIRECTIVES -- binding on all rounds from round 5 on:
 4. SCOPE: the experiment covers prediction, matching, and acquisition only.
    Kind acquisition is part of abstraction -- in scope for the theory, OUT of
    scope for this experiment (author ruling 2026-08-01).
+5. NO INVENTION (author directive, 2026-08-01): Do NOT invent new mechanisms,
+   algorithms, or theories. The experiment exists to prove or disprove the
+   theory AS WRITTEN (emergent-concepts.tex as amended by author-rulings.md,
+   plus tmp/matching-clean-room/architecture-spec.md). Where the theory as
+   written is deliberately open, fill with the SMALLEST recorded choice; where
+   it FAILS, capture the failure with evidence and report it in the final
+   report as a follow-up item for the theory -- do not fix it by design work.
+   Mechanisms already invented during rounds 3-5 (the F1-A context detector
+   birth route, scene-level context edges, the context-tier merge backstop and
+   its support rules) are hereby reclassified as PROTOTYPE EVIDENCE for the
+   follow-up report: they may not run in headline experiments. Headline runs
+   use the theory-as-written configuration.
+6. CONTEXT SUCCESS CRITERION (author, 2026-08-01): the point of a context is
+   to differentiate transforms. Context-tier success is measured by
+   context-conditioned prediction improvement (e.g. night-tick motion
+   channels under split vs pooled contexts), NOT by agreement with
+   observer-labeled situation types.
 
 1. Gyms: at least two environments of genuinely different character, each with
    ground-truth object kinds, situation types, relations, and dynamics known to

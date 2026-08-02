@@ -154,8 +154,11 @@ def _fill_true_next(pending: dict, next_true_state: dict) -> dict:
 def build_gym(name: str, total_ticks: int = 30000) -> Gym:
     """Import src/gyms/<name>.py and call its make_gym(total_ticks)
     factory (IC-22). total_ticks is the run's tick target; gyms with no
-    run-length dependent world parameter ignore it."""
-    module = importlib.import_module(".gyms." + name, package=__package__)
+    run-length dependent world parameter ignore it. Dashes in the CLI
+    name map to underscores in the module name (R6-C-6: --gym
+    mule-insight -> src/gyms/mule_insight.py)."""
+    module = importlib.import_module(
+        ".gyms." + name.replace("-", "_"), package=__package__)
     if not hasattr(module, "make_gym"):
         raise AttributeError(
             "gym module '" + name + "' must expose make_gym() (IC-22)"
@@ -222,6 +225,10 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
     os.makedirs(run_dir, exist_ok=True)
 
     cfg = dataclasses.asdict(config)
+    # R6-C-1: surface WHICH configuration ran at the top level of the
+    # dump (also present as learner.mode) so auditors never have to
+    # infer it from behavior.
+    cfg["config_mode"] = config.learner.mode
     # IC-25: registries and action space recorded so analysis.py has
     # sigma_f / R_f / quantization waivers per channel without the gym.
     cfg["extractors"] = [dataclasses.asdict(s)
@@ -337,6 +344,13 @@ def main(argv: Optional[list[str]] = None) -> str:
     parser.add_argument("--stage-tag", default="")
     parser.add_argument("--stub", action="store_true",
                         help="use the stage-0 StubLearner (IC-26)")
+    parser.add_argument("--config", default="as-written",
+                        choices=["as-written", "prototype"],
+                        help="learner configuration (R6-C-1): "
+                             "'as-written' = theory-as-written (default; "
+                             "headline runs); 'prototype' = the rounds "
+                             "3-5 prototype mechanisms (audit probes "
+                             "only)")
     args = parser.parse_args(args_list)
 
     gym_seed = args.gym_seed if args.gym_seed is not None else args.seed
@@ -348,7 +362,8 @@ def main(argv: Optional[list[str]] = None) -> str:
 
     config = RunConfig(gym_name=args.gym, gym_seed=gym_seed,
                        harness_seed=harness_seed, ticks=args.ticks,
-                       stage_tag=args.stage_tag, learner=LearnerConfig())
+                       stage_tag=args.stage_tag,
+                       learner=LearnerConfig(mode=args.config))
     gym = build_gym(args.gym, args.ticks)
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),
