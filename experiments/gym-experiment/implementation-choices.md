@@ -4173,3 +4173,67 @@ R6-G-1. VERDICT: PASS (zero blocking, zero unrecorded major, zero NEW
   Active-filling census with waivers: report section 4 (11 active
   entries, all pre-existing and recorded; scene edges / detector
   route / context backstop / R5-G2P-1 now prototype-only).
+
+### Small-run checker + author trace demos (directive 1;
+### tmp_r6h_launch.sh / tmp_r6h_checker.py / tmp_r6h_trace_launch.sh;
+### 2026-08-02)
+
+R6-H-1. HEALTH MATRIX DEFINITION. 1000-tick --config as-written runs
+  r6h-<short>-1000-s<seed> for gym in {gc, ow, mule, mi} x seed in
+  {1, 2}, plus ONE determinism twin per gym chosen as the SEED-1 twin
+  (r6h-<short>-1000-s1-det; smallest filling of "one twin per gym",
+  matching the round-5/round-6-smoke convention). src.analysis runs
+  after every run so the checker can verify rendering. Launched
+  setsid nohup + poll (tmp_r6h_launch.sh); all 24 harness/analysis
+  invocations exited 0.
+
+R6-H-2. CHECKER POLICY (tmp_r6h_checker.py, adapted from
+  tmp_r5s_checker.py). HARD failures: completion 1..1000 / no
+  truncation; zero phantom-context commits; zero stale keys; zero
+  NaN/Inf; twins byte-identical (events.jsonl + ontology.json
+  sha256); event schemas exact vs src.interfaces dataclasses (lam ->
+  lambda); zero invented-mechanism traces (scene/scene_delta
+  edge_acquired, context_rearbitration, context_merge, scene edges in
+  dumps) + config_mode as-written at both levels; timeline +
+  relationships dumps well-formed; report.md renders the round-5
+  context rows AND the round-6 phase-conditioned table. The phase
+  table is REQUIRED only for gc/ow: mule/mule-insight have the single
+  situation label "yard", so by the R6-T-2 >= 2-phase rendering rule
+  the table is correctly absent there; the checker instead requires
+  prediction_phase_split present in metrics.jsonl for every run and
+  fails if a single-phase gym renders the table. EXPECTED AS-WRITTEN
+  BEHAVIOR DEMOTED TO INFORMATIONAL (round-6 brief; would have been
+  failures under the r5s checker): GC context re-lock face (r5s
+  day/night-survival check dropped), OW context accumulation without
+  merges (r5s backstop-trajectory check dropped), mule glider
+  non-pooling (R5-S-4 re-encounter regime, author decision D3
+  pending), mule-insight censuses.
+
+R6-H-3. HEALTH VERDICT: OVERALL PASS, zero failures across the 8
+  runs + 4 twins; no instrumentation fixes needed. Highlights: all
+  twins byte-identical; 15 event types seen, all exact-schema;
+  context_merge / context_rearbitration / split never emitted
+  (as-written switch holding; split legitimately rare). Expected
+  behavior observed as expected: GC re-lock (s1 19 live contexts,
+  births/250-tick window [11,0,8,0], mixed censuses e.g. ctx 7 = 62
+  day / 35 night; s2 9 live, [8,1,0,0]); OW accumulates WITHOUT
+  merges (1-2 contexts at 1k ticks, zero merges); mule glider
+  top-concept share 0.219-0.285 (not pooled, D3 regime); mule-insight
+  8 live concepts for 8 always-attended individuals, chain median
+  150-157 / max 999 commits.
+
+R6-H-4. AUTHOR TRACE DEMOS (tmp_r6h_trace_launch.sh, launched after
+  health passed): trace-gridcreatures-s1 (400 ticks), trace-
+  gridcreatures-s7 (400), trace-objectworld-s5 (400), trace-mule-
+  insight-s1 (600); all as-written + --trace + post-run analysis.
+  Verified per run: trace.txt + TRACE-README.txt present; tick blocks
+  1..N complete with END OF TRACE running-success line (GC 0.934 /
+  0.931, OW 0.960, MI 0.833); ontology snapshots every 50 ticks (8 /
+  8 / 8 / 12). Diversity confirmed against ground truth: GC s1 spans
+  two night blocks (ticks ~107-144, ~313+; two full day-night
+  cycles); OW s5 spans 3 episodes (SCENE_CUTs at ticks 1 / 142 / 295;
+  storm-field x2 + meadow); MI shows the 8-concept stable regime with
+  per-tick curl resolutions incl. honest FAILED lines. Spot-reads of
+  all four (GC s1 night-transition tick 107, GC s7 snapshot + tick
+  201, OW s5 episode cut tick 142, MI tick 300) found no formatting
+  defects; no trace-module changes made this round.
