@@ -681,14 +681,14 @@ class Learner:
         contract: the caller encodes the change rule as a distinct
         key). Bucket width = max(Delta_f, sigma_f) on the delta channel
         (IC-F1-4, the recorded fill for spec 6.1's undefined bucket;
-        LC-15 records reuse here). Null = the committed (frozen) view's
-        smoothed transform predictive crit*St + (1-crit)*bg vs
+        R7-F-2 records reuse here). Null = the committed (frozen)
+        view's smoothed transform predictive crit*St + (1-crit)*bg vs
         background (monitors._transform_ratio -- the same scoring
         re-arbitration uses, spec 6.3); alternatives = {"background":
         0.0}, the feature-evidence convention. A type with NO transform
         on the committed view is acquisition evidence, not identity
         evidence -- skipped, mirroring the missing-edge skip above
-        (LC-16)."""
+        (R7-F-3)."""
         mon = tr.monitor
         if mon is None or frozen_view is None:
             return
