@@ -5264,3 +5264,46 @@ R7-F-6. PROBE DISCIPLINE (BUG-16). tmp_r7_monitor_probe.py refuses to
   run unless PYTHONHASHSEED=0 is exported in the PARENT environment
   (in-process assignment cannot pin the current interpreter's hash
   seed; round-6 mechanism audit item 6, BUG-16).
+
+### Tex+spec gate, round 7 (audits/tex-gate-round7.md; 2026-08-02)
+
+R7-G-1. [WAIVER CANDIDATE, major -- author to ratify or narrow] The
+  R4(b) DEDUP READING. Spec 6.1's "plus at most one further increment
+  per type when the outcome CHANGES to a delta bucket not already
+  scored this encounter" is implemented (R7-F-2) as one increment per
+  distinct unscored bucket (bounded by #buckets), NOT the strict cap
+  of one further increment per type (max 2/type/encounter), which the
+  sentence also grammatically admits (and which monitors.py update()'s
+  own docstring phrase "the one-extra-increment-on-outcome-change
+  rule" reads closer to). Codebase precedent: IC-F1-13/IC-F1-15
+  context-tier per-bucket convention, gate-passed rounds 5-6.
+  MATERIAL: monitor supply differs by roughly an order of magnitude
+  between readings (r7 smoke probes: up to 144 events/monitor vs ~2
+  per type under the strict cap); the smoke-scale fires/bifurcations
+  and every A-4 / ruling-#13 rerun conclusion are conditional on the
+  implemented reading until ruled.
+
+R7-G-2. [WAIVER CANDIDATE, minor] The R7-F-3 behavior skip rule
+  (missing committed transform of the semantic type = acquisition
+  evidence, dedup key not spent; fallback-rung assertions feed the
+  monitor once a committed transform of the type exists) fills a
+  spec-silent corner, mirroring the recorded feature missing-edge
+  skip (LC-12).
+
+R7-G-3. [restated, minor, no change] Pre-existing recorded monitor
+  conventions extend to the new behavior evidence species: challenger
+  reduced to background with shadow r = 0 (LC-12), unweighted
+  increments / no co-change counters (IC-F1-15), concept-marginal
+  strongest-transform null (MM-6).
+
+R7-G-4. [observation, reporting only] Identity monitors still receive
+  no R4(a) RELATIONSHIP-type bindings (relationship resolutions feed
+  the spec-4.2 context monitor; records omit relations per MM-13) --
+  a pre-existing reading defensible under ruling #11, recorded so it
+  is a known choice, not an oversight.
+
+R7-G-5. [bookkeeping] LC-12's round-1 sentence "Transform-outcome
+  evidence is fed by prediction.resolve" described the design, not
+  the rounds-1-6 build (BUG-14); it is true for the first time on
+  this build. R4-MG-4's starvation arithmetic is superseded by the
+  fixed evidence regime and must not be quoted against post-fix runs.
