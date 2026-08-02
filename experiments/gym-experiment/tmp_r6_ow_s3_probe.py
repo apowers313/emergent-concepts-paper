@@ -33,15 +33,22 @@ print("context: purity_resolved=%.4f eff_contexts=%d ari_vs_types=%.4f "
       "rate=%.4f" % (ci["purity_resolved"], ci["n_effective_contexts"],
                      ci["ari_vs_types_descriptive"], cm["rate"]))
 pf = cum["prediction_final_quarter"]
-print("prediction final quarter: n=%d success=%.4f expired_frac=%.4f" %
-      (pf["n_scored"], pf["success"], pf["expired_fraction"]))
-br = pf["by_rung"]
-n_scored = pf["n_scored"]
-n_bold = br.get("L1", {}).get("n", 0)
-s_bold = br.get("L1", {}).get("success", float("nan"))
-print("bold (L1) final quarter: n=%d share=%.4f success=%.4f" %
-      (n_bold, n_bold / max(1, n_scored), s_bold))
-print("by_rung FQ:", json.dumps(br))
+if pf.get("n_scored"):
+    print("prediction final quarter: n=%d success=%.4f expired_frac=%.4f" %
+          (pf["n_scored"], pf["success"], pf["expired_fraction"]))
+    br = pf["by_rung"]
+    n_scored = pf["n_scored"]
+    n_bold = br.get("L1", {}).get("n", 0)
+    s_bold = br.get("L1", {}).get("success", float("nan"))
+    print("bold (L1) final quarter: n=%d share=%.4f success=%.4f" %
+          (n_bold, n_bold / max(1, n_scored), s_bold))
+    print("by_rung FQ:", json.dumps(br))
+else:
+    print("prediction final quarter: UNOBSERVED (configured-span quarter; "
+          "see tmp_r6_ow_s3_lastq.py for observed-span quarter)")
+p = cum["prediction"]
+print("prediction cumulative: n=%d success=%.4f by_rung=%s" %
+      (p["n_scored"], p["success"], json.dumps(p["by_rung"])))
 c = cum["counts"]
 print("counts:", json.dumps(c))
 

@@ -15,6 +15,26 @@ import sys
 MOTION_CHANNELS = ("pos_x", "pos_y", "heading_cos", "heading_sin")
 
 
+def _observed_last_quarter(run_dir, last_tick):
+    """Truncation fallback (recorded choice): the analysis pins the
+    prediction 'final quarter' to the CONFIGURED span, so a truncated
+    run has n_scored = 0 there. Recompute the same aggregates over the
+    OBSERVED last quarter (tick >= last_tick - last_tick//4, the same
+    span the UNUSABILITY clause uses) with the analysis module's own
+    functions -- same pairing, same expired exclusion, same phase
+    tagging. Returns (agg, phase_split)."""
+    from src import analysis as an
+    config, events, truth = an._load_run(run_dir)
+    sigma, _, _ = an._registry_maps(config)
+    resolve = an._alias_resolver(events)
+    matches = an._join_matches(events, truth, resolve)
+    rows = an._prediction_rows(events, sigma)
+    an._tag_phase_kind(rows, matches, truth)
+    lo = last_tick - max(last_tick // 4, 1)
+    sub = [r for r in rows if r["tick"] >= lo]
+    return an._prediction_agg(sub), an._prediction_phase_split(sub)
+
+
 def main(run_dir):
     out = {"run_dir": run_dir}
 
@@ -98,6 +118,14 @@ def main(run_dir):
         "ari_vs_types_descriptive")
 
     pf = cum["prediction_final_quarter"]
+    ph = cum.get("prediction_final_quarter_phase_split") or {}
+    if pf.get("success") is None:
+        # Truncated run: configured final quarter unobserved.
+        pf, ph = _observed_last_quarter(run_dir, last_tick)
+        out["pred_quarter_note"] = (
+            "configured final quarter unobserved (truncated run); "
+            "recomputed over OBSERVED last quarter ticks %d-%d"
+            % (last_tick - max(last_tick // 4, 1), last_tick))
     out["pred_success_last_quarter"] = round(pf["success"], 4)
     rungs = pf.get("by_rung", {})
     bold_n = sum(v["n"] for k, v in rungs.items() if k in ("L1", "L2"))
@@ -109,7 +137,6 @@ def main(run_dir):
     out["bold_pred_success"] = round(bold_c / bold_n, 4) if bold_n else 0.0
 
     # --- phase-conditioned night motion rows (R6-T-2; final quarter) ---
-    ph = cum.get("prediction_final_quarter_phase_split") or {}
     rows = []
     bkpc = ph.get("by_kind_phase_channel") or {}
     for kind in sorted(bkpc):

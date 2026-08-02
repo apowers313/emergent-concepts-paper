@@ -99,7 +99,7 @@ def main():
             if t is None:
                 continue
             b = (t - 1) // 5000
-            k = e.get("event")
+            k = e.get("ev")
             if k == "novelty_won":
                 nov_blocks[b] = nov_blocks.get(b, 0) + 1
             elif k == "context_acquired":

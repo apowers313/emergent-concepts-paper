@@ -4259,6 +4259,53 @@ R6-MI-3. PROBE + SUMMARY DEFINITIONS. Certification probe =
   pred_success_last_quarter); night_motion_rows = "n/a" (single-phase
   gym "yard", R6-T-2 rendering rule).
 
+R6-MI-4. HEADLINE RUN EVIDENCE (r6-mi-20k-s2 + twin r6-mi-20k-s2-trace,
+  both complete 20000/20000; twin events.jsonl AND ontology.json
+  sha256-IDENTICAL to headline -- determinism PASS and trace-derived
+  wealth numbers valid for the headline; probe output archived at
+  runs/r6-mi-20k-s2/cert-probe.out). Certification findings, captured
+  not fixed (directive 5):
+  (a) THE KIND DOES NOT POOL in the in-view regime: 8 novelty wins at
+      tick 1 (one per always-attended individual) + 4 early redundant
+      spawns merged back by tick 1033; the surviving 8 concepts map
+      one-to-one onto the 8 individuals (~20k commits each, zero
+      cross-individual commits after the early merges). The ruling-#13
+      scenario (a POOLED parent that only monitors can split) never
+      arises: per-individual appearance offsets (2.5-5 sigma) hold
+      each concept on its individual, and with kind abstraction out of
+      scope (A-6/F2) nothing above the individual level exists to pool
+      into. Complementary to R5-S-4: rotation-absence yields
+      per-encounter concepts, in-view yields per-individual concepts;
+      neither regime produces the pooled-kind premise as written.
+  (b) MONITOR EVIDENCE STARVATION, clean certificate (A-4, ledger (i)
+      of proposals/gym-mule.md Section 3): every identity monitor
+      freezes at 3-7 deduplicated events (R4 dedup key (kind,
+      channel-type) scores each channel ONCE per chain) regardless of
+      chain length (glider chains median 739 / p90 3339 / max 6945
+      commits; longest chain 19999). Max wealth ever reached on any
+      glider chain +4.543 vs boundary 6.91; trajectories flat after
+      the first snapshots; ZERO monitor_fired / rearbitration /
+      bifurcation / rollup_fired / split in 20000 ticks. Confound-free:
+      94/94 glider chains >= 99 percent sub-kind pure, continuity
+      0.9996, one context matched 19999/19999, prediction success
+      0.909 (so the zero is not gym noise). Note the bindings were all
+      CORRECT (positive-wealth chains sit on their home concepts), so
+      zero fires is also the benign outcome here -- the structural
+      fact is that the channel CANNOT accumulate (n_events ceiling),
+      independent of binding correctness.
+  (c) GYM-VALIDITY ANOMALY, seed 2 only: the RNG-permuted appearance
+      lattice put all 3 ccw gliders at hue 0.325-0.425 and all 3 cw at
+      0.475-0.575 -- hue alone separates the sub-kinds this seed
+      (Section-5 recipe k-means k=2 within glider: sub-kind purity
+      1.000, ARI 1.000 vs the intended ~0.5). A ~1-in-10 permutation
+      accident with only 6 gliders; certification on a mule-premise-
+      clean yard needs a seed whose lattice mixes the halves (check
+      the per-individual hue table before trusting any seed).
+  (d) Post-split-vs-pooled curl comparison: N/A (no split ever
+      happened; no pooled parent ever existed). Pooled-epoch glider
+      channels: curl confirm 0.911 mean llr +1.538, hy 0.971, speed
+      0.921 -- per-individual concepts predict single-mode curl well.
+
 R6-H-4. AUTHOR TRACE DEMOS (tmp_r6h_trace_launch.sh, launched after
   health passed): trace-gridcreatures-s1 (400 ticks), trace-
   gridcreatures-s7 (400), trace-objectworld-s5 (400), trace-mule-
@@ -4275,6 +4322,79 @@ R6-H-4. AUTHOR TRACE DEMOS (tmp_r6h_trace_launch.sh, launched after
   201, OW s5 episode cut tick 142, MI tick 300) found no formatting
   defects; no trace-module changes made this round.
 
+### Round 6 (run owner: r6-gridcreatures-s1; GC 20k seed 1 headline
+### as-written run; 2026-08-02)
+
+R6-RO-GC1-1. LAUNCH. runs/r6-gridcreatures-s1, gridcreatures, 20000
+  ticks, seed 1, --config as-written (default, passed explicitly for
+  the record), launched setsid nohup per protocol on the gate-cleared
+  build (src/ mtimes verified 08:48-09:21 before launch; no src edit
+  made by this owner). Deviation from the orchestrator's verbatim
+  command line, recorded: --run-id r6-gridcreatures-s1 added so the
+  run dir matches the log name (harness default would mint a
+  timestamp-suffixed id); matches the r6h launch-script convention.
+  Completed 1..20000, coverage_complete, no truncation, ontology.json
+  dumped; src.analysis exit 0. Extraction probe:
+  tmp_r6_headline_gc_s1_extract.py.
+
+R6-RO-GC1-2. HEADLINE NUMBERS (cumulative unless noted). Concepts 12
+  for 7 true kinds (5558 distinct individuals; ratio 0.002); kind
+  purity 0.884 / inverse 0.859; kind ARI 0.680 BEATS appearance
+  k-means 0.592 (purity 0.884 vs km 0.888). Creation falling
+  (concept births/1k: 12 first window -> 1.0 last-quarter mean;
+  novelty_won 40 + bifurcation 7 total). Prediction final-quarter
+  success 0.931 (41357 scored; first quarter 0.920); bold share
+  (L1+L2 of resolved emissions) 0.9926 at success 0.9306; persistence
+  rung L6 only 307 resolutions. Channel-matched persistence baseline
+  beaten (learner 0.914 vs 0.789; won 2 / lost 0 / tied 1). Concept
+  tier counts: monitor_fired 14, rearbitration 14, bifurcation 7,
+  merge 35, split/rollup 0. Verdicts: COLLAPSE OK, FRAGMENTATION OK,
+  EXPLOSION OK, PREDICTION FAILURE OK, BASELINE OK, CONTEXT IN-SCOPE
+  OK (purity 0.762, re-match 0.392), UNUSABILITY FAIL (context
+  detector fire clause -- see next).
+
+R6-RO-GC1-3. CONTEXT RE-LOCK CAPTURED (the expected as-written
+  outcome, per the round-6 brief: data, not a problem to fix).
+  36 context births / ZERO context merges (machinery disabled per
+  R6-C-4 = spec 4.2 "no merge machinery"); 35 effective contexts for
+  4 situation labels; ctx ARI vs types 0.013 (descriptive); 32 of 35
+  committed contexts carry >= 20 commits in BOTH day and night (top
+  context censuses e.g. ctx16 965 day/154 night, ctx8 300/326) --
+  every heavy context is a day/night blob. Context monitor fires flat
+  at ~68/1k-window (1212 total; fires only reopen the 4.1 argmax,
+  which re-picks the same blobs) -- this drives the single FAIL
+  verdict (UNUSABILITY: fire rate not falling), i.e. the A-2 lock
+  face reproduced deliberately at 20k as the headline baseline.
+
+R6-RO-GC1-4. PHASE-CONDITIONED MOTION ROWS (directive 6; final
+  quarter, speed channel, from prediction_final_quarter_phase_split).
+  Patroller control: warden night 1.000 (n=28), cumulative night
+  1.000 (n=213) -- phase-independent behavior loses nothing under the
+  pooled context tier. Phase-dependent kinds: skit day 0.820 (n=344)
+  vs night 0.597 (n=1351); burrower night 0.323 (n=310; no day rows
+  -- day-static and rarely attended by saliency); snapper
+  final-quarter rows ABSENT (see R6-RO-GC1-5), cumulative night 0.634
+  (n=1106) / day 0.684 (n=38); fuzzit day 0.896 (n=6290) vs night
+  0.847 (n=177; night sleep is near-persistence). Channel level:
+  speed day 0.892 (n=6634) vs night 0.582 (n=1868). All other
+  channels are phase-flat (tint 0.998/0.995, size 0.988/0.986) --
+  the loss is specifically night MOTION for phase-dependent kinds,
+  the quantification directive 6 asked for. n_unjoined 22
+  (negligible).
+
+R6-RO-GC1-5. OBSERVATIONS FOR AUDITORS (not defects fixed). (a)
+  Snapper attention starvation: snapper attended-token counts per 5k
+  quarter are 1896/197/11/3 -- after the burrower's t12000 night
+  arrival the m_att=8 saliency slots go to other movers, so snappers
+  effectively leave the attended set; the empty snapper final-quarter
+  row is a GYM attention phenomenon, not a learner regression (use
+  the cumulative row). (b) Throughput fell 41.8 -> 3.7 ticks/s across
+  the run from EXTERNAL box contention (up to 17 concurrent sibling
+  harness processes); learner matching cost stayed flat (mean
+  candidates scored 13.2-17.7 per window, no trend) -- do not read
+  the timing file as an unusability signal. (c) window pred success
+  stable 0.914-0.943 across all 20 windows.
+
 ### Headline runner: r6-objectworld-s2 (objectworld 20k seed 2,
 ### as-written; probe tmp_r6_ow_s2_summary.py; 2026-08-02)
 
@@ -4287,6 +4407,21 @@ R6-OW2-1. LAUNCH. Command as directed (setsid nohup python3 -m
   and gym_seed = harness_seed = 2. Launched on the gate-pass build
   (src/ mtimes 2026-08-02 08:48-09:21, unchanged; no src edit made by
   this runner, so the R6-G-1 clearance stands).
+
+R6-OW2-1b. PACE-CAP TRUNCATION (recorded outcome, not a defect). The
+  run hit the round-6 3-hour pace cap at tick 10645 of 20000
+  (launched 09:45:33, SIGTERM at 12:45:50 per the cap; the BUG-5
+  handler dumped ontology.json cleanly, "harness_truncated_at_tick":
+  10645; analysis run post-hoc, coverage-gated verdicts carry RUN
+  INCOMPLETE). Cause is the honest as-written cost trajectory, not a
+  hang: per-1000-tick throughput 9.33 -> 2.81 -> 1.56 -> 1.79 ->
+  1.10 -> 0.78 -> 0.83 -> 0.81 -> 0.60 -> 0.55 t/s while mean
+  candidates scored grew 35.9 -> 333.8 (live concepts 48 -> 331;
+  individual-resampling world, no abstraction tier in scope -- the
+  A-6 family), with 10-18 sibling headline runs sharing the box.
+  EXPLOSION and PREDICTION FAILURE clauses are therefore
+  INSUFFICIENT DATA by the BUG-4 gating; observed-span trends are
+  reported instead.
 
 R6-OW2-2. SUMMARY-PROBE CHOICES (tmp_r6_ow_s2_summary.py, adapted
   from tmp_r3_ow20k_s2_summary.py; extraction is metrics.jsonl-first
@@ -4308,3 +4443,571 @@ R6-OW2-2. SUMMARY-PROBE CHOICES (tmp_r6_ow_s2_summary.py, adapted
       ("merge"/"bifurcation"/"monitor_fired"); context_merge is
       structurally zero in as-written (R6-C-4) and is reported
       separately as confirmation, not folded into merges.
+  (d) TRUNCATION FALLBACK (added after the pace-cap truncation): the
+      analysis pins prediction quarters to the CONFIGURED span, so a
+      truncated run reads n_scored = 0 there; the probe recomputes
+      the same aggregates (src.analysis's own _prediction_rows /
+      _prediction_agg / _prediction_phase_split, same expired
+      exclusion and phase tagging) over the OBSERVED last quarter
+      (tick >= last_tick - last_tick//4, the span the UNUSABILITY
+      clause already uses), and records that substitution in the
+      output ("pred_quarter_note"). No new tolerance or threshold.
+
+### Headline runner: r6-gridcreatures-s2 (gridcreatures 20k seed 2,
+### as-written; probe tmp_r6_gc20k_s2_extract.py; 2026-08-02)
+
+R6-GC2-1. LAUNCH. Command as directed (setsid nohup python3 -m
+  src.harness --gym gridcreatures --ticks 20000 --seed 2) plus
+  explicit --run-id r6-gridcreatures-s2 and explicit --config
+  as-written (the default, stated on the command line so config.json
+  and the launch line agree without inference; same convention as
+  R6-OW2-1). Launched on the gate-pass build (no src/ edit by this
+  runner; R6-G-1 clearance stands). Completed 20000/20000, ontology
+  dumped, zero tracebacks; src.analysis exit 0.
+
+R6-GC2-2. SUMMARY-PROBE CHOICES (tmp_r6_gc20k_s2_extract.py;
+  metrics.jsonl-first, cumulative row):
+  (a) bold_pred_share/success = rung L1 ONLY (the exact (C,K)-keyed
+      bold transform argmax; L2+ are already the fallback ladder),
+      FINAL QUARTER (prediction_final_quarter.by_rung), matching the
+      R6-MI-3 convention and the pred_success_last_quarter window.
+      Cumulative L1 numbers are also recorded in the summary text for
+      comparison with the round-3 style. (Note: R6-OW2-2(a) uses
+      L1+L2 for OW; the GC and MI probes use L1-only -- divergence is
+      recorded, both defined, auditors can reconcile from by_rung.)
+  (b) night_motion_rows = the directive-6 point of this run: GC
+      motion channel = speed (the only per-creature motion channel in
+      the GC extractor set); rows are final-quarter
+      by_kind_phase_channel speed successes, night vs day, for the
+      phase-dependent kinds (snapper night-active, burrower
+      night-active late arrival, skit dusk/night-shifted, fuzzit
+      day-active) plus the warden patroller control. The warden has
+      NO speed rows in the final quarter (its speed is constant on
+      the patrol ring, so speed deltas expire under IC-18 /
+      quantization); its phase-flat tint row (0.989 night n=527 /
+      1.000 day n=46) is reported as the control instead, recorded
+      honestly rather than substituting a synthetic control.
+  (c) concept_count/context_count = final_n_concepts/final_n_contexts
+      from the cumulative metrics row (12/44). The FRAGMENTATION
+      verdict line says "11 concepts" (concepts observed in matching
+      vs live-at-dump counting difference); discrepancy recorded as
+      an anomaly, not silently reconciled.
+
+### Headline runner: r6-gridcreatures-s3 (gridcreatures 20k seed 3,
+### as-written; probe tmp_r6_s3_extract.py; 2026-08-02)
+
+R6-GC3-1. LAUNCH. Command exactly as directed (setsid nohup python3
+  -m src.harness --gym gridcreatures --ticks 20000 --seed 3 >
+  runs/r6-gridcreatures-s3.log), with NO --run-id (the directive's
+  literal line), so the harness auto-named the run dir:
+  runs/gridcreatures-s3-t20000-20260802-094502 (mapping recorded here
+  and in runs/r6-gridcreatures-s3.log, whose last line is the run
+  dir). --config not passed = as-written default; config.json records
+  config_mode "as-written" at both levels (verified before
+  completion). Launched on the gate-pass build (src/ mtimes 08:48-
+  09:21 unchanged; no src/ edit by this runner; R6-G-1 clearance
+  stands). Completed 20000/20000, coverage_complete true, ontology
+  dumped, zero tracebacks; src.analysis exit 0 (log
+  runs/r6-gridcreatures-s3.analysis.log). Wall clock ~28 min under
+  ~10 concurrent sibling harness processes (throughput ~50 -> ~7.5
+  t/s over the run; mean candidates scored stayed 13.6-18.2 per
+  window, so UNUSABILITY's matching-cost clause is unaffected;
+  wall-clock attribution is confounded by the parallel load and is
+  NOT recorded as a defect).
+
+R6-GC3-2. SUMMARY-PROBE CHOICES (tmp_r6_s3_extract.py, metrics.jsonl
+  cumulative row; phase census probe run inline, reading truth
+  context_label + events context_matched only):
+  (a) bold_pred_share/success reported as rung L1 ONLY, FINAL QUARTER
+      (share 36543/38776 = 0.942, success 0.936), matching the GC/MI
+      probe convention R6-GC2-2(a)/R6-MI-3. L1+L2 numbers for
+      reconciliation with the OW convention: share 0.991, success
+      0.938. Full by_rung: L1 n=36543 0.9363 / L2 n=1900 0.9811 /
+      L6 n=333 0.9640.
+  (b) night_motion_rows = directive-6 rows: final-quarter
+      by_kind_phase_channel SPEED successes night vs day for the
+      phase-dependent kinds + warden patroller control. Unlike seed 2
+      (R6-GC2-2(b)), seed 3's warden DOES carry final-quarter speed
+      rows (day n=2 1.000, night n=9 1.000), so the control is
+      reported on speed directly.
+  (c) concept_count/context_count = final_n_concepts/
+      final_n_contexts (13/33) from the cumulative row.
+  (d) context_purity = context_inscope purity_resolved (= the
+      context_matching purity 0.754); the descriptive ctx-ARI-vs-
+      types 0.012 is quoted in the verdict line, not as the headline
+      context number (R5-A-8 in-scope criterion).
+
+R6-GC3-3. HEADLINE RESULT (theory-as-written, GC 20k seed 3). Verdict
+  lines verbatim in the structured summary; substance:
+  - Concept spine healthy: 13 concepts / 7 true kinds, purity 0.805,
+    inverse purity 0.853, kind ARI 0.511; COLLAPSE/FRAGMENTATION/
+    EXPLOSION/PREDICTION/UNUSABILITY all OK; creation falling (4.2 ->
+    2.4 per 1k window); 30 concept monitor fires, 30 re-arbitrations,
+    11 bifurcations, 43 merges; prediction final quarter 0.939 with
+    beats-persistence on 3/3 moving channels won-or-tied (won 2,
+    tied 1).
+  - BASELINE NOT BEATEN: FAIL -- kind ARI 0.511 <= appearance k-means
+    0.588 (the as-written record; round-3 prototype evidence beating
+    k-means used mechanisms now prototype-gated).
+  - CONTEXT TIER = THE EXPECTED AS-WRITTEN RE-LOCK/ACCUMULATION FACE,
+    reproduced deliberately as the headline baseline: 33 contexts for
+    4 situation types, zero context merges (spec: no merge machinery),
+    ctx ARI vs types 0.012, day/night MIXED censuses on every heavy
+    context (e.g. ctx 13 = 936 day / 296 night; ctx 21 = 1108/109;
+    ctx 7 = 769/328; best night skew ctx 23 = 160 night / 8 day in
+    the final quarter -- no clean night context ever stabilizes);
+    context births NOT monotone-falling (windows [10,5,0,4,0,0,3,2,0,
+    2,0,0,0,0,0,6,0,0,1,0]; a 6-birth burst at window 16); 1356
+    context monitor fires that only reopen the argmax (as-written
+    4.2 firing semantics).
+  - DIRECTIVE-6 QUANTIFICATION (what night motion prediction loses
+    under the pooled/locked context tier; final quarter, speed):
+    channel-level speed day 0.900 (n=5414) vs night 0.676 (n=1676) =
+    -0.224 night loss. Per kind: snapper night 0.621 (n=927) [day
+    0.618 n=34 -- snappers barely move by day; both phases equally
+    unpredicted]; burrower night 0.312 (n=141) [no day speed rows;
+    worst kind]; skit night 0.839 (n=554) vs day 0.944 (n=197);
+    fuzzit night 0.881 (n=42) vs day 0.900 (n=5181); CONTROL warden
+    night 1.000 (n=9) / day 1.000 (n=2), and warden's other channels
+    are phase-flat (night limbs 0.991 n=234, size 0.986 n=214) --
+    the phase-dependent kinds carry the loss, the patroller does not.
+  - Invention policing on the artifact: zero context_rearbitration,
+    zero context_merge, zero scene/scene_delta edge acquisitions in
+    events.jsonl (as-written switch held for this run).
+  - Minor bookkeeping anomalies: phase-split n_unjoined 35 (of ~39k
+    final-quarter rows); match_committed 99955 vs 100000 predictions
+    emitted (attention slots on empty cells); no NaN/Inf seen by
+    analysis (exit 0 with all verdict lines rendered).
+
+### Headline runner: mule-insight 20k seed 1 (THE ruling-#13
+### certification run, as-written; probes tmp_r6_mi_headline_probe.py,
+### tmp_r6_mi_wealth_replay.py; 2026-08-02)
+
+R6-MI-1. RUN IDENTITY. Launched exactly as briefed (setsid nohup
+  python3 -m src.harness --gym mule-insight --ticks 20000 --seed 1,
+  console log runs/r6-mule-insight-s1.log); no --run-id was given, so
+  the artifacts live under the harness auto id
+  runs/mule-insight-s1-t20000-20260802-094516 (config.json records
+  config_mode as-written at both levels; gym_seed = harness_seed = 1).
+  Completed 20000/20000 ticks; src/ mtimes still inside the round-6
+  gate window (08:48-09:21), so the pass-1 gate clearance covers this
+  run. src.analysis ran post-hoc (console
+  runs/mule-insight-s1-t20000-20260802-094516.analysis.log).
+
+R6-MI-2. WEALTH-TRAJECTORY REPLAY (round-5 monkey-patch-replay
+  precedent). Identity-monitor wealth is not logged per event by the
+  harness, and the brief requires trajectories, so
+  tmp_r6_mi_wealth_replay.py re-runs the identical CLI with PURE
+  LOGGING patches (IdentityMonitor.__init__/update wrapped to append
+  every wealth event to runs/r6-mi-wealth-replay-s1/wealth.jsonl;
+  Learner.tick wrapped only to count ticks; PYTHONHASHSEED pinned
+  before import so harness.main does not re-exec away the patches).
+  NON-INTERFERENCE PROOF: replay events.jsonl is sha256-IDENTICAL to
+  the headline run (b86dda05...) over all 20k ticks. Known residual,
+  recorded honestly: ontology.json differs in exactly two W_C floats
+  at the last ulp (concept 4: ...5622 vs ...5608; concept 5 likewise,
+  ~1e-15 relative) -- events byte-identical, no conclusion touches
+  the 15th digit, treated as an instrumentation-frame float artifact.
+
+R6-MI-3. PROBE CONVENTIONS (tmp_r6_mi_headline_probe.py). (i) Epochs
+  for the pooled-vs-split curl comparison are defined by the first
+  bifurcation/split event tick; with zero such events the whole run
+  is the (per-individual) epoch and the post-split row is honestly
+  empty. (ii) The proposal Section 5 appearance-columns k-means
+  (hue,size,shape; k=2 within gliders; numpy, seed 0) reports
+  sub-kind purity 0.672 -- NOT evidence the split is
+  appearance-visible: with 6 lattice individuals in 2 clusters the
+  chance majority is ~2/3 (cluster-level assignment of 3+3 sub-kinds),
+  vs 1.000 when clustering actually separates; recorded so auditors
+  do not misread 0.672 as signal. (iii) Chain->object join is the
+  r5s convention (truth token idx join, alias-resolved concepts).
+
+R6-MI-4. HEADLINE EVIDENCE (the ruling-#13 monitor chain; full
+  numbers in the probe log runs/mule-insight-s1-*.probe.log and the
+  round-6 report):
+  (a) CHAINS: glider 118 chains / 6 individuals, commits median 437 /
+      p90 2421 / max 8719; sub-kind purity 1.0000 on EVERY glider
+      chain (min 1.0); pulser chain unbroken 19999 commits.
+  (b) POOLING PREMISE FAILS: all 8 individuals win novelty in the
+      tick-1 snapshot against the empty ontology (6 glider concepts
+      born simultaneously, sub-kind- and INDIVIDUAL-pure at birth);
+      one near-spawn duplicate (concept 9, t17) is the run's ONLY
+      merge (lambda -5.08); thereafter 8 per-individual concepts,
+      zero cross-individual merges in 20k ticks (R5-S-4(b)
+      record-Lambda family, reproduced in-view). The pooled-kind
+      premise of the certification never forms; matching ARI vs the
+      3 true kinds is 0.178 at purity 1.000 (FRAGMENTATION FAIL =
+      the honest per-individual readout; kind recovery is the
+      out-of-scope abstraction tier, A-6/F2 closure).
+  (c) MONITOR STARVATION (ledger (i) of proposals/gym-mule.md
+      CONFIRMED at scale): 259 monitors, median 7 wealth events per
+      monitor REGARDLESS of chain length (glider: 774 events over
+      119993 commits = 0.0065/commit; dedup key (kind,ftype) caps
+      each channel at one event); only 29/1754 events occur after
+      the birth tick (episode-commit top-ups at t~501); W flat
+      thereafter; W_final median glider -5.42 / drifter -8.83 /
+      pulser -8.59; 8/259 monitors end W>0.
+  (d) FIRES: ZERO monitor_fired / rearbitration / bifurcation /
+      split / rollup_fired in 20000 ticks (boundary 6.908, valence
+      0). Closest approach: rebind chain 189 (t13650, concept 4) got
+      a single +7.8-nat curl event (intra-tick W peak 7.805 > 6.908)
+      and was pulled back to +4.775 by same-tick appearance evidence
+      BEFORE the end-of-tick serial boundary check (spec 2.8/6.3) --
+      the one boundary crossing the run produced never fired. All
+      other peaks <= 6.53. Rollup W_C at dump: -1.31..+1.52 (the
+      in-view trade-off recorded in gym-mule.md Section 8: encounters
+      never complete, the 6.5 cross-encounter channel is quiet).
+  (e) CURL PREDICTION: no split epoch exists; the per-individual
+      regime is already unimodal-per-concept -- glider curl confirm
+      0.919 (last quarter 0.924), mean llr_vs_background 1.57 nats.
+      The ruling-#13 pooled-vs-split comparison is UNAVAILABLE
+      because its premise (a pooled kind) never forms as-written.
+  CLASSIFICATION (directive 5): captured as theory-as-written
+  outcomes, not remediated -- (b) acquisition individuates
+  simultaneous same-kind first encounters and record-Lambda merges
+  never pool them (author-facing, R5-S-4 family); (c)+(d) the A-4
+  monitor evidence channel (feature/absence-vs-background, per-chain
+  dedup) discards effectively all of the ~0.5-1.6 nats/tick sub-kind
+  signal the gym supplies (ledger (iii)); ruling-#13's bifurcation
+  path is structurally unreachable in this regime.
+
+### Run owner: mule 20k seed 1 HEADLINE as-written (r6-mule-20k-s1;
+### probe tmp_r6_mule_reencounter.py; 2026-08-02)
+
+R6-MU-1. LAUNCH AND BUILD. Headline theory-as-written run per the
+  round-6 brief: --gym mule --ticks 20000 --seed 1 --config default
+  (as-written; config.json records config_mode as-written at both
+  levels), --run-id r6-mule-20k-s1 added to the directed command so
+  the run dir is deterministic (console log at the directed path
+  runs/r6-mule-s1.log). No src/ change of any kind (gate R6-G-1
+  clearance stands). Run completed all 20000 ticks; analysis exit 0.
+  As-written invariants verified in-stream: edge_acquired kinds =
+  {feature 46, relation 163, rung 24} (zero scene/scene_delta), zero
+  context_rearbitration, zero context_merge events.
+
+R6-MU-2. RE-ENCOUNTER PROBE (tmp_r6_mule_reencounter.py, read-only).
+  Derives per-individual encounters as contiguous attended spans from
+  truth.jsonl, joins match_committed/novelty_won through token idx,
+  alias-resolves concepts through the dump, and reports novelty wins
+  per re-encounter (encounter index >= 2), duplicate concepts per
+  individual, live-concept composition, and novelty rate per 1000
+  ticks. Validated first on r6h-mule-1000-s1 (11 wins, 0/3
+  re-encounter novelty -- consistent with that run's known censuses).
+
+R6-MU-3. HEADLINE FINDING -- THE R5-S-4 CATASTROPHIC REGIME DOES NOT
+  REPRODUCE AT 20K ON THE AS-WRITTEN BUILD. 167 encounters / 155
+  re-encounters over 12 individuals: novelty wins total 18 = 11 in
+  the first 1000 ticks (first encounters of 10 objects; 1 same-tick
+  extra spawn merged back at t20) + 7 in re-encounters. Re-encounter
+  novelty rate 0.045 (7/155); 148/155 re-encounters re-match with
+  ZERO novelty. All 7 re-encounter wins are gliders, confined to
+  ticks 12079-13876 (encounter 9-10 of the affected individuals):
+  raw concepts 14,15 (merged back into 4 at t12079/12148), 17,18
+  (merged into 12 at t13203/13237), 19 (merged into 6 at t14000),
+  16 and 20 (survive live). Novelty per 1000-tick window:
+  11,0,0,0,0,0,0,0,0,0,0,0,3,4,0,0,0,0,0,0 -- creation rate last
+  quarter 0.000 (EXPLOSION verdict OK, ratio 0.917 vs individuals).
+  So re-encounter recall MOSTLY WORKS at this horizon; the failure
+  face that persists is DUPLICATE CONCEPTS: gliders hold 3-4 live
+  concepts each (concepts 4, 5, 20 committed by all six gliders,
+  cw+ccw MIXED 3+3 each; 6, 12, 16 are 1-2-individual), drifters
+  share {7, 8, 11} (each ~90 percent one individual), pulsers 1-2;
+  mean distinct live concepts per individual 3.08; glider
+  top-resolved-concept share 0.380 (r6h at 1k: 0.219-0.285; r5s
+  1500-tick prototype build: 0.198; calibration premise: ~1.0).
+  Kind ARI 0.352 vs 3 true kinds with matching purity 1.000 (every
+  concept kind-pure) -- fragmentation across, never between, kinds.
+
+R6-MU-4. RULING-#13 PREMISE STATUS. The hidden cw/ccw split never
+  bifurcates: the single bifurcation (t710, concept 2 -> 12) is an
+  early track-level event, and the three heavy glider concepts stay
+  mixed 3 cw + 3 ccw to dump. The certification instrument's premise
+  (one pooled kind concept re-matched across encounters) is still
+  unavailable as-written -- not by per-encounter churn (that face
+  healed at 20k) but by stable 3-4-way kind fragmentation (D3 family).
+
+R6-MU-5. ANOMALY (structural-unusability family, CAPTURED per
+  directive 5, not fixed): THROUGHPUT DECAYS 19.78 -> 2.24 t/s
+  (~9x, timing.jsonl) while matching cost stays flat (mean 19.3-21.0
+  candidates/commit every 2k window) and event volume stays flat
+  (~56k/2k window). Driver located in the dump: TRANSFORM RIVALS
+  ACCUMULATE WITHOUT BOUND under (C,K)-keyed #N rival slots --
+  39,704 transform entries across the 11 live concepts, concentrated
+  on the drifter concepts (7: 11,314; 8: 10,848; 11: 12,545 keys
+  like '1|curl#N'), i.e. the wide unimodal drifter curl
+  (N(0, ~0.19)) defeats its incumbent transform repeatedly and
+  transform_acquired runs at ~2/tick forever (4.0-4.4k per 2k
+  window, flat). The spec has no transform consolidation/pruning
+  mechanism; per-tick transform selection cost grows linearly in
+  acquired rivals. The UNUSABILITY verdict clause (monitor fires +
+  matching cost + context re-match) does not see this cost and reads
+  OK -- an analysis blind spot to record for the auditors, same
+  class as the round-3 UNUSABILITY-clause note.
+
+R6-MU-6. REMAINING NUMBERS FOR THE ROUND REPORT. Prediction final
+  quarter: success 0.824, n 61,626, ALL rung L1 (bold share 1.000;
+  cumulative bold share 0.931 at 0.773, persistence rung L6 0.999 on
+  its early 14,133); per-channel final quarter: curl 0.636 (the
+  designed ambiguous channel), hue 0.990, hx 0.968, hy 0.943;
+  channel-matched persistence baseline: learner 0.792 vs 0.593, won
+  3 / lost 0. Context tier exactly as the gym intends: 1 context
+  born t1, matched as itself for 19,999 ticks, in-scope purity
+  1.000, context monitor fired 68 times with reopen-only semantics
+  and zero side effects. Concept monitors: 10 fires -> 10
+  re-arbitrations (9 reassign / 1 bifurcate), 1 rollup (t6626,
+  concept 2, absorbed by merge same tick); 9 merges total. Tracking:
+  continuity 0.998, chain purity 0.802, 686 chains, commits median
+  77 / p90 745 / max 3500. FRAGMENTATION verdict FAIL (11 concepts /
+  3 kinds at purity 1.000) is the F2-closure out-of-scope reported
+  phenomenon (individuals vs kinds); BASELINE NOT BEATEN vs the
+  built-in all-truth-channel k-means (ARI 1.000) is by construction
+  of the gym (noiseless curl separates kinds/halves; the
+  mule-specific claim uses the appearance-columns recipe,
+  gym-mule.md Section 5).
+
+### Run owner: r6-objectworld-s1 (HEADLINE as-written; OW 20k seed 1;
+### 2026-08-02)
+
+R6-OW1-1. LAUNCH: setsid nohup python3 -m src.harness --gym objectworld
+  --ticks 20000 --seed 1 --config as-written --run-id r6-objectworld-s1
+  at 09:44:58 on the gate-cleared build (src/ mtimes 08:48-09:21,
+  unchanged; R6-G-1 gate still closed). --run-id added to the brief's
+  command so the run directory is predictable; --config as-written
+  passed explicitly even though it is the default, so config.json's
+  double recording is visibly intentional.
+
+R6-OW1-2. 3-HOUR PACE CAP TRUNCATION (recorded choice): the round-6
+  brief imposes a 3-hour pace cap. At 12:44:34 (2h59m) the run was at
+  tick ~13000 of 20000 with window throughput collapsed to 0.44
+  ticks/sec, so the run was stopped by SIGTERM (the BUG-5 clean
+  truncation path: harness caught signal 15 at tick 13012, wrote the
+  truncation marker into ontology.json, and dumped all artifacts;
+  analysis renders with the RUN INCOMPLETE banner and coverage-gated
+  verdicts). Note the kill was sent by PID after a pkill-by-pattern
+  was denied; the pgrep pattern also matched the run-owner's own
+  watch shells, which were TERMed harmlessly.
+
+R6-OW1-3. TIMING CONFOUND (honest recording): windows 1-8 ran against
+  7-17 sibling harness processes (other round-6 run owners; load ~12
+  on 24 cores), so early window throughput mixes contention with
+  intrinsic cost (window 6 rebounded to 4.66 t/s when load fell).
+  Late windows (9-13: 0.44-1.0 t/s at load ~5) are dominated by
+  intrinsic cost: mean candidates scored grows linearly with live
+  concepts (41.3 -> 422.3 over 13 windows, 414 live concepts), the
+  as-written linear-scan matching cost the UNUSABILITY verdict FAILs
+  on. This is the theory-as-written cost trajectory the round-6 brief
+  asked to be reported, not fixed.
+
+R6-OW1-4. EXPECTED-FINDING CORRECTION (data vs expectation): the brief
+  expected "context accumulation without merges" in OW. NOT observed
+  at this seed/scale: only 3 contexts born in 13012 ticks (2 in window
+  0, 1 in window 4), zero context merges (as-written has no machinery),
+  context monitor fired 289 times with zero side effects beyond
+  reopening the argmax (R6-C-2 semantics). The as-written OW context
+  tier shows the LOCK/pooling face (3 effective contexts / 6 situation
+  labels, in-scope purity 0.232, re-match consistency 0.935), i.e. the
+  A-2 lock face, matching the r6h-1000 healths (1-2 contexts) -- the
+  round-3 OW context explosion (392-397) was driven by the F1-A
+  detector birth route, which is prototype-only this round.
+
+R6-OW1-5. LAST-QUARTER METRIC (recorded choice): the report's
+  final-quarter prediction rows are n/a (final quarter of the
+  CONFIGURED span unobserved). For the run summary, "last quarter" =
+  last quarter of the OBSERVED span, pooled over full windows with
+  tick_lo >= 10001 (ticks 10001-13012): success 0.9751 over 41610
+  scored channels. Bold share/success use the round-2/3 audit
+  convention (bold = non-persistence rungs L1+L2): share 0.259,
+  success 0.880 (L1 0.879 n=47672, L2 0.976 n=667, L6 0.999 n=137967).
+
+R6-OW1-6. HEADLINE NUMBERS (cumulative over ticks 1-13012, from
+  metrics.jsonl/report.md): 414 live concepts / 13 true kinds / 956
+  distinct individuals attended (ratio 0.433; observed creation rate
+  falling 49.3 -> 15.7 per window; EXPLOSION verdict INSUFFICIENT DATA
+  by coverage gate); COLLAPSE OK (top share 0.065); FRAGMENTATION FAIL
+  (purity 0.843, inverse purity 0.232, 384 clusters used) -- the
+  reported-phenomenon face (kind consolidation = out-of-scope
+  abstraction per F2 closure); learner beats appearance baselines
+  (purity 0.843 vs k-means 0.319; ARI 0.161 vs 0.065); prediction
+  cumulative 0.968 over 186306 scored channels; monitors: 292 fires,
+  292 re-arbitrations, 57 bifurcations, 61 merges, 9 splits, 38
+  rollups; tracking continuity 0.970, chain purity 0.947. Phase-
+  conditioned rows (directive 6, cumulative): position channels hold
+  0.9-1.0 in every phase, heading channels collapse where phase-
+  dependent kinds live (heading_cos hatchery 0.292 / meadow 0.368 vs
+  pond 0.946; heading_sin hatchery 0.287 / meadow 0.343 vs pond
+  0.935; per-kind: hatchling/hatchery heading_cos 0.292, grazer/meadow
+  heading_cos 0.328 vs grazer/night 0.673) -- quantifying what pooled
+  contexts cost on direction prediction exactly as the directive
+  intended.
+
+### Run owner: r6-objectworld-s3 (HEADLINE as-written; OW 20k seed 3;
+### 2026-08-02)
+
+R6-OW3-1. LAUNCH. Exactly the briefed command plus --run-id
+  r6-objectworld-s3 (smallest filling: the auto run-id would be
+  timestamped and would not match the briefed log name
+  runs/r6-objectworld-s3.log; no behavioral flag differs). Build =
+  the round-6 gate-cleared tree (src/ mtimes 08:48-09:21 verified
+  unchanged immediately before launch). config.json records
+  config_mode "as-written" at both levels.
+
+R6-OW3-2. 3-HOUR PACE CAP ENFORCED BY WATCHDOG. Launch 09:44:45; a
+  setsid watchdog (runs/r6-objectworld-s3.watchdog.log) sent SIGTERM
+  at 12:40:29; the BUG-5 handler dumped a clean truncated ontology
+  ("run interrupted by signal 15 at tick 11580"). completed_ticks =
+  11580 of 20000; analysis run post-hoc (src.analysis; report.md +
+  metrics.jsonl in the run dir). Truncation is ITSELF the round-6
+  cost finding, not an accident: throughput fell 7.69 -> 0.42-1.0
+  ticks/sec (timing.jsonl per 1000-tick window) as mean candidates
+  scored per tick grew 56.1 -> 493.5, tracking the concept count
+  (81 -> 496) -- the as-written linear-scan matching cost in an
+  individual-resampling world (A-6 family; UNUSABILITY verdict FAIL:
+  monitor fires 87 last window vs 8.667 first-quarter mean,
+  candidates growing). TIMING CONFOUND (same as R6-OW1-3): the whole
+  run shared the host with the other round-6 headline runs (launched
+  together ~09:44-09:45, each 3h-capped), so absolute t/s mixes
+  contention with intrinsic cost -- the window-pace rebounds (w5
+  2.96, w7 2.63 between 1.0-1.5 windows) are load artifacts; the
+  monotone candidate growth 56 -> 493 is load-independent and is the
+  intrinsic cost quantity.
+
+R6-OW3-3. OBSERVED-SPAN LAST QUARTER (recorded definition, probe
+  tmp_r6_ow_s3_lastq.py). analysis.py defines the final quarter
+  against the CONFIGURED span (15001-20000, unobserved here), so
+  PREDICTION/EXPLOSION verdicts are honestly INSUFFICIENT DATA. The
+  run-owner summary therefore computes the same statistics over
+  ticks 8686-11580 (last quarter of the observed span), with the
+  trace.py join conventions (resolution at t pairs the chain's
+  emission at t-1; success excludes expired per IC-18; phase = truth
+  label segment before "-" at the emission tick; kind joined through
+  the chain's match_committed token at the emission tick): scored
+  45154, success 0.9688, expired_frac 0.2227. Bold uses the
+  round-2/3 audit convention for cross-run consistency (bold =
+  non-persistence rungs L1+L2, per R6-OW1-5): share 0.1973 of
+  scored, success 0.8487 (L1 n=8755 s=0.8466; L2 n=156 s=0.9679;
+  L6 persistence n=36243 s=0.9983).
+
+R6-OW3-4. HEADLINE NUMBERS (cumulative over ticks 1-11580).
+  Concepts 496 final / 826 distinct individuals attended (ratio
+  0.600 -- no in-scope explosion; OD-1 denominator; creation
+  last-quarter mean 41.3 vs first-quarter 50.0 per window, slowly
+  falling, never approaching zero in a resampling world); matching
+  purity 0.9013, inverse purity 0.1505, ARI 0.0947 vs appearance
+  k-means ARI 0.0701 (learner above baseline; both low -- kind
+  recovery is the out-of-scope abstraction tier, F2 closure;
+  FRAGMENTATION FAIL = 441 clusters / 12 kinds is the reported
+  phenomenon). Counts: novelty_won 418, monitor_fired 706 (100%
+  rearbitrated: 116 bifurcate, splits 13, rollups 138), concept
+  merges 176, context_monitor_fired 298, context births 3,
+  context_merge 0 (machinery disabled as-written, R6-C-4).
+
+R6-OW3-5. CONTEXT-TIER FINDING (the round-6 expected-behavior slot).
+  The briefed expectation was "context accumulation without merges";
+  seed 3 instead shows the LOCK face: 3 context births total (2 in
+  windows 0-1, 1 in window 5), zero merges, and in the observed last
+  quarter 100% of the 2895 context commits go to a single context
+  (ctx 3) -- one blob covering 6 situation types. In-scope context
+  purity 0.263 (windows 0.408 -> 0.329, falling; CONTEXT IN-SCOPE
+  FAIL); descriptive ctx-ARI-vs-types 0.027; re-match consistency
+  0.925 is trivially high under a single-blob assignment. The spec
+  4.2 monitor fired ~21/window flat (298 total) and, as written,
+  only reopens the 4.1 argmax -- the reopened argmax re-elects the
+  blob every time (same quantity that locked GC round 1; A-2 lock
+  face, now on the honest ledger with detector births disabled).
+  CONSISTENT ACROSS SEEDS: r6-objectworld-s1 reports the same
+  correction (R6-OW1-4: 3 births / zero merges / lock-pooling face);
+  the briefed "accumulation" expectation traced to the round-3 OW
+  context explosion, which was driven by the prototype-only F1-A
+  detector birth route. Captured as evidence for the follow-up
+  report, not fixed by design (directive 5).
+
+R6-OW3-6. NIGHT/PHASE-CONDITIONED MOTION (directive 6; observed last
+  quarter, motion channels pos_x/pos_y/speed/heading_cos/heading_sin
+  pooled): night rows -- bush 1.000 (n=1067), glower 1.000 (1180),
+  frostling 1.000 (319), grazer 0.846 (246); phase-dependent losses
+  under the single pooled context -- grazer meadow 0.474 (814),
+  hatchling hatchery 0.381 (536), mimic meadow 0.515 (33), darter
+  pond 0.847 (2245); channel view: heading_cos hatchery 0.274 /
+  meadow 0.447 vs pond 0.974; heading_sin hatchery 0.263 / meadow
+  0.411 vs pond 0.954 -- direction channels for phase-dependent
+  kinds are the concrete cost of the locked context tier.
+
+R6-OW3-7. HYGIENE. Zero errors/warnings in run and analysis logs
+  besides the intended SIGTERM line; zero NaN/Inf in metrics; all
+  12 observed windows render; ontology dump well-formed (3 live
+  contexts, relationships registry populated). Probes:
+  tmp_r6_ow_s3_probe.py (headline + trajectory + dump detail),
+  tmp_r6_ow_s3_lastq.py (observed-quarter definitions above).
+
+
+### Round 6 (run owner: headline gridcreatures 50k seed 4; 2026-08-02)
+
+R6-GC4-1. RUN IDENTITY. Run id r6-gridcreatures-s4
+  (runs/r6-gridcreatures-s4), --config as-written by default
+  (config_mode "as-written" recorded at both config.json levels).
+  Command: setsid nohup python3 -m src.harness --gym gridcreatures
+  --ticks 50000 --seed 4 --run-id r6-gridcreatures-s4 (detached;
+  console log runs/r6-gridcreatures-s4.log). --run-id added to the
+  brief's command so the run dir is predictable rather than
+  timestamped (prior-round convention; only reporting affected).
+  COMPLETED 50000/50000; wall 9980 s (2.77 h), under the round's
+  3-hour pace cap with no truncation needed. Analysis run separately
+  (runs/r6-gridcreatures-s4-analysis.log); probe
+  tmp_r6_gc50ks4_probe.py (reporting only; conventions inherited from
+  R3-GC4-2 / RO-GC3-3: bold = rungs L1+L2 over scored channels from
+  the cumulative by_rung block; quarters from the analysis
+  prediction_first/final_quarter blocks; per-5k trend counts from
+  events.jsonl "ev" tags).
+
+R6-GC4-2. HEADLINE NUMBERS (all seven arch-3.4 verdicts OK). Concepts
+  9 / 7 true kinds, purity 0.887, kind ARI 0.684 BEATS appearance
+  k-means 0.581 (nearest-centroid 0.720 still above); novelty_won 55
+  total per-5k [15,4,5,7,3,4,4,4,4,5] (falling then ~4/5k floor;
+  fuzzit CATCH-respawn ids keep the channel alive); merges 59,
+  concept monitor fires 43, bifurcations 13. Prediction cumulative
+  0.937 (322109 scored), final quarter 0.928; speed final-qtr 0.823
+  vs persistence 0.565; bold share 0.976 at 0.936 success. Context
+  tier (theory-as-written): 33 contexts / 4 labels, zero merges (no
+  machinery, spec Section 13), purity 0.743 ~ day base rate, ARI
+  0.017, re-match consistency 0.561, context monitor fires 3780 --
+  the A-2 day/night blob face reproduced deliberately as the headline
+  baseline, per the round-6 brief.
+
+R6-GC4-3. PHASE-CONDITIONED ROWS (directive 6; the point of this
+  run). Final-quarter speed channel: day 0.901 (n=15167) vs night
+  0.595 (n=5242); persistence final-qtr speed 0.565. Night speed per
+  phase-dependent kind: burrower 0.507 (n=1443), skit 0.610
+  (n=3551), fuzzit 0.841 (n=157; night = sleep, mostly zero-delta);
+  vs the phase-INDEPENDENT patroller control warden 0.965 (n=86;
+  cumulative night speed 0.996, n=800). So under the pooled/re-locked
+  context tier, night motion for the night-movers sits at or barely
+  above the persistence fallback (burrower 0.507 vs 0.565 is BELOW
+  it) while the patroller stays ~0.97+ -- the quantified loss the
+  directive asked for. CAVEAT: snapper night-speed rows are
+  n-starved (ZERO final-quarter speed rows; cumulative n=25 at
+  0.92) -- only 2 snappers, chase-tick chains break/expire before
+  IC-2 resolution; snapper quantification is unavailable at scale,
+  captured as such rather than imputed.
+
+R6-GC4-4. CAPTURED ANOMALIES (documented, NOT fixed, per directive
+  5). (a) THROUGHPUT DECAY: 193.8 -> 2.0 ticks/sec across the run
+  (~97x); per-1000-tick wall time grows ~linearly with elapsed ticks
+  (5.2 s -> 501.6 s), i.e. total cost ~quadratic, while mean
+  concept-candidates stays flat (13-17) -- the growth is NOT the
+  concept argmax slate; correlates with cumulative structure
+  (episodic timeline, relationship nodes, 33 contexts x per-context
+  sub-ledgers, 20144 transforms). The analysis UNUSABILITY clause
+  measures candidate-set size and fire trends, not wall cost, so the
+  verdict reads OK; wall-cost attribution left to the round-6
+  auditors (implementation-vs-architecture unresolved here).
+  (b) CONTEXT-FIRE TREND VS CLAUSE: context_monitor_fired per-5k
+  blocks RISE 333 -> 441 (total 3780; fires reopen the argmax, which
+  re-locks -- the expected as-written loop), yet the UNUSABILITY
+  context clause passed because it tests only the LAST 1000-tick
+  window (62) against the first-quarter mean (~68); single-window
+  basis, noisy fires (w41=154, w48=113) -- clause is weak, not
+  wrong. (c) CONTEXT ACCUMULATION: context births do not stop
+  (per-5k [11,3,1,5,0,6,1,0,4,2]; 33 live at 50k, zero merges) --
+  spec Section 13's "spawn contexts indefinitely" open item observed
+  at 50k scale. (d) Tracking remains weak (continuity 0.438, chain
+  purity 0.536, ~700 swaps/1k), unchanged from prior rounds.

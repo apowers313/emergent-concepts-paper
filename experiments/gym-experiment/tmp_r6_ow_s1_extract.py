@@ -15,15 +15,17 @@ ASCII only. Read-only over run artifacts.
 """
 import json
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RUN = os.path.join(HERE, "runs", "r6-objectworld-s1")
+RUN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    HERE, "runs", "r6-objectworld-s1")
 
 MOTION = ["pos_x", "pos_y", "speed", "heading_cos", "heading_sin"]
 
 with open(os.path.join(RUN, "metrics.jsonl")) as f:
     rows = [json.loads(ln) for ln in f if ln.strip()]
-wins = [r for r in rows if "window" in r]
+wins = [r for r in rows if "tick_lo" in r]
 m = rows[-1]
 assert "verdicts" in m, "last row is not the cumulative row"
 
@@ -37,10 +39,11 @@ out["true_kind_count"] = m["true_kind_count"]
 out["distinct_individuals_attended"] = m["distinct_individuals_attended"]
 
 mt = m["matching"]
-out["purity"] = mt["learner"]["purity"]
-out["ari"] = mt["learner"]["ari"]
-out["kmeans_ari"] = mt["kmeans"]["ari"]
-out["clusters_used"] = mt["learner"].get("n_clusters")
+out["purity"] = mt["purity"]
+out["ari"] = mt["ari"]
+out["kmeans_ari"] = m["baselines"]["appearance_only"]["kmeans"]["ari"]
+out["kmeans_purity"] = m["baselines"]["appearance_only"]["kmeans"]["purity"]
+out["clusters_used"] = mt.get("n_clusters")
 
 out["context_inscope"] = m["context_inscope"]
 out["context_matching"] = m["context_matching"]
