@@ -4141,6 +4141,35 @@ R6-T-3. VALIDATION (run r6-trace-gc-300-s1, gridcreatures 300 ticks
   survivor). (c) The analysis phase rows render on the same run
   (day/night columns; snapper night speed 0.903 n=31 vs day absent --
   snappers are night-active -- and the per-kind table separates the
-  phase-dependent kinds). Trace runs cost ~4.7 MB/300 ticks of
-  trace.txt; intended for designated small-to-mid runs, not the full
-  matrix.
+  phase-dependent kinds). Trace cost ~1.45 MB / 300 GC ticks
+  (~5 KB/tick); intended for designated small-to-mid runs, not the
+  full matrix.
+
+### Tex-consistency gate, round 6 pass 1 (adversarial gate agent;
+### report audits/tex-gate-round6-pass1.md; 2026-08-02)
+
+R6-G-1. VERDICT: PASS (zero blocking, zero unrecorded major, zero NEW
+  deviations; nothing added to the waiver sheet). Build cleared: src/
+  at 2026-08-02 08:48-09:21 mtimes; any later src/ change re-opens the
+  gate. Evidence independently derived by the gate (own probe, not the
+  implementer's checker): (a) PURE-GATING PROOF -- r6-proto-gc-300-s1
+  (new build, --config prototype) reproduces r5s-gc-1500-s1 (round-5
+  gate-verified build, same seeds) byte-for-byte over all 5468 event
+  lines of ticks 1..300, so every shared mechanism is bit-preserved
+  and only the as-written branches are new (each read line by line);
+  (b) HARNESS/TRACE NON-INTERFERENCE -- post-trace-edit harness
+  reproduces the smoke-era stream (r6-trace-gc-300-s1 vs r6-gc-800-s1
+  prefix, 5599 lines identical) and traced/untraced twins are
+  sha256-identical; (c) MULE REFACTOR BIT-IDENTITY independently
+  confirmed (truth.jsonl 790-row prefix byte-equal across builds);
+  (d) INVENTION POLICING -- zero scene/scene_delta acquisitions, zero
+  context_rearbitration, zero context_merge, zero context aliases,
+  zero fire-tick context births in ALL as-written runs (19 GC births
+  all nu_K argmax wins); prototype control run shows all three
+  machineries alive (20/7/3), so the switch separates; (e) spec 4.2
+  monitor verified sentence-by-sentence against the spec text
+  (successors + nu_K mixture, member/relation evidence only,
+  per-tenure dedup, fires only reopen the argmax, processed FIRST).
+  Active-filling census with waivers: report section 4 (11 active
+  entries, all pre-existing and recorded; scene edges / detector
+  route / context backstop / R5-G2P-1 now prototype-only).
