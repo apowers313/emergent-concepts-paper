@@ -5181,3 +5181,86 @@ R6-FR-4. HONESTY GATES CARRIED INTO CONCLUSIONS. Ruling-#13 verdict
   re-match consistency never quoted as recall working (monopoly
   triviality); MI seed-2 lattice anomaly noted where sub-kind
   separability could be misread.
+
+## Round 7
+
+### Fixer (BUG-14 / BUG-15 / AN-1; learner.py / monitors.py /
+### analysis.py; 2026-08-02)
+
+R7-F-1. BUG-14 FIX: BEHAVIORAL INCREMENTS WIRED TO IDENTITY MONITORS
+  (spec 7.3(b), 6.1 R4(b); round-6 mechanism audit item 2(b2) / 6).
+  At step-5 prediction resolution, every resolved channel with an
+  observed delta feeds Learner._monitor_behavior_evidence, which
+  updates the chain's IdentityMonitor with the outcome's likelihood
+  against the COMMITTED null: null_ll = monitors._transform_ratio on
+  the same FrozenConceptView the feature evidence scored that tick
+  (the view is now returned by _monitor_feature_evidence and reused --
+  one construction per binding, unchanged cost class), alternatives =
+  {"background": 0.0}, the existing feature-evidence convention (the
+  live monitor keeps no prequential shadow state; the shadow term
+  defaults to r = 0 inside update(), exactly as for features -- an
+  already-recorded round-1 convention, not changed here). Runs in
+  BOTH configs (as-written and prototype): this is the theory as
+  written, not an invention. InstanceRecord.transform_outcomes is now
+  populated with the same tick's resolved deltas ({channel: delta},
+  passed from the resolution block into _sculpt_match), so
+  re-arbitration records, shadows, _materialize_from_records and
+  _replay_into (all already outcome-aware, previously dormant) carry
+  behavior per spec 6.3/6.4.
+
+R7-F-2. R4(b) DEDUP KEYS FOR BEHAVIOR. First resolution of a transform
+  type per encounter scores under ("behavior", ttype); a later outcome
+  scores again ONLY if its delta bucket differs from the PREVIOUS
+  outcome's bucket (the outcome "CHANGES") AND that bucket was not
+  already scored this encounter, under key ("behavior#<bucket>",
+  ttype) -- the monitor's documented contract (caller encodes the
+  change rule as a distinct key; event_key[1] stays the channel name
+  so shadow-sign gating keys are unchanged). Bucket width =
+  max(Delta_f, sigma_f) via background.bucket_width -- REUSE of
+  IC-F1-4, the recorded fill for spec 6.1's undefined "delta bucket"
+  (still not claimed as ruled). Reading of R4(b)'s "at most one
+  further increment per type when the outcome CHANGES to a delta
+  bucket not already scored": at most one increment PER CHANGE EVENT,
+  each distinct bucket scored at most once per encounter (the IC-F1-13
+  context-tier convention one tier down; bounded by #buckets, and
+  matches the mission text "dedup keys including the outcome-change
+  bucket key"). Dwell on a constant outcome contributes exactly one
+  increment (the spec's rolling-dog anchor). Bookkeeping
+  (behavior_buckets / behavior_last) lives ON the IdentityMonitor so
+  it resets with every re-arm, in lockstep with the R4 _scored set.
+
+R7-F-3. BEHAVIOR SKIP RULE. A resolved type with NO transform of that
+  semantic type on the committed view is ACQUISITION evidence, not
+  identity evidence: skipped without spending a dedup key, mirroring
+  the feature-evidence missing-edge skip (learner.py "acquisition
+  evidence, not identity evidence"). Consequence: synthetic/fallback
+  assertions (persistence L6, pooled rungs) still feed the monitor
+  whenever the committed view HAS a transform of the channel's type --
+  the resolution is a resolution of that type regardless of which
+  rung emitted the prediction (spec R4(b) "the first resolution of
+  each transform type").
+
+R7-F-4. BUG-15 FIX (logging only). The confusion-route and
+  rollup-route MergeEvents now carry the lam / theta_m / eta actually
+  used by the decision: lam from lambda_split_vs_pooled, eta =
+  pair.eta() captured BEFORE the verdict call (the same value the
+  verdict consumed), theta_m = log(1/p_new) - log(1 + |v|/v0) with
+  p_new hoisted from the identical inline read (no decision change;
+  merge.py's near_spawn_test / context routes already filled theirs).
+
+R7-F-5. AN-1 (reporting only; round-6 audit required next step 2).
+  analysis.py gains _structure_mass (from ontology.json: live
+  transform entries on non-alias concepts, total incl. absorbed --
+  the D-1 distinction, relationship-node count, timeline n_entries)
+  and _learner_cost (from timing.jsonl: windowed ticks/sec first /
+  last / min), stored in the cumulative metrics line and surfaced as
+  two "UNUSABILITY-INFO (AN-1, reporting only)" lines printed next to
+  the UNUSABILITY verdict. NO new thresholds, never OK/FAIL, no
+  verdict logic touched; both degrade to "unavailable" when the file
+  is absent (analysis mid-run). Wall-clock rows carry the
+  box-contention caveat inline.
+
+R7-F-6. PROBE DISCIPLINE (BUG-16). tmp_r7_monitor_probe.py refuses to
+  run unless PYTHONHASHSEED=0 is exported in the PARENT environment
+  (in-process assignment cannot pin the current interpreter's hash
+  seed; round-6 mechanism audit item 6, BUG-16).
