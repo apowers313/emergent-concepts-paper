@@ -6064,3 +6064,143 @@ R8-REC-1. RECORDS UPDATED from audits/round8-audit.md (no new
   mule-strict PREDICTION "OK" always flagged as the AN-3 artifact;
   R7-A-1 attributed primarily to the merge deficit with monitor churn
   as seed-dependent aggravator, per round8-audit.md sec 5 item 5.
+
+## Round 9
+
+### Round-9 fixer (instruments + logging only; zero decision changes; 2026-08-02)
+
+Mission: AN-2 statistical UNUSABILITY fire clause, AN-3 emission
+coverage, T-7 merge_test evidence logging, round-8 re-analysis.
+NO learner decision path was touched; proof below (R9-TWIN-1).
+
+R9-AN2-1. UNUSABILITY FIRE CLAUSE FORM (analysis.py, replaces the raw
+  "last window vs first-quarter mean" comparison for BOTH the concept
+  monitor_fired clause and the round-4 context_monitor_fired
+  extension). Exact form: the standard exact conditional test for
+  comparing two Poisson rates (Przyborowski-Wilenski 1940 /
+  binomial-conditional form). Early sample = first quarter of
+  OBSERVED windows (q = max(n_windows//4, 1)), late sample = last
+  quarter; exposures t_e, t_l = summed observed ticks of those
+  windows (tick_hi - tick_lo + 1), counts n_e, n_l = summed fires.
+  Conditioning on n = n_e + n_l, under equal rates
+  X_late ~ Binomial(n, p0) with p0 = t_l/(t_e + t_l);
+  p_down = P(X <= n_l) computed exactly via lgamma (_binom_cdf).
+  Clause: (i) n_l == 0 -> OK (nothing to test; preserves the
+  round-6 "0 fires = OK" behavior); (ii) if even the most extreme
+  outcome cannot reach significance -- (1-p0)^n >= 0.05, i.e. the
+  test has no power at this count mass -- the clause emits an
+  INSUFFICIENT DATA note on the verdict line and NEVER a FAIL
+  (the AN-2 fix proper); (iii) otherwise FAIL iff p_down >= 0.05
+  ("fire rate not demonstrably falling" -- the original clause's
+  falling-rate semantics, now applied only at honest statistical
+  mass). 0.05 is the conventional significance level of the standard
+  test, not a tuned domain threshold; no other constants introduced.
+  Behavioral consequence beyond the AN-2 target (recorded, honest):
+  the late sample is the whole last QUARTER, not the last window, so
+  a lucky zero final window no longer masks a flat quarter rate
+  (this flipped mule-strict UNUSABILITY OK -> FAIL, see R9-REAN-1).
+
+R9-AN3-1. EMISSION COVERAGE (analysis.py). Cumulative dict gains
+  emission_coverage.per_channel_quarters: per channel, emitted
+  prediction counts in 4 quarter bins over the CONFIGURED span --
+  Q1 = tick < first_q_hi (= max(ticks//4,1), the existing
+  first-quarter definition), Q4 = tick >= final_lo (= ticks -
+  max(ticks//4,1), EXACTLY the verdict's final quarter), middle
+  split at the integer midpoint (first_q_hi + final_lo)//2.
+  Report: per-channel table adds an "emitted by quarter (AN-3)"
+  column; a channel with zero Q4 emissions renders "NOT EMITTED
+  (coverage 0)" in the learner cell instead of a success number.
+  Verdict: a MOVING channel whose emissions DIED (some emissions in
+  Q1-Q3, zero in Q4) counts as below-persistence in the PREDICTION
+  FAILURE below-list (not emitting at all cannot beat the baseline;
+  round-8 audit: "a channel the learner stops predicting entirely is
+  a worse outcome than one it predicts below persistence") and is
+  named on the verdict line with its per-quarter counts. A moving
+  channel never emitted in ANY quarter is noted on the verdict line
+  but is verdict-NEUTRAL (smallest change: no historical run has
+  this case; flagged for the auditor rather than silently scored).
+  The PREDICTION verdict line always carries an EMISSION COVERAGE
+  clause (dead channels, never-emitted channels, or "all moving
+  channels emitted in the final quarter").
+
+R9-T7-1. MERGE-TEST EVIDENCE LOGGING (interfaces.py MergeTestEvent,
+  ev tag "merge_test"; merge.py near_spawn_test test_log param;
+  learner.py three call sites). One merge_test event per concept-tier
+  spec 8.3 merge test EVALUATED, on every route, whatever the
+  outcome -- merge refusals were previously not evented (round-8
+  audit required step 3). Fields: tick, route (near_spawn |
+  confusion | rollup -- the three live concept-tier sites; context
+  tier untouched), a_id, b_id, lambda (serialized from lam by the
+  existing harness rename), theta_m, eta, verdict, raw_verdict
+  (the literal merge_verdict string merge|keep|split), reason
+  (deferred only), lam_families. Verdict mapping: merged = a
+  MergeEvent follows; refused = test ran, no merge (on the rollup
+  route this is the SPLIT outcome; raw_verdict disambiguates --
+  rollup "merged" covers raw merge AND keep because both absorb the
+  trial); deferred = skipped before Lambda (near-spawn split-pair
+  fresh-evidence rule MM-18, confusion-route fresh-evidence rule or
+  vanished/self pair; lam/theta_m/eta are null). lam_families =
+  per-evidence-family decomposition of Lambda over the identical
+  record basis: feature (presence beta-binomial + value chains),
+  transform (behavioral outcome beta-binomial + delta chains),
+  relation (identically 0.0 -- relations are absent from
+  InstanceRecord per MM-13; printed so the absence is visible, not
+  silent). Computed by a SEPARATE pure function pair
+  (merge._log_ml_families / merge.lambda_families) so the decision
+  path _log_ml keeps its float summation order byte-untouched; the
+  families sum to lambda up to float re-association (verified
+  538/538 GC + 27/27 mule twin events at 1e-6). theta_m in refused
+  events is recomputed pure math (identical expression to the
+  merged path). Events are appended BEFORE any MergeEvent so
+  stripping merge_test lines preserves the residual stream order.
+  analysis.py: cumulative "merge_tests" route x verdict counts and
+  a one-line report row (zero/absent on pre-round-9 streams);
+  merge_test is deliberately NOT in the windowed "counted" tuple
+  (the "merge" count keeps its historical meaning).
+
+R9-TWIN-1. DECISION-IDENTITY PROOF (mission requirement: 800-tick GC
+  twin + mule twin; PYTHONHASHSEED=0 in the parent env per BUG-16).
+  Pre-edit baselines r9-base-{gc,mule}-800-s1 (seed 1, as-written,
+  per-bucket default) verified byte-identical in events.jsonl to the
+  round-8 gate baselines r8-base-{gc,mule}-800-s1 (build unchanged
+  pre-edit). Post-edit twins r9-twin-{gc,mule}-800-s1: events.jsonl
+  minus merge_test lines BYTE-IDENTICAL to the baselines (GC: 538
+  merge_test lines added, residual identical; mule: 27);
+  ontology.json BYTE-IDENTICAL (sha256 4a2b1e9543005fcb... GC,
+  2bf807fa0de4173b... mule, equal base vs twin); truth.jsonl
+  BYTE-IDENTICAL. Twin merge_test census -- GC: near_spawn 2 merged
+  / 4 refused, confusion 2 merged / 530 refused; mule: near_spawn
+  1 merged / 2 refused, confusion 24 refused; every non-deferred
+  event's families summed to its lambda. First T-7 surface visible
+  already at 800 ticks: refused GC confusion test at t2 carries
+  feature +10.60 vs transform -5.69 nats (transform evidence
+  PRO-pooling there); refused mule near-spawn t126 (the re-encounter
+  tick) feature +21.40, transform +4.19 (both anti-pooling).
+
+R9-REAN-1. ROUND-8 RE-ANALYSIS (mission item 4; prior reports
+  preserved as report.pre-r9.md in each dir; logs
+  runs/<id>.r9-analysis.log). Both target changes confirmed, plus
+  two side changes from the same honest clauses (recorded, not
+  tuned around):
+  (a) r8-strict-mi-20k-s1 UNUSABILITY: FAIL -> OK. Both fire
+      clauses now read INSUFFICIENT DATA (early quarter 0 fires vs
+      late quarter 1 in 5000 ticks each; 1 fire in the compared
+      quarters cannot reach the 0.05 level). The AN-2 artifact is
+      gone; do not quote the old FAIL.
+  (b) r8-mule-20k-s1-strict PREDICTION: OK -> FAIL, dead channels
+      named: speed emitted [3507,0,0,0] by quarter and hx
+      [11,0,0,0], both counted below persistence; final-quarter
+      0.765 <= first-quarter 0.774 -> not_improving fires. The
+      strict arm's "PREDICTION OK" artifact is gone; table rows for
+      hx/shape/size/speed render NOT EMITTED (coverage 0).
+  (c) SIDE CHANGE r8-strict-mi-20k-s1 PREDICTION: still OK, but
+      now flags hy DIED [15,0,0,0] (below-list 1/4; majority and
+      not_improving both miss). The MI strict "3/0/0 wins" row
+      should henceforth be quoted as 2 wins / 1 dead channel.
+  (d) SIDE CHANGE r8-mule-20k-s1-strict UNUSABILITY: OK -> FAIL on
+      the context-detector clause (early quarter 19 fires vs late
+      21 in 5000 ticks; p_down 0.682 -- a flat, powered rate is
+      "not demonstrably falling"). The old OK rested on a lucky
+      zero LAST WINDOW; the quarter-aggregated form sees the flat
+      rate. Consistent with this run's AN-1 info rows (39,925 live
+      transforms; throughput 24.3 -> 2.5 t/s).
