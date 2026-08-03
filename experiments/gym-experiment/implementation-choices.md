@@ -5429,3 +5429,39 @@ R7-MU-6. ANOMALIES AND REMAINING NUMBERS. (a) NEW: PREDICTION FAILURE
   same-tick churn signature is otherwise absent. (e) BASELINE NOT
   BEATEN FAIL (ARI 0.333 vs k-means 1.000) is the R6-MU-6
   by-construction caveat (noiseless truth-channel k-means), unchanged.
+
+### TF-7 attribution run (r7-gc-50k-s4-solo; 2026-08-02)
+
+R7-TF7-1. PER-WINDOW STRUCTURE-MASS INSTRUMENTATION (harness.py;
+  reporting only; AN-1 family, round-6 metrics audit TF-7 requirement).
+  The timing.jsonl window row (already per-1000-tick wall clock) now
+  also carries structure-mass counts read off the live learner at the
+  window boundary: live_concepts, live_contexts, live_transforms
+  (transform entries on non-alias concepts), total_transforms (incl.
+  absorbed nodes -- the D-1 distinction, mirroring analysis.py
+  _structure_mass), relationship_nodes, timeline_entries. New helper
+  harness._structure_counts: reads state, never mutates; degrades to
+  {} for StubLearner; win_start is re-stamped AFTER the count + write
+  so the count cost (O(#concepts + #contexts)) never enters
+  ticks_per_sec. NO learner/decision path touched; no verdict logic
+  reads the new fields. PURE-LOGGING PROOF: twin run
+  r7-gc-800-s1-tf7twin (gc 800 s1 as-written, instrumented harness)
+  is sha256 byte-identical to the gate-cleared r7-gc-800-s1 on BOTH
+  events.jsonl and ontology.json. GATE NOTE: this is a src/ change
+  after the round-7 gate clearance (harness.py only; tex-gate-round7
+  condition 1), made under the round-7 instrumentation mandate;
+  logging-only status is proven by the twin, but the change should be
+  ratified at the next gate pass.
+
+R7-TF7-2. RUN DESIGN. Purpose: resolve TF-7 (round-6 GC s4 wall-cost
+  decay 193.8 -> 2.0 t/s with FLAT matching candidates: architecture
+  = cumulative structure mass, or box contention? Round-6 run was
+  confounded by 10-18 sibling runs). Design: gridcreatures --ticks
+  50000 --seed 4 --config as-written --run-id r7-gc-50k-s4-solo,
+  launched setsid nohup SOLO on an otherwise idle box (verified: zero
+  src.harness processes; top CPU consumer 3.8%, load ~1 on 32 cores).
+  NOTE the build delta: this run executes on the round-7 gate-cleared
+  build (BUG-14 behavioral monitor evidence live), so its event
+  stream is NOT a replay of r6-gridcreatures-s4; the attribution
+  claim rests on the solo run's own wall-vs-structure trajectory, not
+  on stream identity with round 6.
