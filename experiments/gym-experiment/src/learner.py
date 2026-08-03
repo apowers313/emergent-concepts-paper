@@ -117,6 +117,13 @@ class Learner:
         # item). prototype = the rounds 3-5 mechanisms, kept in tree
         # as PROTOTYPE EVIDENCE (audit probes only).
         self.as_written = config.mode != "prototype"
+        # Round 8 switch (R8-C-1; decision D5 / waiver R7-G-1): which
+        # grammatical reading of spec 6.1 R4(b) governs BEHAVIORAL
+        # monitor dedup. True = "per-bucket" (round-7 R7-F-2 reading,
+        # DEFAULT); False = "strict" (at most ONE further increment
+        # per transform type per encounter beyond the first). Read
+        # ONLY inside _monitor_behavior_evidence.
+        self.dedup_per_bucket = config.dedup != "strict"
         self.background = Background(extractor_registry, relation_registry)
         self.ontology = Ontology()
         self.journal = Journal()
@@ -688,7 +695,10 @@ class Learner:
         0.0}, the feature-evidence convention. A type with NO transform
         on the committed view is acquisition evidence, not identity
         evidence -- skipped, mirroring the missing-edge skip above
-        (R7-F-3)."""
+        (R7-F-3). Round 8 (R8-C-1, decision D5): config.dedup selects
+        between the two grammatical readings of the R4(b) sentence --
+        "per-bucket" (above; default) vs "strict" (at most one further
+        increment per type per encounter beyond the first)."""
         mon = tr.monitor
         if mon is None or frozen_view is None:
             return
@@ -702,11 +712,19 @@ class Learner:
         if scored is None:
             key = ("behavior", ttype)  # R4(b) first resolution
         elif (bucket != mon.behavior_last.get(ttype)
-                and bucket not in scored):
+                and bucket not in scored
+                and (self.dedup_per_bucket or len(scored) < 2)):
+            # R8-C-1 (decision D5): under the STRICT R4(b) reading a
+            # type may spend at most ONE outcome-change increment per
+            # encounter beyond the first resolution (len(scored)
+            # counts increments spent: first resolution + each change
+            # increment adds exactly one distinct bucket). Under the
+            # per-bucket reading (default; round-7 R7-F-2) every
+            # distinct unscored bucket may score once.
             key = ("behavior#%d" % bucket, ttype)  # outcome-change key
         else:
             mon.behavior_last[ttype] = bucket
-            return  # dwell on a scored bucket: no further increment
+            return  # dwell / strict-cap spent: no further increment
         null_ll = self._transform_ratio(frozen_view, ttype, delta,
                                         self.background)
         mon.update(key, null_ll, {"background": 0.0})
