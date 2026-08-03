@@ -215,7 +215,8 @@ construction follow.
 
 --------------------------------------------------------------------------
 ## D5. How much repeated evidence may one prediction-monitor accumulate?
-##     (R7-G-1; expanded 2026-08-02 -- BLOCKING for everything monitor-related)
+##     (R7-G-1; expanded 2026-08-02; MEASURED by round 8, both readings --
+##     BLOCKING for everything monitor-related)
 
 THE SENTENCE (spec 6.1, rule R4(b), monitor evidence events):
   "(b) for behavior, the first resolution of each transform type per
@@ -244,7 +245,8 @@ Both are grammatical; the spec's own rolling-dog example is satisfied by
 both and does not disambiguate.
 
 MEASURED CONSEQUENCES:
-- STRICT (= round-6 behavior; round-8 strict arm): monitors freeze at 3-7
+- STRICT (= round-6 behavior; measured directly by the round-8 strict arm,
+  see MEASURED COMPARISON below): monitors freeze at 3-7
   events regardless of chain length (a 20,000-commit chain carried 7, all
   from its birth tick); ZERO fires in 40k combined certification ticks;
   ruling #13 has no realizable accumulation path; concept spine stable.
@@ -292,9 +294,44 @@ OPTIONS:
     test only the two poles); in genuinely continuous-attention regimes a
     natural boundary may be rare, quietly reproducing strict.
 
-EVIDENCE IN FLIGHT: round 8 runs identical seeds under both readings; its
-audit delivers the two-column mechanism-status table so the ruling selects a
-measured column, not a grammatical guess.
+MEASURED COMPARISON (round 8, 2026-08-02; audits/round8-audit.md sec 1-3;
+identical seeds run under both readings, both gate-certified faithful):
+
+- SHORT-ENCOUNTER REGIME (GridCreatures seed 1, 20k; chain median 2
+  commits): the two readings are DECISION-IDENTICAL. All 16,105
+  structural decisions and all 119,918 commitments equal between the
+  arms; every verdict identical. The choice is empirically INERT where
+  encounters are bounded -- exactly what the hidden-confound analysis
+  above predicted.
+- LONG-ENCOUNTER REGIME (immortal tracking): the readings diverge by
+  ~30x in supply. Mule-insight 20k: per-bucket 22,802 behavior events
+  (growing with chain length, max 974 per monitor) -> 56 fires, 12
+  bifurcations, the only live end-to-end run of the ruling-#13
+  machinery; strict 711 events (hard cap 13 per monitor, FLAT vs
+  length) -> 4 transient fires that self-revert, ending at the round-6
+  spine EXACTLY (novelty ticks and per-concept commit multisets equal).
+  Mule 20k: 36 vs 13 fires, 12 vs 4 bifurcations; re-encounter recall
+  IDENTICAL either way (same novelty tick list, zero wins after t1000).
+- WHAT THE RULING DOES NOT SELECT (measured reading-independent): the
+  compliant-build GridCreatures kind-recovery failure reproduces on all
+  4 seeds under per-bucket AND identically under strict on seed 1; its
+  verified driver is a MERGE DEFICIT (same-kind consolidation
+  collapsing), not monitor churn. The context-tier failure, the
+  ObjectWorld cost wall, and the ruling-#13 premise/signal blockers are
+  likewise unchanged by the reading. And neither reading yields a
+  healthy mule speed channel: per-bucket emits it but loses to
+  persistence (0.916 vs 0.943); strict stops emitting it entirely after
+  tick 5000 (its "PREDICTION OK" is an analysis artifact, AN-3).
+
+NET: the ruling selects ONLY the monitor tier's character in
+long-encounter regimes -- live-but-churning (b) vs quiet-but-inert (a)
+-- and nothing else on current evidence. The data empirically confirm
+the encounter-boundary analysis: where encounters are short the
+readings coincide, which is evidence that the real open item is option
+(c), the ENCOUNTER BOUNDARY. One materially untested cell: a strict
+GC 50k run (the seed-4 prediction-collapse test), needed if (a) is
+ruled. Full two-column mechanism table: audits/round8-audit.md sec 3,
+mirrored in final-report-draft.md Section 2.5.
 
 --------------------------------------------------------------------------
 ## The pattern connecting D1-D3

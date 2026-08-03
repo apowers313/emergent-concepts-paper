@@ -1,24 +1,28 @@
 # Gym Experiment -- Final Report (DRAFT for the author)
 
-2026-08-02. Draft revised after Round 7 (the first fully spec-compliant
-build: the behavioral monitor-evidence channel wired, BUG-15 fixed, the
-AN-1 instrument blind spot closed). This document is written for the
-author, in the theory's own vocabulary; agent/code shorthand appears
-only inside [refs] pointing at evidence files. Everything cited here was
-independently re-derived by adversarial auditors from run artifacts, not
-taken from run owners' summaries. All paths are relative to
-tmp/gym-experiment/ unless stated.
+2026-08-02. Draft revised after Round 8 (the D5 two-reading comparison
+plus the compliant-build GridCreatures seed matrix). This document is
+written for the author, in the theory's own vocabulary; agent/code
+shorthand appears only inside [refs] pointing at evidence files.
+Everything cited here was independently re-derived by adversarial
+auditors from run artifacts, not taken from run owners' summaries. All
+paths are relative to tmp/gym-experiment/ unless stated.
 
-STATUS OF THIS DRAFT: for the author to react to. No implementation bug
-is known open. What IS open is larger: (a) one blocking author decision,
-R7-G-1 -- a spec-6.1 reading on which ~98% of the monitor evidence
-supply and every round-7 monitor conclusion hangs (Section 3.4); and
-(b) the round-7 audit's finding R7-A-1 that every round-6 "PROVEN"
-verdict was measured on a build that never fed behavioral evidence to
-the identity monitors, and the first compliant run destabilizes the
-previously cleanest seed -- so the concept-spine headline claims are
-SUPERSEDED PENDING a post-fix seed-matrix rerun (Section 2.0). Claims
-below are labeled with their build provenance.
+STATUS OF THIS DRAFT: for the author to react to. No learner-code bug
+is known open (two ANALYSIS defects, AN-2/AN-3, are open and flagged
+where they bite). The blocking author decision is D5 (= R7-G-1 = F10),
+the spec-6.1 R4(b) dedup reading -- and round 8 ran identical seeds
+under BOTH readings, so the ruling can now select a measured column
+rather than a grammatical guess (Sections 2.5 and 3.4). The round-7
+supersession finding R7-A-1 is RESOLVED by the seed matrix: the
+compliant-build destabilization of GC kind recovery reproduces on
+EVERY seed, is READING-INDEPENDENT (a D5 ruling cannot cure it), and
+is driven chiefly by a merge deficit, not monitor churn (Section 2.0).
+Build/reading labels used throughout: [pre-fix] = round-6
+non-compliant build (no behavioral monitor evidence); [post-fix pb] =
+compliant build, per-bucket R4(b) reading; [post-fix strict] =
+compliant build, strict reading; "reading-independent" = measured
+identical or equivalent under both readings.
 
 --------------------------------------------------------------------------
 ## 1. What was tested, and how
@@ -112,7 +116,7 @@ numbers are reported as descriptive only.
 
 ### 1.4 Protocol, and which build each number comes from
 
-Seven rounds, 2026-07-31 to 2026-08-02, under the author's directives:
+Eight rounds, 2026-07-31 to 2026-08-02, under the author's directives:
 (1) small runs (800-3000 ticks) before any large run; (2) a BLOCKING
 adversarial tex-consistency gate before every launch -- an independent
 agent compares the build against the tex + rulings, and every filling
@@ -147,6 +151,14 @@ the unusability verdict could not see structure mass or wall cost).
 Round 7 fixed all four (fixes verified in code and artifacts by the
 round-7 audit; the AN-1 instrumentation proven pure-logging by a
 byte-identical twin run) and re-ran the mule yards plus GC seed 4.
+Round 8 then ran the D5 comparison and the compliant seed matrix: GC
+seeds 1-3 at 20k under the per-bucket reading, GC seed 1 additionally
+under the strict reading (the controlled pair), and MI seed 1 + mule
+seed 1 under strict at 20k; the round-7 runs serve as the per-bucket
+arm for the mule yards and for GC s4/50k. Both arms passed the tex
+gate as faithful readings of spec 6.1 R4(b) [audits/tex-gate-
+round8.md]; every round-8 number was adversarially re-derived from
+artifacts [audits/round8-audit.md].
 
 BUILD PROVENANCE RULE for this report (from the round-7 audit, R7-A-1):
 the round-6 numbers were measured on a build that violated spec 6.1
@@ -154,44 +166,88 @@ R4(b) / 7.3(b) -- its identity monitors never received behavioral
 evidence. The first compliant GC run (round 7, seed 4, 50k, solo box)
 FAILS four verdict clauses that the same seed passed pre-fix (Section
 2.0). Therefore: round-6 GC/OW numbers below are labeled [pre-fix] and
-are evidence about a near-miss of the theory, superseded pending the
-post-fix seed-matrix rerun; round-7 numbers are labeled [post-fix] and
-are the compliant-build record (mule, MI, GC s4). Additionally, all
-post-fix monitor numbers are conditional on the unratified R7-G-1
-reading of spec 6.1 R4(b) (Section 3.4).
+are evidence about a near-miss of the theory -- the round-8 seed
+matrix CONFIRMED the supersession (2.0); round-7/8 numbers are labeled
+[post-fix pb] or [post-fix strict] and are the compliant-build record.
+Round 8 also replaced the blanket "conditional on R7-G-1" caveat with
+measurement: monitor-tier numbers are quoted per reading, and
+everything else quoted below was measured reading-independent
+(Section 2.5).
 
 --------------------------------------------------------------------------
 ## 2. Per-mechanism evidence: what stood, and what round 7 reopened
 --------------------------------------------------------------------------
 
-### 2.0 The round-7 supersession (R7-A-1) -- read first
+### 2.0 R7-A-1 resolved by the round-8 seed matrix: seed-general,
+### reading-independent, driven by a merge deficit -- read first
 
 For six rounds the spec-6 identity-monitor machinery was starved by
 BUG-14, so it barely acted; every "stable ontology" number was measured
-in its near-absence. Round 7 wired the channel, and on the compliant
-build the previously cleanest GC seed (s4, 50k, formally clean in round
-6) now FAILS: FRAGMENTATION (16 Concepts for 7 kinds, inverse purity
-0.406), PREDICTION (below channel-matched persistence on light AND
-speed; speed final-quarter 0.545 vs 0.565; final quarter 0.907 below
-first quarter 0.982), UNUSABILITY (monitor fires 2/window and
-context-detector fires 112/window, neither falling), BASELINE (ARI
-0.226 vs k-means 0.581 -- pre-fix this seed scored 0.684 vs 0.581).
-Mechanism: behavior-fed monitor fires (42, with 8 bifurcations, 36
-novelty wins, 28 merges) drive re-arbitration churn that fragments
-Concepts and splits (Concept, Context) transform statistics, in a world
-with ~13k transient individuals. Nothing in the round-7 delta is
-unlicensed invention (gate-verified); this is the theory-as-written
-spec-6 machinery, actually fed for the first time, in tension with
-concept stability. The mule speed regression (2.3) has the same
-signature. Whether this is regime-dependent (one seed, one world) or
-structural is THE round-8 question; until GC seeds 1-3 (and OW when
-affordable) are re-run post-fix, the [pre-fix] claims below are
-evidence of what the architecture does with monitors near-silent, not
-verified claims about the theory as written [audits/round7-audit.md
-sec 5; R7-TF7-3].
+in its near-absence. Round 7 wired the channel and found the previously
+cleanest GC seed (s4, 50k, formally clean in round 6) failing four
+verdict clauses. Whether that was a one-seed anomaly or structural was
+THE round-8 question. Round 8 re-ran GC seeds 1-3 at 20k on the
+compliant build and answered it [audits/round8-audit.md sec 2]:
 
-### 2.1 Matching: proven [pre-fix] in persistent-individual worlds;
-### reopened by R7-A-1
+| seed (arm) | ARI (r6 -> r8) | inv purity (r6 -> r8) | concepts | BASELINE | FRAGMENTATION | prediction face |
+|---|---|---|---|---|---|---|
+| s1 20k (pb AND strict) | 0.680 -> 0.190 | 0.859 -> 0.408 | 12 -> 17 | OK -> FAIL | OK -> FAIL | verdict OK; speed 0.824 -> 0.579 (persistence floor 0.573) |
+| s2 20k (pb) | 0.582 -> 0.363 | 0.876 -> 0.609 | 11 -> 12 | OK -> FAIL | OK (eroded) | verdict FAIL -> OK; speed 0.810 -> 0.864 (undamaged) |
+| s3 20k (pb) | 0.511 -> 0.258 | 0.853 -> 0.486 | 13 -> 20 | FAIL (deepens) | OK (eroded) | verdict OK; moving-tick success HALVED 0.704 -> 0.398 |
+| s4 50k (pb, r7 solo) | 0.684 -> 0.226 | ~0.86 -> 0.406 | -> 16 | -> FAIL | -> FAIL | FAIL: below persistence on light AND speed (0.545 vs 0.565) |
+
+Three findings:
+
+(a) SEED-GENERAL. The structural face -- kind-ARI collapse against a
+    flat k-means baseline (0.558-0.592 in both rounds) plus
+    inverse-purity erosion (same-kind duplicate accumulation) --
+    reproduces 4/4. Seed 4 was NOT an outlier. The prediction face is
+    s4/50k-specific, with attenuated damage on s1 (floor-grazing) and
+    s3 (moving-tick success halved) and none on s2 -- seed- and
+    length-dependent, consistent with churn-split (Concept, Context)
+    transform statistics needing time and volume to bite.
+
+(b) READING-INDEPENDENT. The seed-1 strict arm fails FRAGMENTATION and
+    BASELINE with EXACTLY the same numbers, because it is
+    decision-identical to the per-bucket arm (2.5). R7-A-1 is a
+    property of the BUG-14-FIXED BUILD acting through channels present
+    under BOTH readings (behavioral evidence in the merge event space,
+    terminal-wealth gating, the capped monitor feed); the D5 ruling
+    cannot cure it. Caveat: strict ran on seed 1 only; the inference
+    to the other seeds rests on s1's decision-identity plus GC's
+    short-encounter regime (chain median 2 commits), not direct runs.
+
+(c) MECHANISM: A MERGE DEFICIT, NOT MONITOR-FIRE CHURN. Probe-verified
+    fire timing shows fires do NOT lead the metric declines on any 20k
+    seed: s1 has FEWER fires than round 6 (11 vs 14) with windowed
+    purity RISING 0.743 -> 0.958; on s2 the window-grain lead
+    correlation is -0.047 and the first degrading event is a novelty
+    win 209 ticks BEFORE the first fire; s3's fires are back-loaded
+    after the damage. The verified common driver is consolidation
+    collapsing: merges fall s1 35 -> 22, s2 40 -> 33, s3 43 -> 16
+    against near-flat novelty supply. Round 6's cleanup was dominated
+    by confusion/rollup-route merges (26/35, 34/40, 35/43 per seed --
+    logged at Lambda 0.0 under BUG-15); the compliant build largely
+    REFUSES them (round 8: zero 0.0-Lambda merges; the first r6-vs-r8
+    stream divergence on s1 is a near-spawn merge r6 commits at t71
+    and r8 refuses, long before any fire). Behavioral outcomes now
+    lawfully inside the 8.3 merge evidence space appear to act
+    ANTI-POOLING for young same-kind duplicates whose transform
+    statistics are still noisy -- the consolidation backstop weakens
+    exactly where one-shot acquisition needs it. Booked as theory
+    followup T-7 (F13); direct proof needs logging of REFUSED merge
+    tests, which no current artifact carries.
+
+Monitor/reassign churn remains a real seed-dependent AGGRAVATOR (s3's
+serial-fire drain of a mis-attractor; mule's speed-transform
+splitting), but the round-7 framing "the spec-6 machinery destabilizes
+the spine" is hereby sharpened: the compliant build destabilizes GC
+KIND RECOVERY chiefly by REFUSING consolidation, with monitor churn
+secondary at 20k. The individual-level spine (collapse/explosion) holds
+on every compliant run (2.1).
+
+### 2.1 Matching: individual-level spine proven on the compliant build
+### (reading-independent); kind-level recovery FAILED on every seed
 
 - [pre-fix] The ruling-#12 reserved-novelty argmax held 9-13 Concepts
   for 7 true kinds over 20k-50k ticks across all four GC seeds. No
@@ -199,27 +255,33 @@ sec 5; R7-TF7-3].
   allows), no explosion (Concepts / distinct-individuals-attended
   0.001-0.002; creation falling 5.6 -> 1.0 per 1000 ticks), purity
   0.80-0.89, kind ARI 0.51-0.68 [audits/round6-audit-metrics.md sec
-  1-2]. [post-fix] On the compliant build the same machinery plus live
-  monitors fragments s4 to 16 Concepts / inverse purity 0.406 (2.0);
-  seeds 1-3 not yet re-run.
+  1-2]. [post-fix pb, reading-independent on s1] On the compliant
+  build the individual-level spine still holds -- COLLAPSE OK and
+  EXPLOSION OK in all six compliant runs, creation falling every run
+  -- but KIND-LEVEL recovery fails on every seed: 12-20 Concepts with
+  inverse purity 0.406-0.609 and FRAGMENTATION failing or eroding
+  (2.0).
 - In the mule yards, matching individuates PERFECTLY in both builds:
   purity 1.000, every Concept kind-pure; [post-fix] MI chain purity
   1.000, tracking continuity intact [round7-audit.md sec 2c].
 - [pre-fix] The learner beats appearance-only k-means on purity in OW
   (0.84-0.90 vs 0.32) and on ARI in OW (0.095-0.161 vs 0.043-0.070)
   and in 3 of 4 GC seeds. Caveat then: GC seed 3 LOSES on ARI (0.511
-  vs 0.588). [post-fix] GC s4 now also loses (0.226 vs 0.581), so
-  "beats a trivial clusterer" is currently unestablished on the
-  compliant build.
+  vs 0.588). [post-fix pb] ALL FOUR compliant GC seeds now lose (ARI
+  0.190-0.363 vs k-means 0.558-0.592), and seed 1 loses identically
+  under strict: "beats a trivial clusterer" is FAILED on the compliant
+  build, reading-independently (2.0).
 - Late novelty stays acquirable: a planted late-arriving kind is
   acquired the tick it appears, in every seed, even after the novelty
   prior has decayed (round-2 spinner stress, confirmed in round 6 by
   the falling-but-alive creation channel).
-- [post-fix] Re-encounter recall at 20k is now CLEAN: in the mule
-  absence gym, ALL 155 re-encounters re-match with ZERO novelty wins
-  (0.000 vs 0.045 pre-fix; the pre-fix seven-win burst at ticks
-  12079-13876 does not occur), and creation in the last quarter is
-  0.000 [R7-MU-2]. Attribution honesty: the matching argmax formula is
+- [post-fix, reading-independent] Re-encounter recall at 20k is now
+  CLEAN: in the mule absence gym, ALL 155 re-encounters re-match with
+  ZERO novelty wins (0.000 vs 0.045 pre-fix; the pre-fix seven-win
+  burst at ticks 12079-13876 does not occur), and creation in the last
+  quarter is 0.000 [R7-MU-2]. Round 8: the strict arm reproduces the
+  IDENTICAL novelty tick list -- re-encounter recall does not depend
+  on the D5 reading [round8-audit.md sec 1]. Attribution honesty: the matching argmax formula is
   UNCHANGED -- the cure runs through licensed downstream channels
   (outcome-aware merge evidence, terminal-wealth gating, early fires
   reshaping the glider Concepts before the burst epoch). The spec-4.3
@@ -244,8 +306,10 @@ sec 5; R7-TF7-3].
   mule 36, falling over time in both), re-arbitrations with real
   structure scoring (MI 17 retain / 27 reassign / 12 bifurcate),
   bifurcations materializing shadow Concepts, merges re-absorbing
-  children [round7-audit.md sec 1-2]. ALL of it conditional on R7-G-1
-  (3.4).
+  children [round7-audit.md sec 1-2]. ALL of it specific to the
+  per-bucket D5 reading: round 8 measured the strict arm and the
+  machinery is inert there (supply hard-capped at 13, 4 transient
+  fires, the round-6 spine reproduced exactly) (2.5, 3.4).
 - [post-fix] Duplicate residue in mule shrank and lost mass: 2.92 live
   Concepts per individual (pre-fix 3.08), with commit concentration
   way up (glider top-Concept share 0.883 vs 0.380) -- duplicates are
@@ -272,6 +336,18 @@ sec 5; R7-TF7-3].
   the same suspected mechanism: monitor-driven churn splitting the
   per-(Concept, Context) transform statistics. Seed matrices required
   before any structural claim [R7-MU-6(a); round7-audit.md sec 3, 5].
+- [post-fix pb] Round 8 at 20k: GC seeds 1-3 still beat channel-matched
+  persistence (won 2 / lost 0 / tied 1 on every seed; final-quarter
+  success 0.934-0.956) and MI wins 3/0/0 -- prediction-at-20k HELD on
+  the compliant build. The damage sits at 50k (s4 below persistence on
+  light and speed) and in mule speed. [post-fix strict] The mule
+  strict arm scores "PREDICTION OK", but this is an ANALYSIS ARTIFACT
+  (AN-3): the learner emitted ZERO speed predictions after tick 5000
+  (3,507 in the first quarter, then none; per-bucket emitted 18,746
+  across all quarters), and a channel never emitted cannot lose.
+  Neither reading yields a healthy mule speed channel: per-bucket =
+  emitted-but-losing (0.916 vs 0.943), strict = not-emitted-at-all
+  [round8-audit.md sec 1, 4].
 - Bold prediction dominates as designed in every build: stored
   (Concept, Context)-keyed transforms carry 93-100% of resolved
   emissions late in training; the persistence fallback rung nearly
@@ -286,8 +362,56 @@ seven rounds: no build contains a tuned constant introduced to make a
 metric pass; the constants ledger of the spec plus recorded
 smallest-fillings sufficed for everything above. Where behavior was
 bad, it was captured (Section 3), not tuned away. (The one open
-question of this kind is a READING, not a constant: R7-G-1, Section
-3.4.)
+question of this kind is a READING, not a constant: D5/R7-G-1, Section
+3.4 -- and round 8 measured both readings, 2.5.)
+
+### 2.5 The round-8 D5 comparison: the two-reading table and the final
+### headline-claim table
+
+Spec 6.1 R4(b)'s dedup sentence admits two readings (D5 = R7-G-1 =
+F10): STRICT (at most ~2 monitor increments per transform type per
+encounter) and PER-BUCKET (one increment per distinguishably-new shape
+of miss). Round 8 ran identical seeds under both, gate-certified as
+faithful readings. The measured comparison [round8-audit.md sec 1]:
+
+| regime / run | quantity | per-bucket | strict |
+|---|---|---|---|
+| GC s1 20k (short encounters; the controlled pair) | all structural decisions + commitments | 16,105 decisions; 119,918 commitments | IDENTICAL -- decision-identity proven at event grain; every verdict identical |
+| MI s1 20k (immortal encounters) | behavior evidence events | 22,802; grows with chain length (corr 0.709; max 974/monitor) | 711; hard cap 13/monitor; FLAT vs length |
+| MI s1 20k | fires / bifurcations | 56 / 12 -- the only live end-to-end ruling-#13 run | 4 transient / 1; spine reverts to the round-6 row EXACTLY |
+| mule s1 20k | fires / bifurcations | 36 / 12 | 13 / 4 |
+| mule s1 20k | re-encounter recall | novelty ticks [1 x8, 20, 126, 501]; 0 wins after t1000 | IDENTICAL tick list |
+| mule s1 20k | speed channel | emitted, below persistence (0.916 vs 0.943) | emission DIES after Q1 (verdict "OK" = AN-3 artifact) |
+
+The GC decision-identity empirically CONFIRMS the decision sheet's
+encounter-boundary analysis: where encounters are short (GC chain
+median 2 commits) the readings coincide; where encounters never end
+(the mule yards) supply diverges by an order of magnitude -- evidence
+that the real open item is the ENCOUNTER BOUNDARY (D5 option (c)), not
+the grammatical choice between the poles.
+
+FINAL HEADLINE-CLAIM TABLE, keyed to the D5 ruling. Compliant-build
+evidence only (round-6 GC/OW rows superseded per R7-A-1, confirmed by
+2.0); "same" = measured reading-independent [round8-audit.md sec 3]:
+
+| mechanism / claim | PER-BUCKET column | STRICT column | does D5 select? |
+|---|---|---|---|
+| MATCHING: individual-level spine (no collapse, no explosion) | PROVEN: all 6 compliant runs; creation falls every run | same (GC s1 identical; MI = round-6 spine; mule 10 eff / 12 individuals) | no |
+| MATCHING: kind-level recovery (beats k-means; stable inverse purity) | FAILED 4/4 GC seeds (ARI 0.190-0.363 vs 0.558-0.592; inv purity 0.406-0.609) | FAILED identically on s1 (decision-identity); s2-s4 by regime argument, not direct runs | NO -- reading-independent (2.0); the ruling cannot rescue it |
+| MATCHING: resampling-world cost (OW linear scan) | FAILED as written [pre-fix; OW not re-run post-fix] | untested | no (cost structure untouched by dedup) |
+| ACQUISITION: reserved-mass comparison (creation falls; late novelty acquired; re-encounter recall) | PROVEN (mule re-encounter novelty 0 after t1000) | same (identical novelty tick lists) | no |
+| ACQUISITION: context tier | DISPROVEN as written (43-79 eff contexts / 4 labels; detector fires not falling; night-motion cost stands) | same (context streams identical; the switch does not touch the tier) | no |
+| PREDICTION: beats channel-matched persistence at 20k | PROVEN GC s1-s3 (2/0/1 each) + MI (3/0/0); mule FAIL (speed 0.916 vs 0.943) | same GC s1; MI 3/0/0; mule "OK" is the AN-3 artifact (dead channel) | weakly -- neither column is clean on mule speed |
+| PREDICTION: long-horizon (50k) | FAILED on s4 (below persistence on light+speed, late-emerging) | UNTESTED -- the one materially open cell | unknown until a strict 50k run |
+| MONITORS: supply reaches the boundary; ruling-#13 machinery runs | PROVEN LIVE, at cost (fires ~200x alpha budget as misfit alarms; T-6 reabsorb churn 9/12) | INERT (supply capped 13-19, flat; no realizable accumulation path) | YES -- the one row D5 genuinely selects, and only in long-encounter regimes |
+| MONITORS: ruling-#13 certification | NOT CERTIFIED, NOT REFUTED (premise/signal disjunction) | same disjunction, plus no accumulation path | no -- blocker is reading-independent |
+
+READING FOR THE AUTHOR: the D5 ruling selects the monitor tier's
+character in long-encounter regimes -- live-but-churning (per-bucket)
+vs quiet-but-inert (strict) -- and NOTHING else on current evidence.
+Both columns carry the same GC kind-recovery failure, the same
+context-tier failure, the same OW cost wall, and the same ruling-#13
+blockers.
 
 --------------------------------------------------------------------------
 ## 3. DISPROVEN or gapped in the theory as written
@@ -450,8 +574,9 @@ incumbent priors) produced a family of related pathologies:
     multi-context worlds.)
 
 ### 3.4 Ruling-#13 certification: STILL NOT CERTIFIED, STILL NOT
-### REFUTED -- the channel is now live, but premise and signal never
-### co-occur, and everything hangs on one unratified reading
+### REFUTED -- the channel is live under the per-bucket reading, but
+### premise and signal never co-occur, and the monitor tier's
+### character is exactly what the D5 ruling selects (measured, 2.5)
 
 THE BUG-14 STORY (what was miswired, what changed). Ruling #13 defines
 the monitor's evidence as accumulated per-instance PREDICTION evidence;
@@ -520,11 +645,15 @@ measured:
     round-7 audit QUANTIFIED the stakes: ~98% of the entire post-fix
     monitor supply (MI 22,400 of 22,802 behavior events; mule 43,767
     of 44,640) flows through the per-bucket keys the strict reading
-    would forbid. Under the strict reading the supply reverts to the
-    starved regime and the fires almost certainly vanish. R7-G-1 is
-    the load-bearing hypothesis of round 7 and joins D1-D4 as a
-    BLOCKING author decision [tex-gate-round7.md; round7-audit.md
-    sec 1].
+    would forbid. Round 8 then MEASURED both readings on identical
+    seeds (2.5): under strict the supply reverts as predicted (MI 711
+    events, hard cap 13 per monitor, flat vs chain length; 4 transient
+    fires whose spine self-reverts to the round-6 row exactly), while
+    on short-encounter GC the two readings are decision-identical.
+    D5/R7-G-1 remains the BLOCKING author decision, now with a
+    measured column for each reading and the encounter boundary
+    (option (c)) indicated as the real open item [tex-gate-round7.md;
+    round8-audit.md sec 1, 3; author-decision-sheet.md D5].
 
 (iv) WOULD A TRUE SUB-KIND CHILD SURVIVE? (T-6, new). 9 of 12 MI
     bifurcation children were merge-absorbed, most at the NEXT
@@ -607,11 +736,11 @@ real disposal work (44 of 56).
   k-means 3/4 seeds; NO GC seed passed all seven pre-registered
   verdict clauses -- each seed failed a DIFFERENT one. [post-fix] The
   round-6 fallback sentence "the full-mission single-run claim rests
-  on GC s4 alone" is DEAD: s4 on the compliant build fails four
-  clauses (2.0). The honest current headline: concept spine and
-  prediction were robust in all seeds with monitors near-silent;
-  the compliant build's stability is unverified pending the seed
-  matrix; context tier failing in ALL seeds in both builds.
+  on GC s4 alone" is DEAD: the compliant build fails kind recovery on
+  ALL FOUR GC seeds, reading-independently (2.0). The honest current
+  headline: individual-level spine and prediction-at-20k hold on the
+  compliant build; kind-level recovery fails everywhere; context tier
+  failing in ALL seeds in both builds.
 - Stranded structure faces (no-consolidation family): bifurcation can
   strand a live zero-commit Concept that nothing retires (MI c12,
   mule c21) [round7-audit.md sec 5].
@@ -624,19 +753,25 @@ real disposal work (44 of 56).
   seed; determinism twins byte-identical); AN-1 DISCHARGED (the
   unusability verdict now prints structure-mass and learner-cost
   rows -- reporting only, no verdict logic touched, pure-logging
-  proven by twin hash). No implementation bug is known open.
+  proven by twin hash). No learner-code bug is known open. Round 8
+  booked two ANALYSIS defects, still open: AN-2 (the UNUSABILITY
+  monitor-fires clause has no minimum-mass guard -- the MI-strict
+  UNUSABILITY FAIL on 4 total fires is a clause artifact, not a
+  mechanism finding) and AN-3 (the PREDICTION verdict is blind to
+  emission coverage -- the mule-strict "OK" conceals a dead speed
+  channel). Both must be fixed before the verdict tables are quoted
+  as final [round8-audit.md sec 4].
 
 --------------------------------------------------------------------------
 ## 4. Follow-up items for the theory (numbered, for rulings)
 --------------------------------------------------------------------------
 
-Items F1-F12. Where a prototype exists it is marked PROTOTYPE NOTE and
+Items F1-F13. Where a prototype exists it is marked PROTOTYPE NOTE and
 must be read as an EXPERIMENT INVENTION THAT DEMONSTRATED SUFFICIENCY
 -- evidence that a mechanism of that shape can work, never as theory
-already made. D1-D4 refer to author-decision-sheet.md (D3 as revised by
-the round-6 evidence block on that sheet); R7-G-1 (F10) now sits beside
-them as a blocking decision. The sheet plus F10 block further large
-runs.
+already made. D1-D5 refer to author-decision-sheet.md (D3 as revised by
+the round-6 evidence block on that sheet; D5 = R7-G-1 = F10, carrying
+the round-8 measured comparison). The sheet blocks further large runs.
 
 F1. HOW IS A CONTEXT BORN WHEN SITUATIONS SHARE THEIR SPATIAL
     SIGNATURE? (the A-2 wall, 3.1)
@@ -787,12 +922,18 @@ F10. RULE THE R4(b) DEDUP READING (R7-G-1) -- BLOCKING. Spec 6.1's
     reading (a gate-passed context-tier precedent); ~98% of the
     post-fix monitor evidence supply, all 56+36 fires, all
     bifurcations, and every round-7 monitor conclusion flow through
-    it. Under the strict reading the supply reverts to starvation and
-    the round-6 frozen-channel verdict returns. This is a reading of
-    the spec's own sentence, not a tuned constant -- but it is the
-    single highest-leverage undecided item in the experiment.
-    Evidence: 3.4(iii); tex-gate-round7.md row R7-G-1;
-    round7-audit.md sec 1.
+    it. This is a reading of the spec's own sentence, not a tuned
+    constant -- but it is the single highest-leverage undecided item
+    in the experiment. Round 8 DELIVERED the measured comparison
+    (2.5): the readings are decision-identical in short-encounter
+    regimes and diverge ~30x in monitor supply under immortal
+    encounters (strict: hard cap 13, 4 transient fires, the round-6
+    spine exactly; per-bucket: the only live end-to-end ruling-#13
+    run); the ruling selects ONLY the monitor tier's character, and
+    the data favor treating the ENCOUNTER BOUNDARY (D5 option (c)) as
+    the real open item. One untested cell: a strict GC 50k run.
+    Evidence: 2.5; 3.4(iii); tex-gate-round7.md row R7-G-1;
+    round8-audit.md sec 1, 3.
 
 F11. BIFURCATE-THEN-REABSORB: THE 6.3-vs-8.3 DISAGREEMENT (T-6, NEW).
     Re-arbitration certifies a split on record evidence that the merge
@@ -809,17 +950,37 @@ F11. BIFURCATE-THEN-REABSORB: THE 6.3-vs-8.3 DISAGREEMENT (T-6, NEW).
     Evidence: 3.4(iv); round7-audit.md sec 2b(iv), 5.
 
 F12. IS THE SPEC-6 MACHINERY, FULLY FED, COMPATIBLE WITH CONCEPT
-    STABILITY? (R7-A-1, NEW -- the largest open empirical question.)
-    The first spec-compliant GC run destabilizes the previously
-    cleanest seed: behavior-fed fires drive re-arbitration churn that
-    fragments the concept spine and splits (Concept, Context)
-    transform statistics (2.0); the mule speed regression rhymes with
-    it. Note the interaction with F10: under the strict R4(b) reading
-    the fires (and possibly this instability) shrink. Whether this is
-    regime-dependent or structural is prior to every headline claim;
-    the GC seed matrix (and OW when affordable) must be re-run on the
-    compliant build before the Section-2 claims can be asserted.
-    Evidence: 2.0; R7-TF7-3; round7-audit.md sec 5, 7.
+    STABILITY? (R7-A-1 -- ANSWERED by the round-8 seed matrix.)
+    The compliant-build destabilization of GC kind recovery is
+    SEED-GENERAL (4/4 seeds fail the kind-ARI baseline; inverse
+    purity erodes on all), READING-INDEPENDENT (the strict arm fails
+    identically on the controlled pair, so the D5 ruling cannot cure
+    it), and driven chiefly by the MERGE DEFICIT (T-7 / F13), with
+    monitor churn a seed-dependent aggravator; the prediction face is
+    50k-specific. The individual-level spine remains stable
+    throughout. Remaining open cells: a strict GC 50k run; OW when
+    affordable. The question for the theory is now F13's.
+    Evidence: 2.0; 2.5; round8-audit.md sec 2.
+
+F13. DOES BEHAVIORAL EVIDENCE IN THE MERGE TEST BLOCK SAME-KIND
+    CONSOLIDATION? (T-7, NEW -- the reading-independent core of
+    R7-A-1.)
+    Question: with transform outcomes lawfully inside the 8.3 merge
+    evidence space (the BUG-14 fix), young same-kind duplicates carry
+    noisy (Concept, Context) transform statistics that testify
+    "different behavior", so the pooled model loses and the
+    consolidation backstop weakens exactly where one-shot acquisition
+    needs it most. Is that intended? Should behavioral evidence be
+    discounted by transform maturity in merge comparisons, or does
+    some other principled treatment apply? (Sibling of F11/T-6:
+    there, a newborn child holds no records to DEFEND a split; here,
+    young duplicates' behavior evidence BLOCKS a pool.)
+    Evidence: the per-seed merge collapse (35->22 / 40->33 / 43->16
+    against near-flat novelty); zero 0.0-Lambda merges post-fix vs
+    26-35 per run pre-fix; fires not leading any metric decline.
+    Status: mechanism-consistent attribution; direct proof needs
+    logging of REFUSED merge tests -- a round-9 LOGGING addition, not
+    a mechanism change (directive 5) [round8-audit.md sec 2c, 4].
 
 --------------------------------------------------------------------------
 ## 5. What the experiment deliberately did not test, and why
@@ -865,18 +1026,21 @@ sources.
   the running status document); implementation-choices.md (EVERY
   recorded filling and run-owner choice, R1-* through R7-*);
   integration-log.md.
-- Author decision material: author-decision-sheet.md (D1-D4 in theory
-  vocabulary, D3 carrying its round-6 revision block; v1-terse variant
-  alongside). R7-G-1 / F10 (the R4(b) dedup reading) joins D1-D4 as a
-  blocking decision item; its full statement is waiver row R7-G-1 in
-  audits/tex-gate-round7.md.
+- Author decision material: author-decision-sheet.md (D1-D5 in theory
+  vocabulary; D3 carrying its round-6 revision block; D5 = R7-G-1 =
+  F10 carrying the round-8 MEASURED COMPARISON block; v1-terse variant
+  alongside). D5's spec-side statement is waiver row R7-G-1 in
+  audits/tex-gate-round7.md; its measured columns are
+  audits/round8-audit.md sec 1 and 3.
 - Audits (adversarial, per round): audits/ -- round 1 (audit-
   mechanism/-metrics/-validity.md, tex-fidelity-audit.md), round 2-3
   (round{2,3}-audit-*.md + round3-addendum), tex gates
   (tex-gate-round5-pass1/2.md, tex-gate-round6-pass1.md -- contains
   the active-fillings waiver table -- and tex-gate-round7.md), round 6
   (round6-audit-mechanism.md, round6-audit-metrics.md), round 7
-  (round7-audit.md -- the audit this revision leans on most).
+  (round7-audit.md), round 8 (tex-gate-round8.md -- certifies both
+  D5 arms as faithful readings -- and round8-audit.md, the audit this
+  revision leans on most).
 - Runs: runs/<run-id>/ with events.jsonl, metrics.jsonl, truth.jsonl,
   timing.jsonl, ontology.json, config.json, report.md. Round-7
   compliant-build runs: r7-mi-20k-s1 (+ certified probe twin
@@ -884,7 +1048,14 @@ sources.
   r7-gc-50k-s4-solo (+ tmp_r7_tf7_probe.py output
   r7-gc-50k-s4-solo.tf7probe.json), pure-logging proof twin
   r7-gc-800-s1-tf7twin, and the MI seed screen log
-  r7-mi-seedcheck.log. Round-6 pre-fix matrix:
+  r7-mi-seedcheck.log. Round-8 D5-arm runs: GC per-bucket matrix
+  gridcreatures-s1-t20000-20260802-184242 and
+  gridcreatures-s3-t20000-20260802-184301 (launch/analysis logs
+  r8-gridcreatures-s{1,3}-per-bucket.*), r8-gridcreatures-s2-
+  per-bucket; strict arm r8-strict-gc-20k-s1, r8-strict-mi-20k-s1,
+  r8-mule-20k-s1-strict (each with a certified pure-logging probe
+  twin *-probe); 800-tick arm-validation smokes r8-base-*/r8-pb-*/
+  r8-strict-*-800*. Round-6 pre-fix matrix:
   r6-gridcreatures-s{1,2,4}, gridcreatures-s3-t20000-20260802-094502,
   r6-objectworld-s{1,2,3} (all three truncated at the 3-hour cap --
   itself a finding), mule-insight-s1-t20000-20260802-094516,
@@ -921,23 +1092,31 @@ persistent-individual worlds, novelty stayed acquirable, duplicates
 merged away, and (Concept, Context)-keyed bold prediction beat
 persistence everywhere measured, over 20k-50k ticks, with no tuned
 thresholds -- and on the compliant build the mule world's re-encounter
-churn vanishes outright. But the first fully spec-compliant build --
-behavioral evidence finally feeding the ruling-#13 monitors -- REOPENS
-the headline: the previously cleanest world now fragments under
-monitor-driven re-arbitration churn (F12), so the concept-spine claims
-await a post-fix seed matrix, and ~98% of the new monitor evidence
-hangs on one unratified spec reading the author must rule (F10). The
-theory as written still fails in one deep place and thins out in
-adjacent ones: the CONTEXT tier cannot be born past shared evidence,
-cannot consolidate, and measurably costs 0.17-0.31 night-motion
-prediction success on its own success criterion (build-robust); NOTHING
-CONSOLIDATES transforms, contexts, timeline, or resampling-world
-concepts, and round 7 proved on an idle box that this unconsolidated
-mass -- not the candidate scan -- is what makes wall cost quadratic
-(TF-7); and the ruling-#13 certification remains neither achieved nor
-refuted, now for sharper reasons: the pooled premise and the separable
+churn vanishes outright, reading-independently. But the fully
+spec-compliant build FAILS kind-level recovery in GridCreatures on
+every seed (ARI 0.190-0.363 vs k-means 0.558-0.592), and round 8
+proved this is reading-independent and driven chiefly by a MERGE
+DEFICIT -- behavioral evidence in the merge test now blocks same-kind
+consolidation (F13) -- with monitor churn a seed-dependent aggravator
+(F12, answered); the individual-level spine, acquisition, and
+prediction-at-20k still hold on the compliant build. The D5 ruling the
+author must make (F10) now has a measured column for each reading: it
+selects ONLY the monitor tier's character in long-encounter regimes --
+live-but-churning (per-bucket, the only end-to-end run of the
+ruling-#13 machinery) vs quiet-but-inert (strict, the round-6 spine
+exactly) -- and the data indicate the real open item is the ENCOUNTER
+BOUNDARY. The theory as written still fails in one deep place and
+thins out in adjacent ones: the CONTEXT tier cannot be born past
+shared evidence, cannot consolidate, and measurably costs 0.17-0.31
+night-motion prediction success on its own success criterion
+(build-robust and reading-independent); NOTHING CONSOLIDATES
+transforms, contexts, timeline, or resampling-world concepts, and
+round 7 proved on an idle box that this unconsolidated mass -- not the
+candidate scan -- is what makes wall cost quadratic (TF-7); and the
+ruling-#13 certification remains neither achieved nor refuted, for
+reading-independent reasons: the pooled premise and the separable
 behavioral signal never co-occur in any as-written world (F5), and
 bifurcation children may not survive the next merge sweep (F11).
-Twelve numbered follow-up items (Section 4) carry these to rulings; the
-prototype mechanisms from rounds 3-5 stand as sufficiency evidence for
-F1/F2, not as theory.
+Thirteen numbered follow-up items (Section 4) carry these to rulings;
+the prototype mechanisms from rounds 3-5 stand as sufficiency evidence
+for F1/F2, not as theory.

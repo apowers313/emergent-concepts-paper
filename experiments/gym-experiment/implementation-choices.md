@@ -5795,3 +5795,272 @@ R8-GC2PB-5. MINOR NOTES. (a) Throughput decayed 159.4 -> 15.8 t/s
   final summary row has no tick_lo (cumulative row) -- probe filters
   it. (d) Zero context merges again (pre-existing context-tier face,
   not a round-8 delta).
+
+### Seed-matrix runner: GC seed 3, per-bucket arm (R7-A-1 reproduction;
+### runs/gridcreatures-s3-t20000-20260802-184301; 2026-08-02)
+
+R8-GC3PB-1. RUN RECORD. python3 -m src.harness --gym gridcreatures
+  --ticks 20000 --seed 3 --dedup per-bucket (defaults: config
+  as-written; auto run-id), launched per the round-8 arm plan on the
+  gate-cleared build (src mtimes 18:29:11-18:29:52; verified before
+  launch, no later src/ change). Completed all 20000 ticks; ontology
+  dumped; analysis via python3 -m src.analysis (console log
+  runs/r8-gridcreatures-s3-per-bucket.log, analysis log
+  runs/r8-gridcreatures-s3-per-bucket.analysis.log). config.json
+  verified: config_mode as-written + dedup_mode per-bucket at both
+  levels. No new implementation choices were needed; probe
+  tmp_r8_gc_s3_pb_probe.py is artifact-read-only (PYTHONHASHSEED=0
+  exported in the parent env per BUG-16 discipline).
+
+R8-GC3PB-2. VERDICT FLIPS vs the round-6 same-seed row
+  (gridcreatures-s3-t20000-20260802-094502): UNUSABILITY OK -> FAIL
+  (monitor fires NOT falling: last window 2 vs first-quarter mean
+  1.4; fires by quarter [7,1,3,20] -- back-loaded), CONTEXT IN-SCOPE
+  OK -> FAIL (63 effective contexts / 4 labels vs 33 in r6; growth
+  accelerating 4.0 -> 6.6 net/window; re-match falling 0.540 ->
+  0.288). BASELINE stays FAIL but DEEPENS: cumulative ARI 0.511 ->
+  0.258 (k-means 0.588 both rounds). FRAGMENTATION stays OK by
+  clause but degrades: 13 -> 20 concepts / 7 kinds, inverse purity
+  0.853 -> 0.486 (purity flat 0.805 -> 0.810). COLLAPSE, EXPLOSION,
+  PREDICTION stay OK -- final-quarter prediction 0.956 vs
+  first-quarter 0.957 (r6: 0.939/0.954); persistence comparison
+  learner 0.940 vs 0.891, channels won 2 / lost 0 / tied 1. The
+  r7-gc-50k-s4-solo PREDICTION collapse does NOT reproduce at
+  s3/20k; the structural (ARI/inverse-purity/context) faces DO.
+
+R8-GC3PB-3. MONITOR CHURN vs FAILURE TIMING (probe): totals fires 31
+  / rearb 31 (26 reassign, 4 bifurcate, 1 retain) / bifs 4 / merges
+  16 / novelty 32 (r6 same seed: 30 fires but 13 reassign / 11 bif /
+  6 retain, 43 merges, 45 novelty). Fires are LATE: burst of 10
+  fires ticks 16961-17004 all on concept 25, each on a DIFFERENT
+  chain, 10/11 reassigned c25 -> c5 (a mis-attracting concept
+  drained chain-by-chain via serial fires, spec-6 machinery working
+  as written but expensively); plus c19 -> c17 x4 ~17.8k. Timing
+  order: fire burst window 16 (12 fires) PRECEDES the terminal
+  degradation -- purity sags 0.887 -> 0.837 and window ARI 0.613 ->
+  0.399/0.44 in windows 17-19 while n_concepts climbs 16 -> 20 in
+  the last quarter. Contrast r6 s3 where fires FOLLOWED purity/ARI
+  dips and preceded recovery (lag corr -0.53, lead +0.38); here
+  window-grain lead/lag corr ~0 (purity lead +0.04, lag +0.03) --
+  churn damage is cumulative-structural (chains of one individual
+  split across concepts depress CUMULATIVE ARI 0.258 while windowed
+  purity stays 0.85-0.90), not a windowed prediction decline (none
+  exists: pred flat 0.947-0.992).
+
+R8-GC3PB-4. SECONDARY FACES. (a) Speed channel above persistence
+  (0.754 vs 0.570) but moving-tick speed success HALVED vs r6 (0.398
+  vs 0.704) -- the r7 (C,K) transform-splitting signature present in
+  attenuated form. (b) Merge backstop activity collapsed vs r6 same
+  seed (16 vs 43 merges; zero lambda==0.0 merges vs 35/43 in r6).
+  (c) Bifurcation children absorbed 2/4 (745->795, 19001->19063) --
+  T-6 face present but small. (d) Context-detector fires 1722, hump
+  peaks 145/window at w16, ends 47 -- context churn co-times with
+  the concept-tier burst. (e) Throughput 156.6 -> 39.6 t/s (min
+  17.2) under 3+ concurrent matrix arms -- contention-confounded, do
+  NOT read as TF-7 evidence.
+
+### Run agent: r8-strict-gc-20k-s1 (D5 strict arm, GC seed 1;
+### 2026-08-02)
+
+R8-GC1S-1. RUN BOOKKEEPING. Launched per mission command with an
+  explicit --run-id r8-strict-gc-20k-s1 added (round-8 naming
+  convention; deterministic run dir instead of the timestamp
+  auto-name). Console log runs/r8-gridcreatures-s1-strict.log per
+  the mission command. Completed 20000/20000 ticks, exit clean,
+  ontology dumped; offline analysis run
+  (runs/r8-strict-gc-20k-s1.analysis-console.log). config.json
+  verified: config_mode as-written, dedup_mode strict, gym_seed 1,
+  harness_seed 1. Box SHARED with the other round-8 arms for most of
+  the run -- all wall-clock rows are contention-confounded (do not
+  read as TF-7 evidence): windowed t/s 179.7 -> 27.4.
+
+R8-GC1S-2. MONITOR SUPPLY UNDER STRICT (tmp_r8_monitor_probe.py
+  twin, run dir runs/r8-strict-gc-20k-s1-probe; PYTHONHASHSEED=0 in
+  the parent env per BUG-16; twin certified pure-logging:
+  events.jsonl, ontology.json, truth.jsonl all byte-identical to the
+  headline run). Event-key census {absence 44820, behavior 11342,
+  feature 118440}; monitors seen 16567; n_events histogram spans
+  5-19 (mode 8, 6024 monitors; max 19); supply vs chain length CAPPED
+  (bucket means 9.61 / 14.63 / 15.75 for len 1-9 / 10-49 / 50-199,
+  max 18-19 in every bucket) -- the strict cap binds (compare
+  round-7 per-bucket MI max 974, corr 0.709). NOT round-6-frozen:
+  monitors with events on >1 tick 9587 (round 6: 0) because the
+  BUG-14 fix feeds behavior (cap 2/type/encounter) and absence
+  evidence under BOTH readings. Fires 11 (r6 s1: 14), by quarter
+  [2,1,5,3] (not falling); rearbitration 9 reassign / 1 retain /
+  1 bifurcate; bifurcations 1 (r6: 7); merges 22 (r6: 35). GC chains
+  are short (median 2 commits, p90 17, max 115) -- the bounded-
+  encounter regime where D5(c) predicts the two readings barely
+  differ; GC was never a monitor-silent gym in round 6.
+
+R8-GC1S-3. SPINE DOES NOT MATCH THE ROUND-6 SAME-SEED ROW (D5
+  comparison finding). r6-gridcreatures-s1 vs r8-strict-gc-20k-s1
+  event streams DIVERGE at tick 71 (index 1358: r6 commits a
+  near-spawn merge with BUG-15-zeroed fields; r8 does not, first
+  merge t131), long BEFORE any monitor fire (first fire r8 t2185) --
+  so the divergence is the BUG-14/15 fix delta acting through
+  licensed non-R4(b) channels (merge evidence space / terminal-
+  wealth gating now see behavior outcomes; behavior supply nonzero
+  under strict), NOT the dedup switch. Novelty streams agree on only
+  the first 10 births. End states differ materially: concepts 17 vs
+  12 (analysis), purity 0.861 vs 0.884, inverse purity 0.408 vs
+  0.859 (FRAGMENTATION FAIL vs OK), ARI 0.190 vs 0.680 (BASELINE
+  FAIL vs OK, k-means 0.592 both), novelty_won 38 vs 40,
+  transform_acquired 2859 vs 9636, contexts 44 vs 36. Prediction:
+  final-quarter 0.942 vs 0.931 (verdict OK both; 0/3 moving channels
+  below persistence; channel-matched aggregate 0.827 vs baseline
+  0.820, won 2 / lost 0 / tied 1) BUT speed final-quarter 0.579 (vs
+  persistence 0.573; r6 0.824) with night speed 0.454 vs day 0.795
+  and scored-channel volume 16530 vs 41357 -- the R7-A-1 speed-
+  collapse signature PERSISTS under strict on this seed. CONSEQUENCE
+  for D5: on GC seed 1 the strict reading does NOT restore the
+  round-6 spine; R7-A-1 destabilization (FRAGMENTATION + BASELINE
+  FAILs) is present in BOTH dedup arms, i.e. it is a property of the
+  BUG-14-fixed build, not of the per-bucket reading. Verdicts:
+  COLLAPSE OK, FRAGMENTATION FAIL, EXPLOSION OK (creation falling
+  4.0 -> 1.2/window), PREDICTION OK, UNUSABILITY FAIL (context-
+  detector fires 125 last window, not falling; 1782 total),
+  CONTEXT IN-SCOPE OK (purity 0.769, 43 eff contexts / 4 labels,
+  re-match consistency 0.426, growth 4.6 -> 1.6/window, context
+  merges 0), BASELINE FAIL.
+
+### Run agent: r8-strict-mi-20k-s1 (D5 strict arm, mule-insight
+### seed 1; 2026-08-02)
+
+R8-MIS-1. RUN BOOKKEEPING. Launched per mission command with an
+  explicit --run-id r8-strict-mi-20k-s1 added (round-8 naming
+  convention; deterministic run dir instead of the timestamp
+  auto-name). Console log runs/r8-mule-insight-s1-strict.log per the
+  mission command; PYTHONHASHSEED=0 exported in the parent env
+  (BUG-16). Completed 20000/20000 ticks, exit clean, ontology
+  dumped; offline analysis in runs/r8-strict-mi-20k-s1.analysis.log.
+  config.json verified: config_mode as-written, dedup_mode strict,
+  gym_seed 1, harness_seed 1. The supply-probe twin
+  (tmp_r8_monitor_probe.py, run dir runs/r8-strict-mi-20k-s1-probe)
+  ran CONCURRENTLY on the box, so all wall-clock rows are
+  contention-confounded (windowed t/s 27.98 -> 2.64; do not read as
+  TF-7 evidence). Twin certified pure-logging: events.jsonl,
+  ontology.json, truth.jsonl all byte-identical (sha256) to the
+  headline run.
+
+R8-MIS-2. MONITOR SUPPLY UNDER STRICT (probe twin census). Event-key
+  census {behavior 711, feature 1803} (round-7 per-bucket MI:
+  behavior 22802). Monitors seen 262 (= chains); n_events histogram
+  {3:14, 4:1, 7:3, 8:3, 9:184, 11:9, 12:1, 13:47} -- HARD CAP at 13
+  events regardless of chain length (bucket means 8.67 / 8.89 /
+  9.21 / 10.01 / 9.66 for len 1-9 / 10-49 / 50-199 / 200-999 /
+  1000+, max 13 in EVERY bucket; round-7 per-bucket grew to 175
+  mean / 974 max, corr 0.709). Supply-vs-length relation FLAT = the
+  round-6 frozen-supply signature, at a slightly higher level
+  (round 6: 3-7, all birth-tick; strict: up to 13 with 245/262
+  monitors accruing on >1 tick, because the BUG-14 fix feeds
+  behavior at cap 2/type/encounter under both readings).
+
+R8-MIS-3. FIRES AND SPINE: STRICT REPRODUCES THE ROUND-6 SAME-SEED
+  SPINE ON MI (D5 comparison finding; comparator
+  runs/mule-insight-s1-t20000-20260802-094516). Monitor channel:
+  4 fires (r6: 0; r7 per-bucket: 56), all on concept 4 (a glider
+  home), verdicts 1 retain / 2 reassign / 1 bifurcate; 1 bifurcation
+  (child c11, t6430, siphoned 129 commits); 2 rollup_fired each
+  materializing a child absorbed the SAME tick (c10 t4575 lambda
+  -6.37, c12 t16667 lambda +0.33 < theta_m) -- the T-6
+  bifurcate-then-reabsorb face under strict; c11 itself reabsorbed
+  into c4 at t20000 (lambda -16.99). 4 context_monitor_fired
+  (context 1, W 16.3-21.6, member_dep family dominant) with NO
+  context re-arbitration or birth (contexts stay 1). All wealth-log
+  boundary crossings accounted: 5 chains crossed 6.908; 4 fired,
+  chain 84's crossing fed the t4575 rollup instead. NET SPINE
+  IDENTICAL TO ROUND 6: novelty ticks [1 x8, 17] EXACT match; final
+  8 live concepts / 8 individuals / 3 kinds; per-concept commit
+  multiset 8 x ~19999 (one glider at 19870 + child 129 vs r6
+  19999); purity 1.000, inverse purity 0.375, ARI 0.178, k-means
+  1.000 -- every number equal to the r6 row. Prediction final
+  quarter 0.896 (r6 0.897), channels won 3 / lost 0 / tied 0 (curl
+  0.795 vs 0.387, hx 0.969 vs 0.863, speed 0.936 vs 0.915); hy
+  never emitted (pre-existing). Verdicts: COLLAPSE OK,
+  FRAGMENTATION FAIL (pre-existing F2-closure phenomenon, same as
+  r6), EXPLOSION OK, PREDICTION OK, UNUSABILITY FAIL (clause
+  artifact: 4 total fires but 1 lands in the last window vs 0.000
+  first-quarter mean; r6 passed with zero fires), CONTEXT IN-SCOPE
+  OK, BASELINE FAIL (ARI 0.178 vs k-means 1.000, same as r6).
+  CONSEQUENCE for D5: on MI seed 1 the strict reading restores
+  round-6-LIKE monitor near-silence and the round-6 concept spine
+  EXACTLY (transient monitor activity self-reverts by dump); the
+  residual 4 fires come from the BUG-14 fix's capped behavior feed,
+  which round 6 lacked entirely. Contrast R8-GC1S-3: on GC seed 1
+  (short-encounter regime) strict does NOT restore the r6 spine --
+  the MI/GC split matches D5's encounter-boundary analysis
+  (immortal encounters: strict = near-silence; short encounters:
+  the two readings barely differ and the BUG-14 delta dominates).
+
+### Round-8 adversarial auditor (audits/round8-audit.md; 2026-08-02)
+
+R8-AUD-1. MULE STRICT RUN RECORD (previously unrecorded). The mule
+  strict arm runs/r8-mule-20k-s1-strict (python3 -m src.harness
+  --gym mule --ticks 20000 --seed 1 --dedup strict --config
+  as-written, launched 18:42 by a round-8 run agent) completed all
+  20000 ticks during this audit; no implementation-choices entry
+  existed for it (bookkeeping defect, same class as round-7's
+  unrecorded MI run). This auditor ran its offline analysis
+  (setsid nohup python3 -m src.analysis, PYTHONHASHSEED=0 in the
+  parent env; log runs/r8-mule-20k-s1-strict.analysis.log).
+  config.json verified: config_mode as-written, dedup_mode strict at
+  both levels. Probe twin runs/r8-mule-20k-s1-strict-probe certified
+  pure-logging by this audit (sha256 of events.jsonl, ontology.json,
+  truth.jsonl all byte-identical to the headline run). Headline:
+  fires 13 [9,1,1,2], bifurcations 4, merges 6, novelty ticks
+  [1 x8, 20, 126, 501] (identical to the r7 per-bucket run); 10 eff
+  concepts / 12 individuals, ARI 0.426; PREDICTION verdict OK but
+  see AN-3 (speed emission dies after Q1: 3507 emissions in ticks
+  1-5000, zero after; r7 per-bucket emitted 18746 across the run).
+  Wall-clock contention-confounded (probe twin ran concurrently).
+
+R8-AUD-2. AUDIT PROBES. tmp_r8_audit_verify.py (per-run re-derivation
+  of verdicts/fires/rearb/merges/novelty/spine/prediction numbers
+  from events.jsonl + report.md + ontology.json) and
+  tmp_r8_audit_diffdecisions.py (ordered decision-event stream
+  comparison between two runs). Artifact reads only, no learner
+  replay; PYTHONHASHSEED=0 exported in the parent env per BUG-16.
+  Key result recorded here for durability: the GC s1 strict and
+  per-bucket runs are DECISION-IDENTICAL -- all 16105 structural
+  decision events and all 119918 match/context commitments equal;
+  event files differ only in ~5e-3-nat match-score jitter from
+  t6949 on, flowing through the licensed W_end gating / rollup
+  accrual channels (spec 6.3/6.5); no argmax flip. The live-concept
+  counts printed by tmp_r8_audit_verify.py's ontology census
+  over-count vs the analysis "effective concepts" (alias/absorption
+  heuristic); report.md numbers are authoritative for concept
+  counts.
+
+R8-AUD-3. NEW ANALYSIS DEFECTS (booked in the audit, fix before the
+  final report): AN-2 -- the UNUSABILITY monitor-fires clause has no
+  minimum-mass guard (r8-strict-mi-20k-s1 FAILs on 4 total fires, 1
+  in the last window vs 0.000 first-quarter mean; r6 passed the
+  identical spine with 0 fires). AN-3 -- the PREDICTION verdict and
+  per-channel table are blind to emission coverage (a channel the
+  learner stops emitting shows "n/a" and cannot lose; mule strict
+  scores OK with a dead speed channel). Neither is a learner bug.
+
+### Round-8 report + records updater (2026-08-02)
+
+R8-REC-1. RECORDS UPDATED from audits/round8-audit.md (no new
+  numbers introduced; all figures traced to the audit or to R8-*
+  entries above): (a) final-report-draft.md revised -- header/status,
+  build+reading label scheme ([pre-fix] / [post-fix pb] /
+  [post-fix strict] / "reading-independent"), Section 2.0 rewritten
+  as the R7-A-1 seed-matrix resolution (seed-general,
+  reading-independent, merge-deficit mechanism), new Section 2.5
+  carrying the D5 two-reading table and the final headline-claim
+  table keyed to the D5 ruling, Sections 2.1/2.2/2.3/3.4/3.6 updated,
+  F10/F12 updated, F13 (T-7) added, Sections 6/7 updated.
+  (b) author-decision-sheet.md D5: "EVIDENCE IN FLIGHT" replaced with
+  the MEASURED COMPARISON block (decision-identity on GC s1;
+  long-encounter divergence numbers; reading-independent items; the
+  option-(c) indication; the untested strict-50k cell).
+  (c) registry.md: Round-8 evidence section appended.
+  Editorial choices: round-7 runs cited as the per-bucket arm for
+  mule/MI/GC-s4 per the audit's provenance ruling; AN-2/AN-3 quoted
+  as open analysis defects wherever a strict-arm verdict is cited;
+  mule-strict PREDICTION "OK" always flagged as the AN-3 artifact;
+  R7-A-1 attributed primarily to the merge deficit with monitor churn
+  as seed-dependent aggravator, per round8-audit.md sec 5 item 5.

@@ -277,6 +277,67 @@ Audit: audits/round7-audit.md. Gate PASS with R7-G-1..4 waivers.
   reading restores round-6 starvation. Everything monitor-related is
   conditional on it. Round 8 runs BOTH readings for a data-informed ruling.
 
+### Round-8 evidence (2026-08-02; the D5 two-arm comparison + compliant GC seed matrix)
+Audit: audits/round8-audit.md. Gate PASS on both arms (tex-gate-round8.md;
+both readings of spec 6.1 R4(b) certified faithful). Arms: GC s1-s3 20k
+per-bucket; GC s1 strict (the controlled pair); MI s1 strict; mule s1
+strict; the round-7 mule/MI runs are the per-bucket arm for those gyms
+and r7-gc-50k-s4-solo the 50k per-bucket row. All numbers audit-re-derived
+from artifacts (tmp_r8_audit_verify.py, tmp_r8_audit_diffdecisions.py).
+- D5 DECISION-IDENTITY (headline): on GC s1 the two readings are
+  DECISION-IDENTICAL -- all 16,105 structural decision events and all
+  119,918 match/context commitments equal between arms (only ~5e-3-nat
+  match-score jitter via the licensed W_end/rollup channels; no argmax
+  flip). D5 bites ONLY in long-encounter regimes: MI 4 vs 56 fires
+  (supply 711 hard-capped at 13/monitor, flat vs chain length, vs
+  22,802 growing to max 974); mule 13 vs 36 fires, 4 vs 12
+  bifurcations. Strict MI reproduces the round-6 spine EXACTLY (novelty
+  ticks, per-concept commit multisets). D5's encounter-boundary
+  confound CONFIRMED by data; the audit reads the real open item as
+  the ENCOUNTER BOUNDARY (D5 option (c)).
+- R7-A-1 CLOSED AS SEED-GENERAL AND READING-INDEPENDENT: the
+  structural face (kind-ARI collapse + inverse-purity erosion)
+  reproduces on ALL 4 compliant GC seeds -- ARI r6 -> r8:
+  0.680->0.190 (s1), 0.582->0.363 (s2), 0.511->0.258 (s3),
+  0.684->0.226 (s4/50k) vs flat k-means 0.558-0.592. The s1 strict
+  arm fails IDENTICALLY (decision-identity), so the destabilization
+  belongs to the BUG-14-FIXED BUILD, not the per-bucket reading; the
+  D5 ruling cannot cure it. Prediction face is s4/50k-specific
+  (s1 speed floor-grazing 0.579 vs 0.573; s3 moving-tick success
+  halved 0.704 -> 0.398; s2 undamaged, best GC pred this seed has had).
+- MECHANISM SHARPENED: the verified common driver is a MERGE DEFICIT,
+  not monitor-fire churn -- fires do not lead metric declines on any
+  20k seed (lead corr ~0; s1 has FEWER fires than r6 with windowed
+  purity RISING); merges collapse per seed (35->22, 40->33, 43->16)
+  against near-flat novelty. r6's cleanup was dominated by 0.0-lambda
+  confusion/rollup merges (26/35, 34/40, 35/43) the compliant build
+  refuses (r8: zero 0.0-lambda merges; first r6-vs-r8 divergence on s1
+  is a refused near-spawn merge at t71, long before any fire). Booked
+  T-7 (candidate): behavioral outcomes in the 8.3 evidence space act
+  anti-pooling on young same-kind duplicates. Direct proof needs
+  refused-merge logging (round 9, logging only -- merge refusals are
+  not currently evented).
+- MULE STRICT (r8-mule-20k-s1-strict; recorded R8-AUD-1): re-encounter
+  novelty tick list IDENTICAL to per-bucket (recall is
+  reading-independent); spine slightly cleaner (10 eff / 12
+  individuals, ARI 0.426 vs 0.333); BUT speed emission DIES after Q1
+  (3,507 emissions in ticks 1-5000, ZERO after; pb emitted 18,746
+  across the run) -- the strict "PREDICTION OK" is an artifact (AN-3).
+  Neither reading yields a healthy mule speed channel: pb =
+  emitted-but-losing (0.916 vs 0.943), strict = not-emitted-at-all.
+- NEW ANALYSIS DEFECTS (no new learner-code bugs): AN-2 -- UNUSABILITY
+  fire clause has no minimum-mass guard (MI strict FAILS on 4 total
+  fires where r6 passed the identical spine with 0). AN-3 -- PREDICTION
+  verdict blind to emission coverage. Fix both before quoting final
+  verdict tables.
+- FINAL HEADLINE TABLE (audit sec 3, mirrored in final-report-draft.md
+  2.5): D5 selects ONLY the monitor tier's character in long-encounter
+  regimes (live-but-churning vs quiet-but-inert); individual-level
+  spine, acquisition, context tier, prediction-at-20k, OW cost, and
+  the ruling-#13 blockers are all measured reading-independent.
+  Materially untested cell: strict GC 50k (the s4 prediction-collapse
+  test). Round-6 GC/OW row supersession CONFIRMED.
+
 ## Architectural-defect ledger (design-level; no tuned counterweights allowed)
 
 - A-2 CONTEXT ACQUISITION: GC lock face CURED by F1-A (round 3, verified);
