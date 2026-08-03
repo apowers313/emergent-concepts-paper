@@ -5330,3 +5330,102 @@ R7-MI-1. SEED PRE-CHECK (R6-MI-4(c) anomaly; round-6 mechanism audit
   validated. CHOSEN CERTIFICATION SEED: 1 (first passing candidate;
   also the seed the round-6 audit cleared at 0.672 ~ chance, giving
   direct r6-vs-r7 comparability on the identical world stream).
+
+### Mule rerun post-BUG-14 (r7-mule-20k-s1; 2026-08-02)
+
+R7-MU-1. LAUNCH AND BUILD. Post-BUG-14 rerun per round-6 required next
+  step 1 and the round-7 gate launch conditions: --gym mule --ticks
+  20000 --seed 1 --config as-written --run-id r7-mule-20k-s1, launched
+  setsid nohup on the gate-cleared build (monitors.py 15:48,
+  analysis.py 15:50, learner.py 15:52; no src/ change made by this
+  runner). Completed all 20000 ticks; analysis exit 0. As-written
+  invariants verified in-stream: config_mode as-written at both
+  config.json levels; edge_acquired kinds {relation 259, feature 34,
+  rung 23} (zero scene/scene_delta); zero context_rearbitration; zero
+  context_merge. A monitor-supply PROBE TWIN (tmp_r7_monitor_probe.py
+  mule 20000 r7-mule-20k-s1-probe) was launched with PYTHONHASHSEED=0
+  exported in the PARENT environment (BUG-16 discipline) and is a
+  certified pure-logging twin: sha256 of events.jsonl AND
+  ontology.json byte-identical to the headline run.
+
+R7-MU-2. RE-ENCOUNTER RECALL NOW CLEAN AT 20K. 167 encounters / 155
+  re-encounters over 12 individuals (tmp_r6_mule_reencounter.py,
+  identical derivation to R6-MU-3): novelty wins total 11, ALL in the
+  first 1000 ticks (10 first encounters + 1 same-tick extra spawn
+  merged back at t20). RE-ENCOUNTER NOVELTY RATE 0.000 (0/155)
+  vs round-6 0.045 (7/155): the T-5 win burst (ticks 12079-13876) does
+  NOT occur on the post-BUG-14 build. Novelty per 1000-tick window:
+  11 then nineteen zeros; EXPLOSION verdict OK (13 live concepts vs 12
+  individuals, ratio 1.083; creation last-quarter 0.000). Note the
+  attribution honestly: BUG-14 was a monitor-evidence fix, so the cure
+  operates through the licensed downstream channels the gate
+  enumerated (merge._log_ml event space now includes transform
+  outcomes; terminal-wealth commit gating; earlier fires reshaping the
+  glider concepts before the round-6 burst epoch), not through the
+  matching argmax formula, which is unchanged.
+
+R7-MU-3. DUPLICATE CONCEPTS PER INDIVIDUAL: residue smaller and less
+  load-bearing. Mean distinct live concepts per individual 2.92
+  (round 6: 3.08): drifters exactly 3 each (shared {7,8,11}, each
+  ~0.9 one individual), pulsers 1-2, gliders 2-5. The material change
+  is commit concentration: mean top-resolved-concept share per
+  individual 0.923, gliders 0.883 (round 6 gliders: 0.380) -- the
+  duplicate concepts are now mostly low-mass residue (concept 6
+  n=874, 19 n=1395, 21 n=0) rather than co-equal attractors. Live
+  concepts with top-individual share < 0.9: 6/13 -- i.e. genuinely
+  pooled multi-glider concepts (2, 4, 5, 12, 16) now EXIST, so the
+  ruling-#13 pooling premise partially forms in this regime post-fix;
+  but every pooled glider concept remains cw+ccw MIXED at dump (no
+  bifurcation separated the hidden sub-kinds here; that test belongs
+  to mule-insight). Kind purity stays 1.000 (FRAGMENTATION FAIL 12
+  concepts / 3 kinds is the F2-closure out-of-scope phenomenon, as in
+  round 6).
+
+R7-MU-4. MONITOR SUPPLY ON LONG CHAINS: GROWING (A-4 dedup-freeze
+  face retested and GONE, conditional on R7-G-1). Probe-twin census:
+  event keys {behavior 44640, feature 4635, absence 258} (round 6:
+  {feature 1754} only); 632/666 monitors accrue events on more than
+  one tick (round 6: 0); mean monitor n_events by chain-length bucket:
+  len 1-9 -> 10.96, 10-49 -> 36.38, 50-199 -> 81.35, 200+ -> 107.11
+  (max 196; round 6: frozen 3-7 regardless of length, all on birth
+  tick). Chains 666, commit median 91 / p90 819 / max 3500. Per the
+  gate (tex-gate-round7.md condition 4) every number in this entry is
+  conditional on the R7-G-1 per-bucket R4(b) reading until the author
+  rules.
+
+R7-MU-5. FIRES AND VERDICTS. 36 monitor fires -> 36 re-arbitrations
+  (round 6: 10): 12 bifurcate / 17 reassign / 7 retain; zero rollups.
+  Fires FALL by quarter [27, 6, 1, 2] (UNUSABILITY clause reads
+  falling; verdict OK), front-loaded in ticks 710-3322 while the
+  ontology reshapes; the densest episode is concept 11 firing 9 times
+  in ticks 1151-1986 (1 bifurcate -> 15, then serial reassigns).
+  10 merges total; 4 are bifurcation-born children absorbed back at
+  the next 500-tick episode boundary with Lambda EXACTLY 0.0 -- these
+  are legitimate, not BUG-15 residue: the absorbed newborns held zero
+  fresh instance records, and lambda_split_vs_pooled over an empty
+  record set cancels to 0.0 identically (merge because 0 < theta_m -
+  eta). BUG-15 fill verified working: all other merges carry real
+  values (Lambda -7.5 to -85.0; the t18000 merge 4<-10 shows eta
+  39.99 from accumulated pair hysteresis).
+
+R7-MU-6. ANOMALIES AND REMAINING NUMBERS. (a) NEW: PREDICTION FAILURE
+  verdict flips to FAIL -- speed final-quarter 0.916 vs channel-
+  matched persistence 0.943 (the only channel below; round 6 was 0/4).
+  Aggregate learner still beats persistence 0.743 vs 0.517 (channels
+  won 2 / lost 1); curl IMPROVED 0.660 vs round-6 0.636; overall
+  final-quarter success 0.792 (round 6: 0.824). Plausibly the price
+  of monitor-driven glider-concept churn splitting speed-transform
+  statistics; needs the seed matrix before any structural claim.
+  (b) T-1/A-7 UNCHANGED as expected: transform registry 39156 live
+  entries (round 6: 39704), transform_acquired flat ~2070 per 1k
+  forever, top carriers the drifter concepts (7: 11542, 11: 11063,
+  8: 11060); AN-1 rows now surface it in report.md (structure mass +
+  learner cost 30.35 -> 2.98 t/s, min 2.88; box shared with the probe
+  twin, so wall numbers are 2-way-contended). (c) Concept 21 is live
+  at dump with ZERO commits (bifurcation-born t6096, never matched
+  afterward) -- bifurcation can strand an empty concept that nothing
+  retires; small new face of the no-consolidation family. (d) 1
+  same-tick near-spawn merge (t20, Lambda -7.50) -- the round-6
+  same-tick churn signature is otherwise absent. (e) BASELINE NOT
+  BEATEN FAIL (ARI 0.333 vs k-means 1.000) is the R6-MU-6
+  by-construction caveat (noiseless truth-channel k-means), unchanged.

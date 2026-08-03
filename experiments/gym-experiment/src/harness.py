@@ -69,6 +69,34 @@ def _pin_hash_seed(argv: list[str]) -> None:
              [sys.executable, "-m", "src.harness"] + list(argv))
 
 
+def _structure_counts(learner: Any) -> dict:
+    """TF-7 / AN-1 instrumentation (round 7, reporting only): per-window
+    structure-mass counts read off the live learner at each timing
+    window boundary, so wall-cost trends can be attributed against
+    cumulative structure without a replay. Pure logging: reads state,
+    never mutates it; degrades to {} for learners without an ontology
+    (StubLearner)."""
+    ont = getattr(learner, "ontology", None)
+    if ont is None:
+        return {}
+    live_tf = total_tf = live_c = 0
+    for c in ont.concepts.values():
+        n = len(c.transforms)
+        total_tf += n
+        if c.alias_of is None:
+            live_tf += n
+            live_c += 1
+    live_k = sum(1 for k in ont.contexts.values() if k.alias_of is None)
+    return {
+        "live_concepts": live_c,
+        "live_contexts": live_k,
+        "live_transforms": live_tf,
+        "total_transforms": total_tf,
+        "relationship_nodes": len(ont.relationships),
+        "timeline_entries": len(ont.timeline.entries),
+    }
+
+
 class _Terminated(Exception):
     """Raised by the SIGTERM/SIGINT handler so a truncated run still
     reaches the ontology dump (BUG-5: round-1 killed ObjectWorld runs
@@ -301,15 +329,22 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
                 if done % window == 0 or done == config.ticks:
                     now = time.time()
                     n = window if done % window == 0 else done % window
-                    gf.write(json.dumps({
+                    row = {
                         "window_end_tick": done,
                         "window_ticks": n,
                         "seconds": round(now - win_start, 3),
                         "ticks_per_sec": round(
                             n / max(now - win_start, 1e-9), 2),
-                    }) + "\n")
+                    }
+                    # TF-7/AN-1 (round 7): structure-mass counts at the
+                    # window boundary (reporting only). win_start is
+                    # re-stamped AFTER the count + write so their cost
+                    # (O(#concepts + #contexts), microseconds) never
+                    # pollutes the next window's ticks_per_sec.
+                    row.update(_structure_counts(learner))
+                    gf.write(json.dumps(row) + "\n")
                     gf.flush()
-                    win_start = now
+                    win_start = time.time()
             if pending is not None:
                 # IC-23: the loop's final gym.step exists solely to
                 # supply the last tick's true_next; the learner never
