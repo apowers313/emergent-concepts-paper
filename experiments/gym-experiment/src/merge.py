@@ -32,6 +32,7 @@ from .interfaces import (
     InstanceRecord,
     Journal,
     MergeEvent,
+    MergeTestEvent,
     Ontology,
     SplitEvent,
 )
@@ -120,6 +121,66 @@ def _lambda_records(recs_a: list[InstanceRecord],
     pooled = recs_a + recs_b
     return (_log_ml(recs_a, background) + _log_ml(recs_b, background)
             - _log_ml(pooled, background))
+
+
+def _log_ml_families(records: list[InstanceRecord],
+                     background: Background) -> dict[str, float]:
+    """Round 9 (T-7 evidence logging): per-evidence-family decomposition
+    of _log_ml -- the identical record basis and conjugate forms, summed
+    per family instead of into one total. PURE reporting math: reads
+    only, no RNG, no learner state; NEVER called on a decision path
+    (_log_ml above stays the decision form so its float summation order
+    is byte-untouched). Families: feature = presence beta-binomial +
+    value chains; transform = behavioral outcome beta-binomial + delta
+    chains; relation = identically 0.0 (relations are absent from
+    InstanceRecord, MM-13 -- printed so the absence is visible)."""
+    fam = {"feature": 0.0, "relation": 0.0, "transform": 0.0}
+    n = len(records)
+    if n == 0:
+        return fam
+    recs = sorted(records, key=lambda r: (r.tick, r.chain_id))
+    ftypes = sorted({f for r in recs
+                     for f, (p, _v) in r.features.items() if p})
+    for ftype in ftypes:
+        k = 0
+        values: list[float] = []
+        for rec in recs:
+            present, val = rec.features.get(ftype, (False, None))
+            if present:
+                k += 1
+                if val is not None:
+                    values.append(val)
+        fam["feature"] += _log_beta_binomial(k, n)
+        try:
+            fam["feature"] += _value_chain(
+                values, background.sigma_f(ftype),
+                background.log_p0(ftype))
+        except KeyError:
+            pass
+    ttypes = sorted({t for r in recs for t in r.transform_outcomes})
+    for ttype in ttypes:
+        deltas = [r.transform_outcomes[ttype] for r in recs
+                  if ttype in r.transform_outcomes]
+        fam["transform"] += _log_beta_binomial(len(deltas), n)
+        try:
+            sigma_d = math.sqrt(2.0) * background.sigma_f(ttype)
+            fam["transform"] += _value_chain(
+                deltas, sigma_d, background.log_p0_delta(ttype))
+        except KeyError:
+            pass
+    return fam
+
+
+def lambda_families(recs_a: list[InstanceRecord],
+                    recs_b: list[InstanceRecord],
+                    background: Background) -> dict[str, float]:
+    """Round 9 (T-7): Lambda decomposed per evidence family (split minus
+    pooled, per family). The families sum to Lambda up to float
+    re-association. Pure logging math -- see _log_ml_families."""
+    fa = _log_ml_families(list(recs_a), background)
+    fb = _log_ml_families(list(recs_b), background)
+    fp = _log_ml_families(list(recs_a) + list(recs_b), background)
+    return {k: fa[k] + fb[k] - fp[k] for k in sorted(fa)}
 
 
 def lambda_split_vs_pooled(a: Concept, b: Concept,
@@ -506,7 +567,8 @@ def _split_created_pair(a: Concept, b: Concept) -> bool:
 def near_spawn_test(ontology: Ontology, new_concept_id: int,
                     runner_up_id: int, background: Background,
                     hysteresis: PairHysteresis, valence: float, v0: float,
-                    journal: Journal, tick: int) -> Optional[MergeEvent]:
+                    journal: Journal, tick: int,
+                    test_log: Optional[list] = None) -> Optional[MergeEvent]:
     """Immediately after a spawn, run the merge test once against the
     argmax runner-up on the founding token -- by construction the most
     confusable existing structure (spec 8.3, ledger). Reversals pay with
@@ -514,21 +576,46 @@ def near_spawn_test(ontology: Ontology, new_concept_id: int,
     so the test is skipped (spec 8.3, MM-18). Survivor = larger ledger
     mass, ordered by prior_weight (monotone in a~_C, MM-19). eta is the
     PAIR's own hysteresis state (spec 8.3; BUG-1 fix): a never-tested
-    pair -- every fresh spawn vs its runner-up -- carries eta = 0."""
+    pair -- every fresh spawn vs its runner-up -- carries eta = 0.
+
+    test_log (round 9, T-7 LOGGING ONLY): when a list is passed, one
+    MergeTestEvent is appended per test -- evaluated or deferred --
+    before any MergeEvent. Appending is the only effect; every decision
+    line above is untouched."""
     a_id = ontology.resolve(new_concept_id)
     b_id = ontology.resolve(runner_up_id)
     if a_id == b_id:
+        if test_log is not None:
+            test_log.append(MergeTestEvent(
+                tick=tick, route="near_spawn", a_id=a_id, b_id=b_id,
+                verdict="deferred", reason="pair_resolved_identical"))
         return None
     ca = ontology.concepts[a_id]
     cb = ontology.concepts[b_id]
     if _split_created_pair(ca, cb):
+        if test_log is not None:
+            test_log.append(MergeTestEvent(
+                tick=tick, route="near_spawn", a_id=a_id, b_id=b_id,
+                verdict="deferred", reason="split_pair_fresh_evidence"))
         return None
     lam = lambda_split_vs_pooled(ca, cb, background)
     state = hysteresis.pair(a_id, b_id)
     state.observe(lam)
     eta = state.eta()
     p_new = ontology.concept_ledger.p_new()
-    if merge_verdict(lam, p_new, valence, v0, eta) != "merge":
+    raw = merge_verdict(lam, p_new, valence, v0, eta)
+    if test_log is not None:
+        test_log.append(MergeTestEvent(
+            tick=tick, route="near_spawn", a_id=a_id, b_id=b_id,
+            lam=lam,
+            theta_m=(math.log(1.0 / p_new)
+                     - math.log(1.0 + abs(valence) / v0)),
+            eta=eta,
+            verdict="merged" if raw == "merge" else "refused",
+            raw_verdict=raw,
+            lam_families=lambda_families(list(ca.instances),
+                                         list(cb.instances), background)))
+    if raw != "merge":
         return None
     pw_a = ontology.concept_ledger.prior_weight(a_id)
     pw_b = ontology.concept_ledger.prior_weight(b_id)

@@ -370,6 +370,43 @@ class MergeEvent(EventRecord):
 
 
 @dataclass
+class MergeTestEvent(EventRecord):
+    """Round 9 (T-7 evidence logging; round-8 audit sec 4 required step
+    3): one line per concept-tier spec 8.3 merge test EVALUATED, on
+    every route, whatever the outcome -- merge REFUSALS were previously
+    not evented, so the round-8 merge-deficit attribution (T-7) could
+    not be proven from artifacts. LOGGING ONLY: emitting this event
+    reads no RNG and mutates no learner state; events.jsonl minus
+    merge_test lines and ontology.json are byte-identical to a build
+    without it (r9 twin proof, implementation-choices.md Round 9).
+
+    route: near_spawn | confusion | rollup (the three live concept-tier
+    call sites; the context tier is untouched). verdict: merged (a
+    MergeEvent follows) | refused (test ran, no merge; on the rollup
+    route this is the SPLIT outcome) | deferred (test skipped before
+    Lambda: fresh-evidence rule or a vanished/self pair; lam/theta_m/
+    eta are None). raw_verdict: the literal merge_verdict() string
+    (merge | keep | split; "" when deferred). lam_families: pure
+    re-decomposition of Lambda by evidence family over the identical
+    record basis -- feature (presence+value chains), transform
+    (behavioral outcome presence+delta chains), relation (identically
+    0.0: relations are absent from InstanceRecord, MM-13; printed so
+    the absence is visible, not silent)."""
+
+    ev: ClassVar[str] = "merge_test"
+    route: str = "near_spawn"
+    a_id: int = 0
+    b_id: int = 0
+    lam: Optional[float] = None
+    theta_m: Optional[float] = None
+    eta: Optional[float] = None
+    verdict: str = "refused"  # merged | refused | deferred
+    raw_verdict: str = ""
+    reason: str = ""  # deferred only: split_pair_fresh_evidence | ...
+    lam_families: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
 class RollupFired(EventRecord):
     """arch 3.1 rollup_fired; spec 6.5 concept rollup crosses boundary."""
 

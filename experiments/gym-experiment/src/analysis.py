@@ -1025,6 +1025,45 @@ def analyze_run(run_dir: str) -> dict:
     prediction_first = _prediction_agg(
         [r for r in pred_rows if r["tick"] < first_q_hi])
 
+    # AN-3 (round 9): EMISSION COVERAGE -- per channel per quarter, how
+    # many predictions were EMITTED. The round-8 mule strict run scored
+    # "PREDICTION OK" while the speed channel emitted 3,507 predictions
+    # in Q1 and ZERO after; the verdict clause saw only RESOLVED rows
+    # and a never-emitted channel cannot lose (BUG-9 family). Quarter
+    # bins reuse the existing span definitions: Q1 = tick < first_q_hi,
+    # Q4 = tick >= final_lo (the verdict's final quarter, exactly), and
+    # the middle split at its integer midpoint.
+    emission_coverage: dict[str, list[int]] = {}
+    _mid = (first_q_hi + final_lo) // 2
+    for ev in events:
+        if ev["ev"] != "prediction_emitted":
+            continue
+        tk = ev.get("tick", 0)
+        if tk >= final_lo:
+            qb = 3
+        elif tk < first_q_hi:
+            qb = 0
+        elif tk < _mid:
+            qb = 1
+        else:
+            qb = 2
+        for chn in ev.get("channels", []):
+            emission_coverage.setdefault(
+                chn["type"], [0, 0, 0, 0])[qb] += 1
+
+    # Round 9 (T-7): merge_test event summary (route x verdict counts;
+    # zero on pre-round-9 event streams, which carry no merge_test
+    # lines). Reporting only.
+    merge_tests: dict[str, dict[str, int]] = {}
+    for ev in events:
+        if ev["ev"] != "merge_test":
+            continue
+        d = merge_tests.setdefault(
+            ev.get("route", "?"),
+            {"merged": 0, "refused": 0, "deferred": 0})
+        d[ev.get("verdict", "refused")] = (
+            d.get(ev.get("verdict", "refused"), 0) + 1)
+
     # Late context re-match rate (arch 3.4 UNUSABILITY): fraction of
     # last-quarter matched ticks whose context was matched before.
     # Span-relative trend clause -> OBSERVED last quarter (BUG-4).
@@ -1072,6 +1111,14 @@ def analyze_run(run_dir: str) -> dict:
         "prediction_phase_split": prediction_phase,
         "prediction_final_quarter_phase_split": prediction_final_phase,
         "prediction_first_quarter": prediction_first,
+        # AN-3 (round 9): emitted-prediction counts per channel per
+        # quarter (Q4 = the verdict's final quarter exactly).
+        "emission_coverage": {
+            "per_channel_quarters": emission_coverage,
+            "quarter_bounds": [first_q_hi, _mid, final_lo],
+        },
+        # Round 9 (T-7): merge-test outcomes by route.
+        "merge_tests": merge_tests,
         "late_context_rematch_rate": late_rematch,
         "tracking": tracking,
         "counts": {k: sum(c.get(k, 0) for c in counts_by_window)
@@ -1107,6 +1154,72 @@ def analyze_run(run_dir: str) -> dict:
 # =========================================================================
 # Failure-mode verdict lines (arch 3.4; conventions in IC-32)
 # =========================================================================
+
+
+# AN-2 (round 9): the monitor-fires UNUSABILITY clause compared one raw
+# last-window count against the first-quarter mean, so statistically
+# meaningless counts flipped the verdict (r8-strict-mi: 4 total fires ->
+# FAIL where round 6 passed the identical spine with 0). Replaced by the
+# standard exact conditional test for comparing two Poisson rates
+# (Przyborowski-Wilenski 1940): with n_e fires in t_e early-quarter
+# ticks and n_l fires in t_l late-quarter ticks, condition on
+# n = n_e + n_l; under equal rates X_late ~ Binomial(n, t_l/(t_e+t_l)).
+# p_down = P(X <= n_l) small  => late rate significantly LOWER (falling).
+# Clause: late-quarter fires == 0 -> OK; else if even the most extreme
+# outcome could not reach the conventional 0.05 level
+# ((1-p0)^n >= 0.05, i.e. the test has no power at this mass) ->
+# INSUFFICIENT DATA note, never FAIL; else FAIL iff p_down >= 0.05
+# (the fire rate is not demonstrably falling -- the original clause's
+# semantics at honest statistical mass). 0.05 is the conventional
+# significance level of the standard test, not a tuned domain threshold.
+
+
+def _binom_cdf(n: int, k: int, p0: float) -> float:
+    """P(X <= k), X ~ Binomial(n, p0); exact via lgamma."""
+    if k < 0:
+        return 0.0
+    if k >= n:
+        return 1.0
+    from math import lgamma as _lg
+    total = 0.0
+    lp = math.log(p0)
+    lq = math.log(1.0 - p0)
+    for i in range(k + 1):
+        total += math.exp(_lg(n + 1.0) - _lg(i + 1.0) - _lg(n - i + 1.0)
+                          + i * lp + (n - i) * lq)
+    return min(total, 1.0)
+
+
+def _fire_rate_clause(windows: list[dict], key: str, label: str,
+                      reasons: list[str], notes: list[str]) -> None:
+    """AN-2 exact two-quarter Poisson rate comparison for a windowed
+    fire-count series (see block comment above). Appends a FAIL reason
+    or an INSUFFICIENT DATA note in place."""
+    if len(windows) < 2:
+        return
+    q = max(len(windows) // 4, 1)
+    early, late = windows[:q], windows[-q:]
+    n_e = sum(w[key] for w in early)
+    n_l = sum(w[key] for w in late)
+    t_e = sum(w["tick_hi"] - w["tick_lo"] + 1 for w in early)
+    t_l = sum(w["tick_hi"] - w["tick_lo"] + 1 for w in late)
+    if n_l == 0 or t_e <= 0 or t_l <= 0:
+        return  # no late fires (or no exposure): OK, nothing to test
+    p0 = t_l / float(t_e + t_l)
+    n = n_e + n_l
+    detail = ("{} fires early quarter {} in {} ticks vs late quarter "
+              "{} in {} ticks".format(label, n_e, t_e, n_l, t_l))
+    min_p = math.exp(n * math.log(1.0 - p0))
+    if min_p >= 0.05:
+        notes.append("{} clause INSUFFICIENT DATA ({}; {} total fires "
+                     "cannot reach the 0.05 level)".format(
+                         label, detail, n))
+        return
+    p_down = _binom_cdf(n, n_l, p0)
+    if p_down >= 0.05:
+        reasons.append("{} fire rate not falling ({}; exact conditional "
+                       "binomial P(X <= {}) = {} >= 0.05)".format(
+                           label, detail, n_l, _fmt(p_down)))
 
 
 def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
@@ -1206,12 +1319,33 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
                      "(no resolved predictions in final quarter) "
                      + cov)
     else:
+        # AN-3 (round 9): the clause was blind to EMISSION COVERAGE --
+        # a channel the learner stops predicting shows n/a and cannot
+        # lose (mule strict speed: 3,507 Q1 emissions, zero after,
+        # scored OK by absence). A MOVING channel whose emissions DIED
+        # (emitted earlier, zero final-quarter emissions) now counts as
+        # below-baseline (not emitting at all cannot beat persistence)
+        # and is named on the verdict line. Moving channels never
+        # emitted in ANY quarter are noted, verdict-neutral (recorded
+        # choice R9-AN3-1).
+        cov_map = (cum.get("emission_coverage") or {}).get(
+            "per_channel_quarters", {})
         below = []
+        died = []
+        never_emitted = []
         for c in moving:
             b = base[c].get("success_final_quarter")
             if b is None:
                 b = base[c].get("success")
             lc = pf.get(c, {}).get("success")
+            qc = cov_map.get(c, [0, 0, 0, 0])
+            if qc[3] == 0:
+                if sum(qc[:3]) > 0:
+                    died.append("{} {}".format(c, qc))
+                    below.append(c)
+                else:
+                    never_emitted.append(c)
+                continue
             if lc is not None and b is not None and lc < b:
                 below.append(c)
         majority_below = (len(moving) > 0
@@ -1219,31 +1353,36 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
         not_improving = (p1 is not None and pfin is not None
                          and pfin <= p1 and len(below) > 0)
         hit = majority_below or not_improving
+        cov_bits = []
+        if died:
+            cov_bits.append("moving-channel emissions DIED (emitted "
+                            "by quarter): " + "; ".join(died))
+        if never_emitted:
+            cov_bits.append("never emitted (verdict-neutral): "
+                            + ", ".join(never_emitted))
+        if not cov_bits:
+            cov_bits.append("all moving channels emitted in the final "
+                            "quarter")
         lines.append(
             "PREDICTION FAILURE: {} (below persistence baseline on "
             "{}/{} moving channels {}; final-quarter success {} vs "
-            "first-quarter {}) {}".format(
+            "first-quarter {}; EMISSION COVERAGE (AN-3): {}) {}".format(
                 "FAIL" if hit else "OK", len(below), len(moving),
-                below, _fmt(pfin), _fmt(p1), cov))
+                below, _fmt(pfin), _fmt(p1),
+                "; ".join(cov_bits), cov))
 
     # UNUSABILITY (trend clauses need >= 2 windows to mean anything)
     reasons = []
-    fires = [w["monitor_fired"] for w in windows]
-    if (len(fires) >= 2 and fires[-1] > 0
-            and fires[-1] >= np.mean(fires[:q1])):
-        reasons.append("monitor fire rate not falling ({} last window "
-                       "vs {} first-quarter mean)".format(
-                           fires[-1], _fmt(float(np.mean(fires[:q1])))))
-    # Round-4 (round-3 audit 4a): the clause read CONCEPT fires only --
-    # GC s1/s2 passed "monitor fires falling" while the CONTEXT detector
-    # flared 55/40 in late windows. Same trend test, context tier.
-    cfires = [w["context_monitor_fired"] for w in windows]
-    if (len(cfires) >= 2 and cfires[-1] > 0
-            and cfires[-1] >= np.mean(cfires[:q1])):
-        reasons.append("context detector fire rate not falling ({} last "
-                       "window vs {} first-quarter mean)".format(
-                           cfires[-1],
-                           _fmt(float(np.mean(cfires[:q1])))))
+    an2_notes: list[str] = []
+    # AN-2 (round 9): both fire clauses (concept monitors; round-4
+    # context-detector extension) now use the exact two-quarter Poisson
+    # rate comparison -- see the block comment above _binom_cdf. The
+    # old raw comparison (last window vs first-quarter mean) FAILed on
+    # statistically meaningless counts.
+    _fire_rate_clause(windows, "monitor_fired", "monitor",
+                      reasons, an2_notes)
+    _fire_rate_clause(windows, "context_monitor_fired",
+                      "context detector", reasons, an2_notes)
     costs = [w["mean_candidates_scored"] for w in windows
              if w["mean_candidates_scored"] is not None]
     if len(costs) >= 2 and costs[0] and costs[-1] > 2.0 * np.mean(
@@ -1260,11 +1399,13 @@ def _verdicts(windows: list[dict], cum: dict, n_windows: int) -> list[str]:
         lines.append("UNUSABILITY: INSUFFICIENT DATA (fewer than 2 "
                      "observed windows) " + cov)
     else:
-        lines.append("UNUSABILITY: {}{} {}".format(
+        lines.append("UNUSABILITY: {}{}{} {}".format(
             "FAIL" if reasons else "OK",
             " (" + "; ".join(reasons) + ")" if reasons else
             " (concept and context monitor fires falling or zero; "
-            "matching cost stable; contexts re-match)", cov))
+            "matching cost stable; contexts re-match)",
+            " [" + "; ".join(an2_notes) + "]" if an2_notes else "",
+            cov))
     # AN-1 (round 7): information lines beside the UNUSABILITY verdict.
     # REPORTING ONLY -- no thresholds, never OK/FAIL, no verdict change.
     # Motivation: the clause read candidates-scored only and missed mule
@@ -1533,18 +1674,38 @@ def _report(config: dict, windows: list[dict], cum: dict,
     out.append("- final-quarter success {} over {} scored channels"
                .format(_fmt(pf.get("success")), pf.get("n_scored")))
     out.append("")
+    # AN-3 (round 9): the table carries EMISSION COVERAGE -- emitted
+    # predictions per channel per quarter (Q4 = the verdict's final
+    # quarter); a channel with zero final-quarter emissions renders as
+    # NOT EMITTED (coverage 0) instead of a success number.
+    cov_map = (cum.get("emission_coverage") or {}).get(
+        "per_channel_quarters", {})
     out.append("| channel | learner (final qtr) | persistence baseline "
-               "(final qtr) | moving | quantization waiver |")
-    out.append("|---|---|---|---|---|")
+               "(final qtr) | emitted by quarter (AN-3) | moving | "
+               "quantization waiver |")
+    out.append("|---|---|---|---|---|---|")
     for ch, b in sorted(base_p["per_channel"].items()):
         lc = pf.get("by_type", {}).get(ch, {})
-        out.append("| {} | {} | {} | {} | {} |".format(
-            ch, _fmt(lc.get("success")),
+        qc = cov_map.get(ch, [0, 0, 0, 0])
+        learner_cell = (_fmt(lc.get("success")) if qc[3] > 0
+                        else "NOT EMITTED (coverage 0)")
+        out.append("| {} | {} | {} | {} | {} | {} |".format(
+            ch, learner_cell,
             _fmt(b.get("success_final_quarter")),
+            qc,
             "yes" if b["moving"] else "no",
             b["quantization_step"] if b["quantization_step"]
             is not None else "-"))
     out.append("")
+    mt = cum.get("merge_tests") or {}
+    if mt:
+        out.append("Merge tests evaluated (round 9, T-7 logging; route: "
+                   "merged/refused/deferred): " + "; ".join(
+                       "{}: {}/{}/{}".format(
+                           r, d.get("merged", 0), d.get("refused", 0),
+                           d.get("deferred", 0))
+                       for r, d in sorted(mt.items())))
+        out.append("")
 
     # Round-4 (round-3 audit 4b): steady vs moving (phase-transition)
     # split by NOISELESS ground-truth delta. The rows above mix both

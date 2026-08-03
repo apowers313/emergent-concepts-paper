@@ -51,6 +51,7 @@ from .interfaces import (
     LearnerScene,
     LearnerToken,
     MatchCommitted,
+    MergeTestEvent,
     MonitorFired,
     NoveltyWon,
     RelationObs,
@@ -627,9 +628,12 @@ class Learner:
             new_concept_id=cid, score_novelty=nov_w,
             best_existing_id=best_id, best_existing_score=best_w))
         if best_id is not None:
+            # Round 9 (T-7): test_log=events -- one merge_test event per
+            # evaluated/deferred near-spawn test. Logging only.
             mev = self._merge.near_spawn_test(
                 self.ontology, cid, best_id, self.background,
-                self.hysteresis, valence, self.config.v0, self.journal, t)
+                self.hysteresis, valence, self.config.v0, self.journal, t,
+                test_log=events)
             if mev is not None:
                 events.append(mev)
         return tr
@@ -1562,6 +1566,17 @@ class Learner:
             if (a is None or b is None
                     or a.concept_id == b.concept_id
                     or not self._fresh_evidence(a, b)):
+                # Round 9 (T-7): log the deferral. Logging only.
+                if not (a is None or b is None
+                        or a.concept_id == b.concept_id):
+                    reason = "split_pair_fresh_evidence"
+                else:
+                    reason = "pair_gone_or_identical"
+                events.append(MergeTestEvent(
+                    tick=t, route="confusion",
+                    a_id=(a.concept_id if a is not None else a_id),
+                    b_id=(b.concept_id if b is not None else b_id),
+                    verdict="deferred", reason=reason))
                 continue
             lam = self._merge.lambda_split_vs_pooled(a, b, self.background)
             pair = self.hysteresis.pair(a.concept_id, b.concept_id)
@@ -1569,6 +1584,20 @@ class Learner:
             eta = pair.eta()
             verdict = self._merge.merge_verdict(
                 lam, p_new, valence, self.config.v0, eta).upper()
+            # Round 9 (T-7): one merge_test event per evaluated
+            # confusion-route test, whatever the verdict. Logging only
+            # (pure math; appended before any MergeEvent).
+            events.append(MergeTestEvent(
+                tick=t, route="confusion",
+                a_id=a.concept_id, b_id=b.concept_id, lam=lam,
+                theta_m=(math.log(1.0 / p_new)
+                         - math.log(1.0 + abs(valence) / self.config.v0)),
+                eta=eta,
+                verdict="merged" if verdict == "MERGE" else "refused",
+                raw_verdict=verdict.lower(),
+                lam_families=self._merge.lambda_families(
+                    list(a.instances), list(b.instances),
+                    self.background)))
             if verdict == "MERGE":
                 surv, absorbed = self._by_mass(a.concept_id, b.concept_id)
                 mev = self._merge.apply_merge(
@@ -1656,6 +1685,21 @@ class Learner:
         eta = pair.eta()
         verdict = self._merge.merge_verdict(
             lam, p_new, valence, self.config.v0, eta).upper()
+        # Round 9 (T-7): one merge_test event per rollup-route test.
+        # verdict "merged" = trial absorbed back (raw merge OR keep);
+        # "refused" = the SPLIT outcome stands. Logging only; families
+        # computed BEFORE apply_merge pools the record stores.
+        events.append(MergeTestEvent(
+            tick=t, route="rollup",
+            a_id=concept.concept_id, b_id=trial.concept_id, lam=lam,
+            theta_m=(math.log(1.0 / p_new)
+                     - math.log(1.0 + abs(valence) / self.config.v0)),
+            eta=eta,
+            verdict="refused" if verdict == "SPLIT" else "merged",
+            raw_verdict=verdict.lower(),
+            lam_families=self._merge.lambda_families(
+                list(concept.instances), list(trial.instances),
+                self.background)))
         if verdict == "SPLIT":
             trial.provenance = "split"
             trial.provenance_counterpart = concept.concept_id
