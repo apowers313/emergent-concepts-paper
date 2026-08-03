@@ -5578,3 +5578,56 @@ R7-REP-1. REVISION SCOPE AND CHOICES. final-report-draft.md revised in
   F10 (R7-G-1 ruling, marked blocking beside D1-D4), F11 (T-6), F12
   (R7-A-1); bottom line and Section 6 run/audit inventory updated;
   mule speed and GC s2 tint regressions both retained. ASCII verified.
+
+## Round 8
+
+### Switch engineer (D5 / R7-G-1 dedup arms; interfaces.py /
+### learner.py / harness.py; 2026-08-02)
+
+R8-C-1. R4(b) DEDUP READING AS A CONFIG ARM. Spec 6.1 R4(b)'s dedup
+  sentence has two grammatical readings (waiver R7-G-1; author
+  decision D5). Both are now selectable on the harness as
+  --dedup per-bucket|strict (default per-bucket), carried as
+  LearnerConfig.dedup and recorded in config.json at both levels
+  (top-level "dedup_mode" next to "config_mode", plus
+  learner.dedup). NEITHER ARM IS AN INVENTION: both are candidate
+  readings of the same spec sentence, run side by side so D5 can be
+  ruled on data (registry Round-7 closing note).
+  - "per-bucket" = the round-7 R7-F-2 reading, unchanged (one further
+    increment per outcome change to a delta bucket not already scored
+    this encounter; bounded by #buckets). DEFAULT = the round-7
+    gate-cleared build.
+  - "strict" = per transform type, at most ONE further increment per
+    encounter beyond the first resolution (cap 2/type/encounter). The
+    first outcome change to an unscored bucket spends the one extra
+    increment; every later resolution is dwell (updates behavior_last
+    only, no key spent, buckets not marked scored).
+  IMPLEMENTATION: one condition in
+  learner._monitor_behavior_evidence -- the outcome-change branch
+  additionally requires (per-bucket OR len(scored buckets) < 2);
+  len(scored) equals increments spent this encounter because the
+  first resolution and each change increment add exactly one distinct
+  bucket. No monitors.py change; no other code path reads the flag
+  (self.dedup_per_bucket, set once in Learner.__init__). Scope
+  verified: the switch affects ONLY R4(b) behavioral dedup
+  bookkeeping.
+
+R8-C-2. SWITCH VALIDATION (800-tick as-written smokes, seed 1).
+  (a) DEFAULT ARM PROVEN INERT: r8-pb-{mule,mi,gc}-800-s1 on the
+  edited build are BYTE-IDENTICAL (events.jsonl, ontology.json,
+  truth.jsonl) to the round-7 build smokes r7-{mule,mi,gc}-800-s1
+  AND to pre-edit reruns r8-base-*. (b) STRICT DETERMINISM: each
+  r8-strict-* run byte-identical to its -det twin, all three gyms.
+  (c) STRICT RESTORES ROUND-6-LIKE SILENCE: fires per 800-tick smoke
+  (strict vs per-bucket): mule 1 vs 4, mi 0 vs 3, gc 0 vs 0;
+  bifurcations mule 1 vs 3, mi 0 vs 1; novelty_won and merge counts
+  unchanged in every gym (mule 11/1, mi 9/1, gc 11/4) -- differences
+  confined downstream of the monitor channel. Supply census
+  (tmp_r8_monitor_probe.py, pure-logging replay twins verified
+  byte-identical to the strict headline smokes; PYTHONHASHSEED=0 in
+  the parent env per BUG-16): behavior events mule 30 vs 785, mi 34
+  vs 850; max n_events/monitor mule 11 vs 99, mi 13 vs 144; supply
+  FLAT with chain length under strict (mule bucket means
+  5.5/4.7/5.4/5.6 vs per-bucket 6.8/9.7/25.8/38.6; mi 5.5/3.9/7.9
+  vs 8.9/13.7/70.8) -- the round-6 frozen-supply signature.
+  Run dirs: runs/r8-{base,pb,strict}-*-800-s1*.

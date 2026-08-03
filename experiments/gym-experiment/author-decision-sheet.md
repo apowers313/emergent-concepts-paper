@@ -215,38 +215,86 @@ construction follow.
 
 --------------------------------------------------------------------------
 ## D5. How much repeated evidence may one prediction-monitor accumulate?
-##     (R7-G-1, added 2026-08-02 -- BLOCKING for everything monitor-related)
+##     (R7-G-1; expanded 2026-08-02 -- BLOCKING for everything monitor-related)
 
-BACKGROUND YOU NEED: ruling #13 says monitors ACCUMULATE evidence across
-observations. But raw accumulation would be dishonest: if a creature's curl
-channel mispredicts the same way 500 ticks in a row, those are not 500
-independent pieces of evidence -- they are one sustained discrepancy observed
-500 times. The design therefore DEDUPLICATES: within one encounter, repeated
-evidence of the same kind is only counted when it says something new. The
-spec sentence defining "something new" turned out to have two grammatical
-readings, and they differ by an order of magnitude in monitor supply:
-- STRICT reading: per evidence type, at most ONE further increment per
-  encounter beyond the first (cap ~2 per type). Consequence, measured: this
-  is round-6 behavior -- every monitor freezes at 3-7 events regardless of
-  chain length; no monitor ever fired in 40,000 ticks; ruling #13's
-  accumulation promise has no realizable path.
-- PER-BUCKET reading (implemented in round 7): a further increment each time
-  the OUTCOME CHANGES to a not-yet-scored value bucket -- evidence recounts
-  only when the discrepancy takes a genuinely new shape. Consequence,
-  measured: supply grows with chain length (up to ~175 events on long
-  chains; ~98% of all monitor evidence flows through this clause), monitors
-  reach the boundary and fire, and the full fire -> re-arbitrate ->
-  bifurcate -> merge chain runs end-to-end for the first time.
-THE TRADE, measured in round 7: the per-bucket reading brings the monitors
-to life -- and their activity DESTABILIZES the previously-stable concept
-spine (the only formerly-clean GridCreatures seed now fails four verdicts;
-monitor-driven churn splits transform statistics; fires exceed the nominal
-alpha budget ~200x because they respond to model misfit, not just identity
-error). The strict reading keeps the spine stable by keeping the monitors
-effectively silent. Neither reading is obviously the theory's intent; the
-sentence must be rewritten either way.
-EVIDENCE IN FLIGHT: round 8 runs the seed matrices under BOTH readings so
-this can be ruled with data rather than grammar.
+THE SENTENCE (spec 6.1, rule R4(b), monitor evidence events):
+  "(b) for behavior, the first resolution of each transform type per
+  encounter, plus at most one further increment per type when the outcome
+  CHANGES to a delta bucket not already scored this encounter. Dwell on a
+  constant behavior therefore contributes exactly ONE increment regardless
+  of duration: a known dog rolling in the grass for five salience ticks
+  moves the monitor once (~+2 nats), not five times."
+
+PURPOSE: ruling #13 says monitors ACCUMULATE, but naive accumulation is
+dishonest -- 500 ticks of the same miss are ONE discrepancy observed 500
+times. R4(b) is the anti-ratchet: repeats recount only when they say
+something new. (Spec history: without it, staring at one sustained benign
+oddity forced a wrongful bifurcation -- the rolling-dog case.)
+
+BUCKETS: bins of distinguishably-different outcomes; width = the coarser of
+the channel's quantization step and its noise floor. "Changes to a bucket
+not already scored" = "missed in a way the sensors can distinguish from
+every previous miss this encounter." Noise cannot ratchet it by construction.
+
+THE TWO READINGS of "at most one further increment per type":
+- STRICT: one further increment per type PER ENCOUNTER, total (cap ~2).
+- PER-BUCKET: one increment per NEW bucket (each distinguishable miss-shape
+  counts once; bounded by #shapes, not a constant).
+Both are grammatical; the spec's own rolling-dog example is satisfied by
+both and does not disambiguate.
+
+MEASURED CONSEQUENCES:
+- STRICT (= round-6 behavior; round-8 strict arm): monitors freeze at 3-7
+  events regardless of chain length (a 20,000-commit chain carried 7, all
+  from its birth tick); ZERO fires in 40k combined certification ticks;
+  ruling #13 has no realizable accumulation path; concept spine stable.
+- PER-BUCKET (round 7): supply grows with evidence (to ~175 events; ~98% of
+  all monitor evidence flows through the bucket clause); boundary reachable;
+  the full fire -> re-arbitrate -> bifurcate -> merge chain ran end-to-end
+  for the first time. COSTS: fires exceed the nominal false-alarm budget
+  ~200x on CORRECTLY-identified instances (fires respond to model MISFIT,
+  not identity error -- a mediocre predictive has many distinguishable
+  miss-shapes); bifurcate-then-reabsorb churn (T-6); the formerly clean GC
+  seed fails four verdicts; one mule channel regressed.
+
+THE HIDDEN CONFOUND: "per encounter" presumes an encounter BOUNDARY -- an
+explicitly OPEN spec item. The experiment filled it with track lifetime, and
+gym tracking is near-immortal, so one encounter = 20,000 ticks. Under short
+bounded encounters (the regime the sentence was written for), the readings
+barely differ: strict gives ~2 events per encounter and accumulation happens
+ACROSS encounters via the rollup, the designed cross-encounter path. Under
+immortal encounters, strict degenerates to silence and per-bucket becomes
+the only accumulation path, doing a cross-encounter job it was not designed
+for. The round-6/7 dichotomy is partly an artifact of encounters never
+ending.
+
+OPTIONS:
+(a) STRICT. Pros: spine stability; dwell inflation maximally closed;
+    monitors can never destabilize a healthy ontology. Cons: with long-lived
+    tracking, monitors are inert -- no realizable path for ruling #13's
+    accumulation, bifurcation, or cat-is-not-a-dog (the rollup cannot rescue
+    it: chains that never end never deliver terminal evidence). Trades the
+    monitor tier's function for stability.
+(b) PER-BUCKET. Pros: principled accumulation ("new evidence = a
+    distinguishably new shape of miss"); the whole ruling-#13 machinery
+    demonstrably runs; noise-proof. Cons: as measured, fires are model-
+    misfit alarms, not identity alarms; requires re-scoping what a fire
+    MEANS in the tex ("this concept fails to predict this instance"; the
+    re-arbitration verdicts do the disposal) and accepting monitor churn as
+    a managed cost.
+(c) RULE THE ENCOUNTER BOUNDARY INSTEAD; keep strict within it. Define when
+    an encounter ends (an open item needing a ruling anyway); strict dedup
+    within each bounded encounter; cross-encounter accumulation through the
+    rollup as designed. Pros: preserves dwell honesty AND real accumulation;
+    fires keep their meaning; resolves two open items at once. Cons: the
+    biggest ruling of the three (boundaries touch journaling, sculpting
+    cadence, rollup stopping time); empirically untested here (rounds 6-8
+    test only the two poles); in genuinely continuous-attention regimes a
+    natural boundary may be rare, quietly reproducing strict.
+
+EVIDENCE IN FLIGHT: round 8 runs identical seeds under both readings; its
+audit delivers the two-column mechanism-status table so the ruling selects a
+measured column, not a grammatical guess.
 
 --------------------------------------------------------------------------
 ## The pattern connecting D1-D3
