@@ -258,6 +258,9 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
     # dump (also present as learner.mode) so auditors never have to
     # infer it from behavior.
     cfg["config_mode"] = config.learner.mode
+    # R8-C-1: surface the spec 6.1 R4(b) dedup reading (decision D5)
+    # at the top level too (also present as learner.dedup).
+    cfg["dedup_mode"] = config.learner.dedup
     # IC-25: registries and action space recorded so analysis.py has
     # sigma_f / R_f / quantization waivers per channel without the gym.
     cfg["extractors"] = [dataclasses.asdict(s)
@@ -409,6 +412,17 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "headline runs); 'prototype' = the rounds "
                              "3-5 prototype mechanisms (audit probes "
                              "only)")
+    parser.add_argument("--dedup", default="per-bucket",
+                        choices=["per-bucket", "strict"],
+                        help="spec 6.1 R4(b) behavioral-dedup reading "
+                             "(R8-C-1; author decision D5 / waiver "
+                             "R7-G-1): 'per-bucket' = round-7 R7-F-2 "
+                             "reading (default; one increment per "
+                             "outcome change to an unscored delta "
+                             "bucket); 'strict' = at most one further "
+                             "increment per transform type per "
+                             "encounter beyond the first. Affects ONLY "
+                             "identity-monitor behavior bookkeeping.")
     args = parser.parse_args(args_list)
 
     gym_seed = args.gym_seed if args.gym_seed is not None else args.seed
@@ -421,7 +435,8 @@ def main(argv: Optional[list[str]] = None) -> str:
     config = RunConfig(gym_name=args.gym, gym_seed=gym_seed,
                        harness_seed=harness_seed, ticks=args.ticks,
                        stage_tag=args.stage_tag,
-                       learner=LearnerConfig(mode=args.config))
+                       learner=LearnerConfig(mode=args.config,
+                                             dedup=args.dedup))
     gym = build_gym(args.gym, args.ticks)
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),
