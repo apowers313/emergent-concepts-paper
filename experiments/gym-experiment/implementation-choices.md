@@ -5631,3 +5631,167 @@ R8-C-2. SWITCH VALIDATION (800-tick as-written smokes, seed 1).
   5.5/4.7/5.4/5.6 vs per-bucket 6.8/9.7/25.8/38.6; mi 5.5/3.9/7.9
   vs 8.9/13.7/70.8) -- the round-6 frozen-supply signature.
   Run dirs: runs/r8-{base,pb,strict}-*-800-s1*.
+
+### Runner: R7-A-1 seed matrix, GC seed 1, per-bucket arm (2026-08-02)
+
+R8-GC1PB-1. RUN RECORD. runs/gridcreatures-s1-t20000-20260802-184242
+  (launch log runs/r8-gridcreatures-s1-per-bucket.log, analysis log
+  runs/r8-gridcreatures-s1-per-bucket.analysis.log). Command exactly as
+  assigned: --gym gridcreatures --ticks 20000 --seed 1 --dedup
+  per-bucket, config_mode as-written, dedup_mode per-bucket verified in
+  config.json at both levels. Build = the round-8 gate-cleared build
+  (tex-gate-round8.md; interfaces.py 18:29:11 / learner.py 18:29:37 /
+  harness.py 18:29:52; no later src edit). Completed 20000/20000 ticks
+  in ~11 min wall. CONTENTION NOTE: launched alongside the rest of the
+  round-8 matrix (up to ~7 sibling harness processes observed); all
+  wall-clock/ticks-per-sec numbers below are contention-confounded;
+  event/count metrics are load-independent.
+
+R8-GC1PB-2. VERDICTS (src.analysis, unmodified): COLLAPSE OK (top
+  share 0.290); FRAGMENTATION FAIL (purity 0.861, inverse purity
+  0.408, 17 concepts / 7 kinds); EXPLOSION OK (17 vs 5558 individuals,
+  creation 4.0 -> 1.2 per 1k); PREDICTION FAILURE OK (0/3 moving
+  channels below persistence; final quarter 0.942 vs first 0.970);
+  UNUSABILITY FAIL (context detector fires not falling, 125 last
+  window vs 75.4 first-quarter mean); CONTEXT IN-SCOPE OK (purity
+  0.769, 43 effective contexts / 4 labels, ctx-ARI 0.011); BASELINE
+  NOT BEATEN FAIL (ARI 0.190 vs k-means 0.592; channel-matched
+  persistence learner 0.827 vs 0.820, won 2 / lost 0 / tied 1).
+
+R8-GC1PB-3. VERDICT FLIPS vs the round-6 same-seed row
+  (runs/r6-gridcreatures-s1, pre-BUG-14 build): FRAGMENTATION
+  OK -> FAIL (12 -> 17 concepts; cumulative ARI 0.6797 -> 0.190) and
+  BASELINE OK -> FAIL. PREDICTION does NOT flip (0.931 -> 0.942
+  aggregate) -- the s4-solo prediction collapse does not reproduce on
+  s1 -- BUT the speed channel collapses to the persistence floor:
+  final-quarter speed 0.579 vs persistence 0.573 (round-6 s1: 0.824 vs
+  0.573), aggregate channel-matched 0.914/0.789 -> 0.827/0.820. Same
+  speed-churn signature as r7-gc-50k-s4-solo and r7 mule, one
+  clause-width short of a formal flip. UNUSABILITY FAIL both rounds
+  (same context-detector clause; worse: 1782 detector fires vs 1212).
+  COLLAPSE / EXPLOSION / CONTEXT IN-SCOPE unchanged OK.
+
+R8-GC1PB-4. MONITOR CHURN DOES NOT EXPLAIN THE SEED-1 FAILURES.
+  Counts: monitor_fired 11 (ticks 2185, 4154, 6075, 10875, 10877 x2,
+  11023, 11153, 16313, 16586, 16589), re-arbitration verdicts 9
+  reassign / 1 retain / 1 bifurcate, bifurcations 1 (t4154, parent
+  c17 -> child c18), merges 22, novelty_won 38. The compliant build
+  shows FEWER fires and bifurcations than the round-6 build on this
+  seed (r6: 14 fires, 7 bifurcations, 14 rearbs) yet fails two more
+  verdicts. Timing: windowed purity RISES 0.743 -> 0.958 and windowed
+  ARI shows no drop aligned with fires (noisy 0.19-0.80 throughout);
+  there is no purity/ARI decline for fires to precede or follow. The
+  ARI/fragmentation failure is a cumulative same-kind duplication
+  effect present from window 0: fuzzit spread over 9 concepts
+  (last-quarter top-share 0.35; heavy duplicates c1/c5 born t1, c10
+  t107, c19 t4184, c24 t6054, c32 t14516, c34 t15670), warden over 3,
+  grass over 3. The binding delta vs round 6 is CONSOLIDATION, not
+  fire churn: merges 35 -> 22 on near-identical novelty supply
+  (40 -> 38 novelty wins), and late same-kind duplicates persist to
+  dump un-merged. Consistent with the round-7 audit attribution that
+  the BUG-14 fix changed the merge evidence space (behavioral
+  outcomes now inside Lambda), here apparently REFUSING same-kind
+  duplicate pooling rather than driving fire-churn fragmentation.
+  Cross-seed check for the audit: s4-solo (42 fires, 8 bifs,
+  prediction flip) vs s1 (11 fires, 1 bif, no prediction flip) --
+  the destabilization reproduces at the verdict level but through a
+  seed-dependent mix of (a) monitor/reassign churn and (b) merge
+  refusal; on s1, (b) dominates.
+
+R8-GC1PB-5. MINOR NOTES. (a) Independent raw recompute of cumulative
+  ARI from events+truth gives 0.149 vs the report's 0.190
+  (alias-resolution of merged concept ids; report number is the
+  headline, difference recorded, not a defect). (b) Speed
+  final-quarter scored population shrank vs round 6 (learner
+  steady/moving n 1120/835 vs 5274/3226) -- fragmented concepts split
+  the (C,K) transform statistics; expired fraction 0.350. (c) The
+  lone bifurcation child c18 ends the run live with 1 last-quarter
+  commit (T-6 stranded-child face, small). (d) Context tier unchanged
+  from round 6 (44 contexts / 4 labels, blob accumulation, zero
+  context merges) -- pre-existing, not a round-8 delta.
+
+### Runner: R7-A-1 seed matrix, GC seed 2, per-bucket arm (2026-08-02)
+
+R8-GC2PB-1. RUN RECORD. runs/r8-gridcreatures-s2-per-bucket: GC 20k,
+  gym/harness seed 2, config as-written, dedup per-bucket (the
+  round-7 R7-F-2 reading), post-BUG-14 build. Launched setsid nohup
+  with PYTHONHASHSEED=0 exported in the parent env (BUG-16
+  discipline); explicit --run-id passed (choice: addressable dir name
+  matching the launch-log name instead of the harness timestamp
+  default). Harness completed all 20000 ticks; metrics.jsonl +
+  report.md produced by the separate offline step (python3 -m
+  src.analysis), log at runs/r8-gridcreatures-s2-per-bucket
+  .analysis.log -- same two-step flow as rounds 6-7, recorded here
+  because the harness log alone looks bare (prints only the run dir).
+
+R8-GC2PB-2. VERDICT FLIPS vs the round-6 same-seed row
+  (r6-gridcreatures-s2, 20k, seed 2). Four verdicts flip, two per
+  direction:
+  - BASELINE NOT BEATEN: OK -> FAIL (cumulative ARI 0.582 -> 0.363
+    vs appearance k-means 0.558; the R7-A-1 kind-recovery
+    degradation REPRODUCES on this seed).
+  - UNUSABILITY: OK -> FAIL, but driven SOLELY by context-detector
+    fires not falling (113 last window vs 77.0 first-quarter mean);
+    concept-monitor fires fall to 0 in the last two windows -- this
+    is the context-tier blob face, NOT the r7-s4 concept-monitor
+    face.
+  - PREDICTION FAILURE: FAIL -> OK (round 6 lost tint to persistence
+    0.986 vs 0.987; round 8 loses no moving channel: speed 0.864 vs
+    0.571, tint 0.995 vs 0.987, light tied 1.000; final-quarter
+    success 0.934 vs round-6 0.897). The R7-A-1 prediction
+    destabilization does NOT reproduce on seed 2.
+  - CONTEXT IN-SCOPE: FAIL -> OK (re-match consistency no longer
+    falling, growth decelerating 4.4 -> 2.6/window), though live
+    contexts grew 44 -> 58.
+  Unchanged: COLLAPSE OK, FRAGMENTATION OK, EXPLOSION OK. But
+  inverse purity eroded 0.876 -> 0.609 (12 concepts / 7 kinds;
+  r7-s4-50k failed at 0.406) -- the fragmentation trend is present
+  in attenuated form without crossing the verdict line at 20k.
+
+R8-GC2PB-3. MONITOR CHURN vs FAILURE TIMING (probe
+  tmp_r8_gc_s2_pb_probe.py, artifact reads only). Totals: 23
+  monitor_fired -> 23 rearbitrations (15 reassign / 5 bifurcate / 3
+  retain), 5 bifurcations (ticks 130, 11995, 12636, 15354, 17921),
+  33 merges, 40 novelty wins. Fire timing: 6 early (ticks 111-3683),
+  then a ZERO-FIRE stretch w4-w9 holding the run's best state
+  (purity 0.906-0.932, ARI rising to 0.778 at w9, 8-9 concepts),
+  then a churn band of 17 fires (ticks 10716-17921) during which
+  concepts grow 9 -> 12-13 and ARI sits depressed (Q2 mean 0.572 ->
+  Q3 0.518 -> Q4 0.463; purity Q2 0.917 -> Q3 0.823). The big
+  window-10 drop (ARI 0.778 -> 0.336, purity -0.096) is CONCURRENT
+  with the band onset, but the first degrading event inside w10 is a
+  novelty win at t10507, 209 ticks BEFORE the first fire (t10716);
+  window-level lead correlation corr(fires+bifs in w, ARI delta
+  w->w+1) = -0.047 (same-window +0.138, n=19). Reading: on this seed
+  monitor churn is concurrent with and sustains the depressed-ARI
+  regime (quiet period = best ARI), but there is no evidence fires
+  LEAD the drops; churn and fragmentation feed each other (reassigns
+  15/23 dominate, one bifurcation per fire cluster). Prediction
+  shows no decline for the churn to correlate with (per-window
+  success 0.905-0.993 across the band, verdict OK).
+
+R8-GC2PB-4. SEED-MATRIX READING (for the round-8 audit). On seed 2
+  the compliant-build destabilization reproduces PARTIALLY: the
+  kind-ARI/baseline degradation reproduces (0.363 vs k-means 0.558,
+  was 0.582 in round 6); concept-spine erosion is attenuated
+  (inverse purity 0.609, verdict still OK); the prediction collapse
+  does NOT reproduce (all moving channels at/above persistence;
+  best GC prediction verdict this seed has had). Monitor activity
+  itself is LOWER than round-6 same-seed at the bifurcation level
+  (5 vs 9) with identical total fires (23 -- coincidence; per-window
+  distributions differ). Contrast r7-gc-50k-s4-solo (4 verdict
+  FAILs incl. prediction) and the s1 row: the R7-A-1 family
+  reproduces at the ARI/kind-recovery level on every compliant seed
+  so far, while the prediction face is seed- (and possibly length-)
+  dependent -- this run is 20k vs s4's 50k, and the s4 speed
+  collapse emerged late.
+
+R8-GC2PB-5. MINOR NOTES. (a) Throughput decayed 159.4 -> 15.8 t/s
+  over 20 windows, but the box ran 3+ concurrent round-8 arms
+  (contention-confounded; do NOT read as TF-7 evidence; structure
+  masses at end: 2915 transforms, 4851 relationship nodes, 13415
+  timeline entries). (b) config.json verified: config_mode
+  as-written, dedup_mode per-bucket at both levels. (c) metrics.jsonl
+  final summary row has no tick_lo (cumulative row) -- probe filters
+  it. (d) Zero context merges again (pre-existing context-tier face,
+  not a round-8 delta).
