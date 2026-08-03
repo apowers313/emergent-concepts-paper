@@ -1203,6 +1203,22 @@ class LearnerConfig:
     #     tree as PROTOTYPE EVIDENCE for the follow-up report; audit
     #     probes only, never headline runs.
     mode: str = "as-written"
+    # Round 8 (R8-C-1; decision D5 / waiver R7-G-1): WHICH grammatical
+    # reading of spec 6.1 R4(b)'s behavioral dedup sentence governs the
+    # identity-monitor behavior bookkeeping. BOTH are candidate
+    # readings of the same spec sentence -- neither is an invention;
+    # the author rules between them on round-8 data (D5).
+    #   "per-bucket" = the round-7 R7-F-2 reading (DEFAULT; the round-7
+    #     gate-cleared build): one further increment per outcome change
+    #     to a delta bucket not already scored this encounter (bounded
+    #     by #buckets).
+    #   "strict"     = per transform type, at most ONE further
+    #     increment per encounter beyond the first resolution (cap 2
+    #     per type per encounter); the first outcome change to an
+    #     unscored bucket spends it, everything after is dwell.
+    # Affects ONLY the R4(b) behavior dedup bookkeeping in
+    # learner._monitor_behavior_evidence; zero other behavior.
+    dedup: str = "per-bucket"
 
 
 @dataclass
