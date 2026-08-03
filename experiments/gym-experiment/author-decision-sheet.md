@@ -214,6 +214,41 @@ to re-acquire, because raw evidence never decays -- and letting the
 construction follow.
 
 --------------------------------------------------------------------------
+## D5. How much repeated evidence may one prediction-monitor accumulate?
+##     (R7-G-1, added 2026-08-02 -- BLOCKING for everything monitor-related)
+
+BACKGROUND YOU NEED: ruling #13 says monitors ACCUMULATE evidence across
+observations. But raw accumulation would be dishonest: if a creature's curl
+channel mispredicts the same way 500 ticks in a row, those are not 500
+independent pieces of evidence -- they are one sustained discrepancy observed
+500 times. The design therefore DEDUPLICATES: within one encounter, repeated
+evidence of the same kind is only counted when it says something new. The
+spec sentence defining "something new" turned out to have two grammatical
+readings, and they differ by an order of magnitude in monitor supply:
+- STRICT reading: per evidence type, at most ONE further increment per
+  encounter beyond the first (cap ~2 per type). Consequence, measured: this
+  is round-6 behavior -- every monitor freezes at 3-7 events regardless of
+  chain length; no monitor ever fired in 40,000 ticks; ruling #13's
+  accumulation promise has no realizable path.
+- PER-BUCKET reading (implemented in round 7): a further increment each time
+  the OUTCOME CHANGES to a not-yet-scored value bucket -- evidence recounts
+  only when the discrepancy takes a genuinely new shape. Consequence,
+  measured: supply grows with chain length (up to ~175 events on long
+  chains; ~98% of all monitor evidence flows through this clause), monitors
+  reach the boundary and fire, and the full fire -> re-arbitrate ->
+  bifurcate -> merge chain runs end-to-end for the first time.
+THE TRADE, measured in round 7: the per-bucket reading brings the monitors
+to life -- and their activity DESTABILIZES the previously-stable concept
+spine (the only formerly-clean GridCreatures seed now fails four verdicts;
+monitor-driven churn splits transform statistics; fires exceed the nominal
+alpha budget ~200x because they respond to model misfit, not just identity
+error). The strict reading keeps the spine stable by keeping the monitors
+effectively silent. Neither reading is obviously the theory's intent; the
+sentence must be rewritten either way.
+EVIDENCE IN FLIGHT: round 8 runs the seed matrices under BOTH readings so
+this can be ruled with data rather than grammar.
+
+--------------------------------------------------------------------------
 ## The pattern connecting D1-D3
 
 - D1: shared-evidence cancellation reached BIRTH but not DEATH. The

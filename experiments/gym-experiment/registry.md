@@ -232,6 +232,51 @@ in all 10 headline runs (zero invented-mechanism events). Per-mechanism:
 - Full-mission single-run claim rests on GC s4 alone; does not survive the
   seed matrix (each seed fails a different clause).
 
+### Round-7 evidence (2026-08-02; BUG-14 fix + compliant-build reruns)
+Audit: audits/round7-audit.md. Gate PASS with R7-G-1..4 waivers.
+- BUG-14 fix REAL: behavioral evidence now feeds identity monitors (census
+  behavior 22.8k-44.6k vs round-6 feature-only; supply GROWS with chain
+  length, corr 0.709; monitors accrue beyond birth tick 249/265 and 632/666
+  vs round-6 ZERO). The full fire -> re-arbitrate -> bifurcate -> merge chain
+  executed end-to-end for the FIRST time (MI: 56 fires, 12 bifurcations).
+  A-4 dedup-freeze face GONE -- conditional on R7-G-1 (below).
+- MULE ABSENCE: re-encounter novelty churn CURED post-fix (0/155 vs 7/155);
+  duplicates now low-mass residue (glider top-share 0.883 vs 0.380). T-5
+  defused in-world (not refuted; matching formula unchanged). New face:
+  bifurcation can strand zero-commit live concepts nothing retires.
+- RULING #13: STILL NOT CERTIFIED, NOT REFUTED. Blockers sharpened:
+  premise/signal disjunction (mule pools without a separable signal; MI has
+  the signal but individuates from tick 1); T-6 (below); R7-G-1; plus a
+  monitor-honesty note: fires exceed the alpha budget ~200x on correctly
+  bound chains -- fires measure MODEL MISFIT, not identity error; the
+  retain/reassign verdicts do the disposal work (spec 6.2 scopes the
+  guarantee to an adequate null).
+- TF-7 RESOLVED: ARCHITECTURAL, family-level -- on a verified-idle box GC
+  50k decayed 189 -> 14.2 t/s (13.3x) with FLAT matching candidates; wall
+  cost correlates 0.85-0.90 with every cumulative unconsolidated mass
+  (transforms, relationship ledger, timeline, contexts). The
+  missing-consolidation family (A-7 transforms + context blobs + timeline)
+  is the driver; finer attribution needs per-phase timing.
+- R7-A-1 (MAJOR EVIDENCE-STATUS FINDING): every round-6 "PROVEN" verdict was
+  measured on the non-spec-compliant (BUG-14) build. The first compliant GC
+  50k run -- the only formally clean round-6 seed -- FAILS four verdicts
+  (FRAGMENTATION 16/7 inv-purity 0.406; PREDICTION below persistence on
+  light+speed, 0.982 -> 0.907; UNUSABILITY fires not falling; BASELINE ARI
+  0.226 vs 0.581). The spec-6 machinery, once actually fed per spec, is in
+  tension with concept-spine stability in persistent-individual worlds
+  (mule speed regression = same churn signature). Round-6 GC/OW headline
+  rows SUPERSEDED pending the compliant seed matrix (round 8).
+- NEW T-6: bifurcate-then-reabsorb churn -- 6.3 re-arbitration certifies a
+  split on record evidence the 8.3 merge test then cannot see (newborns hold
+  zero folded records; Lambda over empty set = 0); 9/12 MI bifurcation
+  children reabsorbed. Whether a TRUE sub-kind child would survive the merge
+  sweep is untested.
+- NEW BLOCKING AUTHOR DECISION R7-G-1 (-> decision sheet D5): spec 6.1
+  R4(b)'s dedup sentence has two grammatical readings; ~98% of all monitor
+  supply flows through the implemented per-bucket reading; the strict
+  reading restores round-6 starvation. Everything monitor-related is
+  conditional on it. Round 8 runs BOTH readings for a data-informed ruling.
+
 ## Architectural-defect ledger (design-level; no tuned counterweights allowed)
 
 - A-2 CONTEXT ACQUISITION: GC lock face CURED by F1-A (round 3, verified);

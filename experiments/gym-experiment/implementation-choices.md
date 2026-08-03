@@ -5465,3 +5465,116 @@ R7-TF7-2. RUN DESIGN. Purpose: resolve TF-7 (round-6 GC s4 wall-cost
   stream is NOT a replay of r6-gridcreatures-s4; the attribution
   claim rests on the solo run's own wall-vs-structure trajectory, not
   on stream identity with round 6.
+
+R7-TF7-3. TF-7 RESOLVED: ARCHITECTURE (CUMULATIVE STRUCTURE MASS),
+  CONTENTION ONLY AMPLIFIED IT. r7-gc-50k-s4-solo completed all 50000
+  ticks SOLO (idle box verified at launch and completion: zero other
+  src.harness processes, top competing consumer 3.8% CPU, load <=1 on
+  32 cores; total wall 1397.8 s vs round-6 contended 9979.6 s).
+  Numbers: windowed throughput 189.03 -> 14.22 t/s (min 11.41), a
+  13.3x decay ON AN IDLE BOX, while matching candidates stayed FLAT
+  (14.8 -> 22.0 mean-per-window, max 24.3, 1.5x). Per-window wall
+  seconds track cumulative structure mass: live transforms r=0.90
+  (R2 0.81, 89 -> 8,861), relationship nodes r=0.86 (645 -> 11,915),
+  timeline entries r=0.85 (538 -> 33,282), live contexts r=0.85
+  (9 -> 79); live concepts (9 -> 16, flat) r=0.44 only. Per-window
+  cost grows ~linearly in tick (slope 1.31 s/window per 1k, R2 0.70)
+  = ~quadratic cumulative wall, the round-6 shape, reproduced without
+  contention. VERDICT: the round-6 GC s4 wall-cost decay is
+  ARCHITECTURAL in origin -- the as-written cost of unconsolidated
+  cumulative structure (transform-rival growth T-1/A-7 dominant
+  correlate, rising 295 -> 1,596 acquisitions per 5k; context blob
+  accumulation 9 -> 79; linear timeline; relationship ledger), which
+  candidates-scored provably cannot see (AN-1 confirmed) -- while box
+  contention explains only the round-6 SEVERITY (floor 2.0 t/s
+  contended vs 11.4-14.2 solo; solo/contended tps ratio 1x -> ~15x
+  by mid-run, also confounded by the build delta below).
+  BUILD CAVEAT: this run executes the post-BUG-14 round-7 build, so
+  it is NOT a stream replay of r6-gridcreatures-s4 (r6 ended at
+  20,144 transforms / 33 contexts; r7 at 8,861 / 79). NEW ANOMALY
+  (author/auditor-facing): GC s4 -- the ONLY formally clean round-6
+  seed -- now fails 4 verdicts on the post-BUG-14 build
+  (FRAGMENTATION 16 concepts / 7 kinds inv-purity 0.406; PREDICTION
+  below persistence on light+speed, final-quarter 0.907 vs first
+  0.982; UNUSABILITY monitor 2/window + context-detector 112/window
+  not falling; BASELINE ARI 0.226 vs k-means 0.581), with
+  monitor_fired 42 / bifurcation 8 / novelty_won 36 / merge 28 /
+  context_acquired 79 / context_monitor_fired 4740. The round-6
+  "full-mission single-run claim rests on GC s4 alone" sentence does
+  not survive the BUG-14 fix; the GC seed matrix needs a post-fix
+  rerun before any headline claim. Probe: tmp_r7_tf7_probe.py ->
+  runs/r7-gc-50k-s4-solo.tf7probe.json.
+
+### Round-7 adversarial audit (audits/round7-audit.md; 2026-08-02)
+
+R7-AUD-1. AUDIT PROBE CONVENTIONS (tmp_r7_audit_verify.py; artifact
+  reads only, no learner replay, PYTHONHASHSEED=0 exported anyway).
+  Choices made by the auditor, recorded so the numbers are
+  reproducible: (a) "pooled-mixed" concept = more than one sub-kind
+  holding >= 10% of the concept's commits (same threshold the round-6
+  cert probe used for its pooling census); (b) chain length = commits
+  observed for that chain in match_committed joined to truth by
+  (tick, token_idx); monitor supply buckets [1-9, 10-49, 50-199,
+  200-999, 1000+]; (c) behavior-key species split by key prefix
+  ("behavior" = first resolution vs "behavior#<bucket>" =
+  outcome-change) read from the probe-twin wealth streams; (d) twin
+  integrity = sha256 over events.jsonl (and ontology.json for mule)
+  equal to the headline; (e) TF-7 correlations = Pearson over the 50
+  timing.jsonl windows of per-window seconds vs each structure-mass
+  field AND vs the bare window index (the collinearity control the
+  runner's entry lacked); linear fit by least squares. No src/ file
+  was touched by this audit.
+
+R7-AUD-2. KEY AUDIT RESULTS REQUIRING RECORD UPDATES ELSEWHERE (see
+  audits/round7-audit.md for evidence): (a) R7-G-1 conditionality
+  quantified -- first-resolution vs bucket-change behavior events are
+  402 vs 22,400 (MI) and 873 vs 43,767 (mule): ~98% of monitor supply
+  rests on the unratified per-bucket R4(b) reading; (b) ruling #13
+  remains NOT CERTIFIED / NOT REFUTED -- blockers are T-3 (sharpened
+  to a premise/signal disjunction: post-fix mule pools but has no
+  separable behavior signal by design, MI has the signal but never
+  pools), R7-G-1, and new followup T-6 (bifurcate-then-reabsorb: 9/12
+  MI bifurcation children merge-absorbed, two at Lambda identically
+  0.0 from empty record sets; stranded zero-commit live concepts MI
+  c12 / mule c21); (c) R7-A-1 (major): round-6 "PROVEN" GC/OW
+  verdicts were measured on the pre-BUG-14 build; the compliant
+  r7-gc-50k-s4-solo fails FRAGMENTATION / PREDICTION / UNUSABILITY /
+  BASELINE -- GC seed-matrix rerun required before any headline
+  claim; (d) TF-7 accepted as ARCHITECTURAL at family level only
+  (wall also correlates 0.838 with the bare window index; transform
+  dominance NOT established -- solo run decays 13.3x at 8,861
+  transforms vs round-6's 20,144); (e) bookkeeping: r7-mi-20k-s1
+  results are recorded nowhere outside its run dir + certprobe log,
+  and registry.md still lacks a Round-7 section.
+
+### Round 7 (final-report updater; final-report-draft.md; 2026-08-02)
+
+R7-REP-1. REVISION SCOPE AND CHOICES. final-report-draft.md revised in
+  place to the post-round-7 state, sourced from audits/round7-audit.md,
+  audits/tex-gate-round7.md, the R7-* entries above, and the
+  author-decision-sheet.md D3 revision block; round-6 numbers
+  re-checked against audits/round6-audit-*.md. Choices: (a) BUILD
+  PROVENANCE LABELS -- every claim carries [pre-fix] (round-6 build,
+  BUG-14 present) or [post-fix] (round-7 compliant build); per R7-A-1
+  all round-6 GC/OW "PROVEN" rows are stated as superseded-pending-
+  rerun, with a new Section 2.0 carrying the R7-A-1 supersession and
+  the GC s4 four-clause failure. Section 2 retitled from "PROVEN, per
+  mechanism" to "what stood, and what round 7 reopened". (b) Removed/
+  corrected overturned language: MI "zero confounds" (round-6
+  mechanism audit item 7 correction; replaced with the R7-MI-1 seed
+  screen), the prior-starvation D3 story (3.3(a) now carries the
+  overturn + round-7 zero-churn result; F4 re-framed per the sheet's
+  revision block), and no OW "context explosion" claim (3.2 keeps
+  serial blob monopoly; the round-3 explosion appears only as
+  prototype-side history, per the round-6 re-scope). (c) BUG-14 story
+  told in 3.4 (what was miswired, what the fix wired, R4(b) dedup
+  keys); ruling-#13 status = still not certified / not refuted with
+  the audit's four blockers (T-3 premise/signal disjunction, R7-G-1
+  conditionality ~98%, T-6 merge survival, plus the fire-honesty
+  note). (d) TF-7 reported as resolved-architectural at FAMILY level
+  only (audit scope limits included: window-index collinearity,
+  8,861-vs-20,144 transform counterexample); structure-mass/cost rows
+  quoted in 3.5(b) and the AN-1 discharge in 3.6. (e) New follow-ups
+  F10 (R7-G-1 ruling, marked blocking beside D1-D4), F11 (T-6), F12
+  (R7-A-1); bottom line and Section 6 run/audit inventory updated;
+  mule speed and GC s2 tint regressions both retained. ASCII verified.
