@@ -1,0 +1,452 @@
+"""harness: the run driver (arch Section 1 harness.py; arch 3.2 layout).
+
+Builds gym + learner, loops config.ticks at the IC-3 cadence (one gym
+step = one learner tick = one snapshot), writes events.jsonl (arch 3.1
+events serialized as dataclasses.asdict plus the ev tag) and truth.jsonl
+(I2 schema, one-tick-lagged true_next), then dumps ontology.json and
+config.json into runs/<run-id>/.
+
+Ground-truth isolation (arch Section 6, 4.2): the LearnerScene is
+constructed ONLY by gym_api.strip_and_shuffle, the shuffle RNG is the
+harness's own seeded generator, and the harness never corrects tracks or
+aligns chains for the learner.
+
+CLI:  python3 -m src.harness --gym objectworld --ticks 1000 --seed 1
+
+ASCII only. Python 3.10, numpy only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import importlib
+import json
+import os
+import signal
+import sys
+import time
+from typing import Any, Optional
+
+import numpy as np
+
+from .gym_api import strip_and_shuffle
+from .interfaces import (
+    EventRecord,
+    Gym,
+    GymScene,
+    LearnerConfig,
+    LearnerScene,
+    MatchCommitted,
+    RunConfig,
+    TickOutput,
+    TickSummary,
+    TokenTruth,
+)
+
+# Default runs directory: tmp/gym-experiment/runs/ (arch 3.2).
+RUNS_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "runs"
+)
+
+# BUG-5 determinism: pinned hash seed for the re-exec below (IC-H1).
+PINNED_HASH_SEED = "0"
+
+
+def _pin_hash_seed(argv: list[str]) -> None:
+    """BUG-5 fix (determinism). Learner scoring loops iterate
+    string-keyed dicts, so an unpinned interpreter hash seed varies
+    float summation order and produces last-ulp score differences (and,
+    over long runs, tie-break flips). The harness may not edit learner
+    modules, so the CLI entry re-execs the interpreter with
+    PYTHONHASHSEED pinned to a fixed value; runs are then byte-identical
+    regardless of the caller's environment (IC-H1). No-op once pinned
+    (the env var is inherited by the exec'd process)."""
+    if os.environ.get("PYTHONHASHSEED") == PINNED_HASH_SEED:
+        return
+    os.environ["PYTHONHASHSEED"] = PINNED_HASH_SEED
+    os.execv(sys.executable,
+             [sys.executable, "-m", "src.harness"] + list(argv))
+
+
+def _structure_counts(learner: Any) -> dict:
+    """TF-7 / AN-1 instrumentation (round 7, reporting only): per-window
+    structure-mass counts read off the live learner at each timing
+    window boundary, so wall-cost trends can be attributed against
+    cumulative structure without a replay. Pure logging: reads state,
+    never mutates it; degrades to {} for learners without an ontology
+    (StubLearner)."""
+    ont = getattr(learner, "ontology", None)
+    if ont is None:
+        return {}
+    live_tf = total_tf = live_c = 0
+    for c in ont.concepts.values():
+        n = len(c.transforms)
+        total_tf += n
+        if c.alias_of is None:
+            live_tf += n
+            live_c += 1
+    live_k = sum(1 for k in ont.contexts.values() if k.alias_of is None)
+    return {
+        "live_concepts": live_c,
+        "live_contexts": live_k,
+        "live_transforms": live_tf,
+        "total_transforms": total_tf,
+        "relationship_nodes": len(ont.relationships),
+        "timeline_entries": len(ont.timeline.entries),
+    }
+
+
+class _Terminated(Exception):
+    """Raised by the SIGTERM/SIGINT handler so a truncated run still
+    reaches the ontology dump (BUG-5: round-1 killed ObjectWorld runs
+    left no ontology.json)."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+
+
+# =========================================================================
+# Serialization (arch 3.1: dataclasses.asdict + the ev tag; the
+# MergeEvent field lam is serialized as "lambda" per interfaces Section 4)
+# =========================================================================
+
+
+def event_to_dict(ev: EventRecord) -> dict:
+    """One events.jsonl line: {"ev": tag, ...asdict fields...}."""
+    d = dataclasses.asdict(ev)
+    if "lam" in d:
+        d["lambda"] = d.pop("lam")
+    return {"ev": type(ev).ev, **d}
+
+
+def _learner_tick(out: TickOutput, fallback: int) -> int:
+    """The tick number the LEARNER stamped on this tick's events -- the
+    join key analysis.py uses against truth.jsonl. Read from the
+    mandatory tick_summary event (arch 3.1) rather than assumed equal to
+    GymScene.tick: the learner's counter is its own private clock (it is
+    1-based, the gym's is 0-based), and truth lines joined on the gym's
+    number would be off by one against every event. Integration fix
+    IG-2; see integration-log.md."""
+    for ev in out.events:
+        tick = getattr(ev, "tick", None)
+        if tick is not None:
+            return int(tick)
+    return fallback
+
+
+def _pending_truth(scene: GymScene, truth: list[TokenTruth],
+                   tick: int) -> dict:
+    """One truth.jsonl line for this tick, true_next still unfilled
+    (arch 3.2 I2 schema; filled one tick later, see _fill_true_next).
+    tick is the LEARNER's tick number (the join key, IG-2)."""
+    return {
+        "tick": tick,
+        "gym_tick": scene.tick,
+        "tokens": [
+            {
+                "idx": t.idx,
+                "object_id": t.object_id,
+                "kind": t.kind,
+                "occlusion_level": t.occlusion_level,
+                "true": dict(t.true_features),
+                "true_next": None,
+            }
+            for t in truth
+        ],
+        "context_label": scene.context_label,
+        "events": [
+            {"name": e.name, "object_ids": list(e.object_ids)}
+            for e in scene.events
+        ],
+        "lineage": dict(scene.lineage),
+    }
+
+
+def _fill_true_next(pending: dict, next_true_state: dict) -> dict:
+    """Fill true_next from the FOLLOWING tick's GymScene.true_state (I2:
+    one-tick lag, so the gym never peeks ahead). true_next stays None
+    when the object no longer exists at tick+1 (lineage / IC-18)."""
+    for tok in pending["tokens"]:
+        nxt = next_true_state.get(tok["object_id"])
+        tok["true_next"] = dict(nxt) if nxt is not None else None
+    return pending
+
+
+# =========================================================================
+# Gym discovery (IC-22: each src/gyms/<name>.py exposes make_gym())
+# =========================================================================
+
+
+def build_gym(name: str, total_ticks: int = 30000) -> Gym:
+    """Import src/gyms/<name>.py and call its make_gym(total_ticks)
+    factory (IC-22). total_ticks is the run's tick target; gyms with no
+    run-length dependent world parameter ignore it. Dashes in the CLI
+    name map to underscores in the module name (R6-C-6: --gym
+    mule-insight -> src/gyms/mule_insight.py)."""
+    module = importlib.import_module(
+        ".gyms." + name.replace("-", "_"), package=__package__)
+    if not hasattr(module, "make_gym"):
+        raise AttributeError(
+            "gym module '" + name + "' must expose make_gym() (IC-22)"
+        )
+    return module.make_gym(total_ticks)
+
+
+# =========================================================================
+# Stage-0 test double (arch Section 5 STAGE 0; IC-26). NOT the
+# architecture under test: selected only via --stub, for smoke-testing
+# the harness/analysis plumbing before src/learner.py exists.
+# =========================================================================
+
+
+class StubLearner:
+    """Matches every token to concept 1 on chain_id = token_idx and emits
+    well-formed match_committed + tick_summary events."""
+
+    def __init__(self, extractor_registry: list, relation_registry: list,
+                 config: LearnerConfig) -> None:
+        self._tick = 0
+
+    def tick(self, scene: LearnerScene) -> TickOutput:
+        t = self._tick
+        events: list[EventRecord] = []
+        assignments: list[tuple[int, int, int]] = []
+        for idx in range(len(scene.tokens)):
+            events.append(MatchCommitted(
+                tick=t, token_idx=idx, chain_id=idx, concept_id=1,
+                score=0.0, score_novelty=0.0, n_candidates_scored=1))
+            assignments.append((idx, idx, 1))
+        events.append(TickSummary(
+            tick=t, n_concepts=1, n_contexts=0,
+            n_tracks=len(scene.tokens), p_new=0.5, p_new_ctx=0.5,
+            total_candidates_scored=len(scene.tokens)))
+        self._tick += 1
+        return TickOutput(assignments=assignments, context_id=None,
+                          predictions=[], events=events, action=None)
+
+    def dump_ontology(self) -> dict:
+        return {"stub": True, "concepts": {"1": {}}, "contexts": {}}
+
+
+# =========================================================================
+# The run loop (interfaces Section 17 run_experiment)
+# =========================================================================
+
+
+def run_experiment(gym: Gym, config: RunConfig, run_dir: str,
+                   trace: bool = False) -> None:
+    """Build the real learner and run (interfaces run_experiment).
+    src.learner is imported lazily so the harness module itself imports
+    before the learner module exists (staged build, arch Section 5)."""
+    from .learner import Learner  # learner-module owner's contract class
+
+    learner = Learner(gym.extractor_registry(), gym.relation_registry(),
+                      config.learner)
+    _run_loop(gym, learner, config, run_dir, trace=trace)
+
+
+def _run_loop(gym: Gym, learner: Any, config: RunConfig,
+              run_dir: str, trace: bool = False) -> None:
+    """The shared loop: any object with the Learner surface (tick,
+    dump_ontology) can drive it (StubLearner for stage 0)."""
+    os.makedirs(run_dir, exist_ok=True)
+
+    cfg = dataclasses.asdict(config)
+    # R6-C-1: surface WHICH configuration ran at the top level of the
+    # dump (also present as learner.mode) so auditors never have to
+    # infer it from behavior.
+    cfg["config_mode"] = config.learner.mode
+    # R8-C-1: surface the spec 6.1 R4(b) dedup reading (decision D5)
+    # at the top level too (also present as learner.dedup).
+    cfg["dedup_mode"] = config.learner.dedup
+    # IC-25: registries and action space recorded so analysis.py has
+    # sigma_f / R_f / quantization waivers per channel without the gym.
+    cfg["extractors"] = [dataclasses.asdict(s)
+                         for s in gym.extractor_registry()]
+    cfg["relations"] = [dataclasses.asdict(s)
+                        for s in gym.relation_registry()]
+    cfg["action_space"] = list(gym.action_space())
+    with open(os.path.join(run_dir, "config.json"), "w") as f:
+        json.dump(cfg, f, indent=2)
+
+    # R6-T-1: optional human-readable trace for author review. The
+    # TraceWriter is strictly read-only w.r.t. the learner (joins truth
+    # with learner events; a traced run's events.jsonl is byte-identical
+    # to an untraced run at the same seeds).
+    tracer = None
+    if trace:
+        from .trace import TraceWriter
+        tracer = TraceWriter(run_dir, gym, learner, config)
+
+    rng = np.random.default_rng(config.harness_seed)
+    scene = gym.reset(config.gym_seed)
+    pending: Optional[dict] = None
+
+    events_path = os.path.join(run_dir, "events.jsonl")
+    truth_path = os.path.join(run_dir, "truth.jsonl")
+    # Prep pass: wall-clock per 1000-tick window -> timing.jsonl, so
+    # auditors can see throughput trends without instrumenting reruns.
+    timing_path = os.path.join(run_dir, "timing.jsonl")
+    window = 1000
+    win_start = time.time()
+    done = 0
+
+    # BUG-5: SIGTERM/SIGINT abort the loop via an exception so the
+    # ontology dump below still runs; the open files close (and flush)
+    # on the way out of the with-block.
+    def _on_signal(signum: int, frame: Any) -> None:
+        raise _Terminated(signum)
+
+    prev_handlers = {}
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            prev_handlers[sig] = signal.signal(sig, _on_signal)
+        except ValueError:
+            pass  # not the main thread; keep default delivery
+
+    truncated_signum: Optional[int] = None
+    try:
+        with open(events_path, "w") as ef, open(truth_path, "w") as tf, \
+                open(timing_path, "w") as gf:
+            for _ in range(config.ticks):
+                learner_scene, truth_toks = strip_and_shuffle(scene, rng)
+                out = learner.tick(learner_scene)
+                for ev in out.events:
+                    ef.write(json.dumps(event_to_dict(ev)) + "\n")
+                if pending is not None:
+                    # pending is tick t-1; this scene is tick t (lag).
+                    tf.write(json.dumps(
+                        _fill_true_next(pending, scene.true_state)) + "\n")
+                learner_tick = _learner_tick(out, scene.tick)
+                if tracer is not None:
+                    tracer.record(learner_tick, scene, learner_scene,
+                                  truth_toks, out)
+                pending = _pending_truth(scene, truth_toks, learner_tick)
+                # IC-3: one gym step per learner tick; the learner's
+                # action (habit rule, IC-8; None for action-free gyms)
+                # drives it.
+                scene = gym.step(out.action)
+                done += 1
+                if done % window == 0 or done == config.ticks:
+                    now = time.time()
+                    n = window if done % window == 0 else done % window
+                    row = {
+                        "window_end_tick": done,
+                        "window_ticks": n,
+                        "seconds": round(now - win_start, 3),
+                        "ticks_per_sec": round(
+                            n / max(now - win_start, 1e-9), 2),
+                    }
+                    # TF-7/AN-1 (round 7): structure-mass counts at the
+                    # window boundary (reporting only). win_start is
+                    # re-stamped AFTER the count + write so their cost
+                    # (O(#concepts + #contexts), microseconds) never
+                    # pollutes the next window's ticks_per_sec.
+                    row.update(_structure_counts(learner))
+                    gf.write(json.dumps(row) + "\n")
+                    gf.flush()
+                    win_start = time.time()
+            if pending is not None:
+                # IC-23: the loop's final gym.step exists solely to
+                # supply the last tick's true_next; the learner never
+                # ticks on it.
+                tf.write(json.dumps(
+                    _fill_true_next(pending, scene.true_state)) + "\n")
+    except _Terminated as term:
+        truncated_signum = term.signum
+    finally:
+        for sig, handler in prev_handlers.items():
+            signal.signal(sig, handler)
+        if tracer is not None:
+            tracer.close()  # flushed even on truncation (R6-T-1)
+
+    # BUG-5: the ontology is dumped even on SIGTERM/SIGINT truncation.
+    ontology = learner.dump_ontology()
+    if truncated_signum is not None:
+        ontology["harness_truncated_at_tick"] = done
+    with open(os.path.join(run_dir, "ontology.json"), "w") as f:
+        json.dump(ontology, f, indent=2)
+    if truncated_signum is not None:
+        print("run interrupted by signal {} at tick {}; ontology.json "
+              "dumped to {}".format(truncated_signum, done, run_dir))
+        raise SystemExit(128 + truncated_signum)
+
+
+# =========================================================================
+# CLI
+# =========================================================================
+
+
+def main(argv: Optional[list[str]] = None) -> str:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    _pin_hash_seed(args_list)  # BUG-5: never returns unless pinned
+    parser = argparse.ArgumentParser(
+        description="Gym experiment run driver (arch harness.py).")
+    parser.add_argument("--gym", required=True,
+                        help="gym name under src/gyms/ (IC-22)")
+    parser.add_argument("--ticks", type=int, default=1000)
+    parser.add_argument("--seed", type=int, default=1,
+                        help="base seed: sets gym and harness seeds "
+                             "unless overridden (IC-24)")
+    parser.add_argument("--gym-seed", type=int, default=None)
+    parser.add_argument("--harness-seed", type=int, default=None)
+    parser.add_argument("--run-id", default=None)
+    parser.add_argument("--runs-dir", default=RUNS_DIR)
+    parser.add_argument("--stage-tag", default="")
+    parser.add_argument("--stub", action="store_true",
+                        help="use the stage-0 StubLearner (IC-26)")
+    parser.add_argument("--trace", action="store_true",
+                        help="write a human-readable per-tick trace "
+                             "(runs/<run-id>/trace.txt + "
+                             "TRACE-README.txt) joining gym ground "
+                             "truth with learner events; off by "
+                             "default (R6-T-1). Read-only w.r.t. the "
+                             "learner; events.jsonl is byte-identical "
+                             "with or without it.")
+    parser.add_argument("--config", default="as-written",
+                        choices=["as-written", "prototype"],
+                        help="learner configuration (R6-C-1): "
+                             "'as-written' = theory-as-written (default; "
+                             "headline runs); 'prototype' = the rounds "
+                             "3-5 prototype mechanisms (audit probes "
+                             "only)")
+    parser.add_argument("--dedup", default="per-bucket",
+                        choices=["per-bucket", "strict"],
+                        help="spec 6.1 R4(b) behavioral-dedup reading "
+                             "(R8-C-1; author decision D5 / waiver "
+                             "R7-G-1): 'per-bucket' = round-7 R7-F-2 "
+                             "reading (default; one increment per "
+                             "outcome change to an unscored delta "
+                             "bucket); 'strict' = at most one further "
+                             "increment per transform type per "
+                             "encounter beyond the first. Affects ONLY "
+                             "identity-monitor behavior bookkeeping.")
+    args = parser.parse_args(args_list)
+
+    gym_seed = args.gym_seed if args.gym_seed is not None else args.seed
+    harness_seed = (args.harness_seed if args.harness_seed is not None
+                    else args.seed)
+    run_id = args.run_id or "{}-s{}-t{}-{}".format(
+        args.gym, args.seed, args.ticks, time.strftime("%Y%m%d-%H%M%S"))
+    run_dir = os.path.join(args.runs_dir, run_id)
+
+    config = RunConfig(gym_name=args.gym, gym_seed=gym_seed,
+                       harness_seed=harness_seed, ticks=args.ticks,
+                       stage_tag=args.stage_tag,
+                       learner=LearnerConfig(mode=args.config,
+                                             dedup=args.dedup))
+    gym = build_gym(args.gym, args.ticks)
+    if args.stub:
+        learner = StubLearner(gym.extractor_registry(),
+                              gym.relation_registry(), config.learner)
+        _run_loop(gym, learner, config, run_dir, trace=args.trace)
+    else:
+        run_experiment(gym, config, run_dir, trace=args.trace)
+    print(run_dir)
+    return run_dir
+
+
+if __name__ == "__main__":
+    main()
