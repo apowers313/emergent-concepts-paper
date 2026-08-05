@@ -29,7 +29,7 @@ RUNG_LEGEND = {
     "L1": "exact (Concept, Context) transform",
     "L2": "context-marginal (transform pooled across contexts)",
     "L3": "concept-marginal pool",
-    "L4": "parent inheritance (empty until reification)",
+    "L4": "parent inheritance (alias-resolved ancestor walk, FILL-36)",
     "L5": "sculpted type-level world prior",
     "L6": "persistence (predict no change)",
 }

@@ -2155,6 +2155,19 @@ class DissolutionEvent(EventRecord):
     child_id: int = 0
     certificate_pair: tuple[int, int] = (0, 0)
     evidence_n: Optional[int] = None   # W10: monitor events at fire (K16 iv)
+    # REM8-FILL-1 emit-side closure (gate-r5 R-2): when this
+    # dissolution left the parent with exactly one live child and the
+    # AMD DECISION 10 devolve-to-last-child fired in the same
+    # transaction, the fold is recorded here (additive, default-valued;
+    # pre-existing artifacts and non-devolve dissolutions carry None).
+    # devolved_channels uses the FILL-11 channel-key vocabulary
+    # ("f:<type>" / "t:<type>"; context tier "agg:<ca>|<cb>|<rt>",
+    # "succ:<action>:<dest>", "rung:<cid>:<j>" for j >= 2). The
+    # analysis-side state-alias fallback (REM8-FILL-1) becomes a pure
+    # cross-check once every devolve is event-carried.
+    devolved_parent_id: Optional[int] = None
+    devolved_into_id: Optional[int] = None
+    devolved_channels: Optional[list[str]] = None
 
 
 @dataclass

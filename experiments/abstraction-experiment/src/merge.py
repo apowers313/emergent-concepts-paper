@@ -3069,13 +3069,51 @@ def apply_dissolution(child_id: int, ontology: Ontology,
     # AMD DECISION 10: a parent below two children devolves to the last.
     live_children = [c for c in parent.child_ids
                      if _hier_node(ontology, c, tier) is not None]
+    dev_parent_id = dev_into_id = None
+    dev_channels = None
     if len(live_children) == 1:
+        # REM8-FILL-1 emit-side closure (gate-r5 R-2): record the fold
+        # on the dissolution event -- pure logging, captured from the
+        # parent's stores BEFORE the devolve empties them, in the
+        # FILL-11 channel-key vocabulary (the FILL-35 enumeration).
+        dev_parent_id = pid
+        dev_into_id = _hier_resolve(ontology, live_children[0], tier)
+        dev_channels = _devolved_channel_list(parent, tier)
         _devolve_parent_to_last_child(ontology, pid, live_children[0],
                                       txn, tick, tier)
 
     return DissolutionEvent(tick=tick, tier=tier, parent_id=pid,
                             child_id=cid,
-                            certificate_pair=certificate_pair)
+                            certificate_pair=certificate_pair,
+                            devolved_parent_id=dev_parent_id,
+                            devolved_into_id=dev_into_id,
+                            devolved_channels=dev_channels)
+
+
+def _devolved_channel_list(parent, tier: str) -> list[str]:
+    """The channels the DECISION-10 devolve folds into the last child,
+    enumerated from the parent's stores in the FILL-11 channel-key
+    vocabulary (mirrors the FILL-35 enumeration in shadow_monitors).
+    Read-only; used only for the additive dissolution-event fields."""
+    chans: set = set()
+    if tier == "concept":
+        for ftype in getattr(parent, "feature_edges", {}) or {}:
+            chans.add("f:%s" % ftype)
+        for tr in (getattr(parent, "transforms", {}) or {}).values():
+            chans.add("t:%s" % tr.transform_type)
+    else:
+        for rkey in getattr(parent, "relation_edges", {}) or {}:
+            if isinstance(rkey, tuple) and len(rkey) == 3:
+                chans.add("agg:%s|%s|%s" % rkey)
+            else:
+                chans.add("agg:%s" % (rkey,))
+        for skey in getattr(parent, "successors", {}) or {}:
+            chans.add("succ:%s:%s" % (skey[0], skey[1]))
+        for mid, ladder in (getattr(parent, "member_ladders", {})
+                            or {}).items():
+            for j in range(2, len(ladder) + 1):
+                chans.add("rung:%s:%d" % (mid, j))
+    return sorted(chans)
 
 
 def _devolve_parent_to_last_child(ontology: Ontology, pid: int,
