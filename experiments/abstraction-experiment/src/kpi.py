@@ -529,7 +529,7 @@ class RunBundle:
             with open(onto_path) as f:
                 self.ontology = json.load(f)
         # --- joins ---
-        # Resolvers take the ontology dump for the FILL-33 state-alias
+        # Resolvers take the ontology dump for the REM8-FILL-1 state-
         # fallback (DECISION-10 devolve-to-last-child emits no event);
         # state-only alias counts are disclosed by K11.
         self.resolve = an._alias_resolver_tiered(self.events, "concept",
@@ -2302,7 +2302,7 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
                        "origin; alias resolution used {} STATE-ONLY "
                        "aliases -- DECISION-10 devolve-to-last-child "
                        "folds merge.apply_dissolution records in "
-                       "ontology state without an event, FILL-33)"
+                       "ontology state without an event, REM8-FILL-1)"
                        .format(unlawful, checked, prov_lawful,
                                n_state_alias))]
     probes = bundle.events_of("invariant_probe")
@@ -2795,8 +2795,14 @@ def k16_dissolution(bundle: RunBundle, ctx: dict) -> dict:
 
 
 _K17_CORRECT = {
+    # SAME-OBJECT -> consolidation (B11 map). The dissolution shape is
+    # the consolidation verdict for ancestor pairs (SMD 3.3 / FILL-17:
+    # the dissolution monitor's consolidation crossing routes to
+    # apply_dissolution -- the child's structure is redundant with the
+    # parent's inherited view, so dissolving it IS the absorb).
     "SAME-OBJECT": {"consolidation_fired:full_merge",
-                    "consolidation_fired:hoist", "merge"},
+                    "consolidation_fired:hoist",
+                    "consolidation_fired:dissolution", "merge"},
     "SAME-KIND-DISTINCT-above-band": {"challenge_died",
                                       "consolidation_fired:hoist"},
     "SAME-KIND-DISTINCT-sub-band": {"consolidation_fired:full_merge",
@@ -2804,6 +2810,12 @@ _K17_CORRECT = {
     "UNRELATED": {"pair_monitor_closed:member_dead",
                   "pair_monitor_closed:retired", "challenge_died"},
 }
+
+# B11(iv) non-verdict states: an ARMED continuation (FILL-21 deferral)
+# is not a closure verdict -- it is reported with counts, never judged
+# as a wrong verdict ("unresolved is conservative, not a fail, but
+# silent unresolved is a charter violation").
+_K17_NON_VERDICT_SHAPES = {"deferred"}
 
 
 def k17_confusion_matrix(bundle: RunBundle, ctx: dict) -> dict:
@@ -2815,8 +2827,13 @@ def k17_confusion_matrix(bundle: RunBundle, ctx: dict) -> dict:
         return _kpi_result("K17", [_ne(
             "i", "W8 pair oracle (REM6-FILL-1)")])
     rows: dict[str, dict[str, int]] = {}
+    non_verdict: dict[str, int] = {}
     for c in closures:
         cls = _pair_class(bundle, c["a_res"], c["b_res"])
+        if c["ev"] == "consolidation_fired" \
+                and str(c.get("shape")) in _K17_NON_VERDICT_SHAPES:
+            non_verdict[cls] = non_verdict.get(cls, 0) + 1
+            continue
         verdict = c["ev"] + (":" + str(c.get("shape"))
                              if c["ev"] == "consolidation_fired"
                              else (":" + str(c.get("reason"))
@@ -2825,6 +2842,9 @@ def k17_confusion_matrix(bundle: RunBundle, ctx: dict) -> dict:
         rows.setdefault(cls, {})[verdict] = rows.get(cls, {}).get(
             verdict, 0) + 1
     clauses = []
+    notes = ["B11(iv) non-verdict states (FILL-21 deferrals, ARMED "
+             "continuation) by ground-truth class: {}".format(
+                 non_verdict or "none")]
     destructive_bad = 0
     for cls in sorted(rows):
         counts = rows[cls]
@@ -2865,7 +2885,12 @@ def k17_confusion_matrix(bundle: RunBundle, ctx: dict) -> dict:
         clauses.append(_clause("iii", r["verdict"],
                                "destructive off-diagonal cells: "
                                + r["detail"]))
-    return _kpi_result("K17", clauses)
+    if not clauses:
+        clauses.append(_clause(
+            "*", NOT_EXERCISED,
+            "all {} closures are non-verdict deferrals".format(
+                len(closures))))
+    return _kpi_result("K17", clauses, notes)
 
 
 def k18_false_fire(bundle: RunBundle, ctx: dict) -> dict:
