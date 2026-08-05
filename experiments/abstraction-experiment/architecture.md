@@ -211,3 +211,81 @@ Carried 9-step loop with these insertions (numbering = spec 2):
   Merge discipline: stages land in order; each stage ends with (i) the
   800-tick smoke, (ii) its twin/regression proof, (iii) a ledger sync
   (any new filling recorded BEFORE the next stage starts, KPI 2.6).
+
+--------------------------------------------------------------------------
+## 4. IMPL-5 addendum: KPI scoring and the wave manifest (src/kpi.py)
+--------------------------------------------------------------------------
+
+2026-08-04, IMPL-5. src/kpi.py implements the kpi-charter.md register
+(K1-K28), the Section-4 pairing table, the Section-5 per-wave rule,
+the F-4/AN-2b power guards, and kpi-report.md rendering. analysis.py
+was extended additively: `_alias_resolver_tiered` (charter 2.4
+C7-extended alias discipline, keyed by (tier, id): merge and
+dissolution alias; adoption/eviction preserve identity; hoist mints a
+new id) and the Section-22 abstraction event species in the windowed
+count rows. Old-run outputs gain zero-valued keys only.
+
+CLI:  python3 -m src.kpi <run_dir> [--b-flat <twin_dir>]   (single run)
+      python3 -m src.kpi --manifest <wave.json>            (wave mode)
+      python3 -m src.kpi --self-test                       (worked numbers)
+
+### 4.1 Wave manifest format (registration BEFORE launch, charter W-1)
+
+One JSON file per wave, retained with the wave's evidence. Fields:
+
+  wave_id          string; report is written next to the manifest as
+                   kpi-report-<wave_id>.md.
+  registered       ISO date of registration (before any run launches).
+  exercises        list drawn from {"base","context","regime","plant",
+                   "occlusion"}: which dedicated-wave machineries this
+                   wave's worlds exercise. Drives the W-1 completeness
+                   check: every Tier-1 KPI whose condition is in this
+                   set (or unconditional) MUST appear in target_kpis.
+  target_kpis      the registered target set. kpi.py refuses silent
+                   omissions (W-1) and missing Section-4 counterparts.
+  ledger_fillings  object naming the frozen FILL-n choices the clocks
+                   derive from (charter 2.6); informational copy.
+  alpha_e          the declared monitor error rate (ledger; 1e-3).
+  derived_clocks   the pre-registered clock register. MUST equal
+                   src.kpi.derive_clock_register(alpha_e) -- kpi.py
+                   re-derives at scoring time and reports any mismatch
+                   as an F-8 charter violation on the wave.
+  runs             list of {run_dir, b_flat_dir?, world, seed, ticks,
+                   resampling?, long_horizon?}; paths relative to the
+                   manifest's directory. b_flat_dir names the W9
+                   ablation twin (same seed/world).
+
+Example:
+
+    {"wave_id": "w1-small", "registered": "2026-08-05",
+     "exercises": ["base"],
+     "target_kpis": ["K1","K2","K3","K4","K5","K6","K7","K10","K11",
+                      "K14","K15","K16","K17","K18","K19","K20","K21",
+                      "K22","K23","K24","K25","K28"],
+     "ledger_fillings": {"FILL-3": "model-scoped", "FILL-4":
+       "band-share", "FILL-10": "crossing-arithmetic"},
+     "alpha_e": 0.001,
+     "derived_clocks": {"pair_trigger_events_per_stream": 27,
+       "per_channel_shared_events": 27,
+       "distinctness_events_at_rho_1p74": 19,
+       "guard_events_at_margin_2p5": 3},
+     "runs": [{"run_dir": "../runs/w1-gc20k-s1",
+               "b_flat_dir": "../runs/w1-gc20k-s1-bflat",
+               "world": "gridcreatures", "seed": 1, "ticks": 20000}]}
+
+### 4.2 Verdict semantics in the module
+
+Clause grain carries the charter verdicts (2.1). KPI-level aggregate:
+FAIL dominates; else UNDERPOWERED; else PRECONDITION-EMPTY; else PASS
+iff at least one clause judged PASS; else NOT-EXERCISED. Clauses a run
+cannot score (missing sidecar/artifact) report NOT-EXERCISED with the
+missing item NAMED -- the adversarial evaluator reads them from the
+report; W-4 accumulation at wave grain flags Tier-1 KPIs unpowered on
+every run as UNTESTED (blocks VALID, never converts to FAIL).
+
+Sidecar-location conventions this module reads (gym implementers emit
+them here): W6 plants at hierarchy_truth.json key "late_shared_plants"
+= [{channel, onset_tick, founder}]; W5 shared template at key
+"situation_type_template" = [channel, ...]; W7 degraded channels as a
+"degraded_channels" list on each truth.jsonl token. Statistical rng
+seed = harness_seed + 20260804 (FILL-11).

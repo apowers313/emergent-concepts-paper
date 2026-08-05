@@ -27,6 +27,7 @@ from math import lgamma
 from typing import Any, Optional
 
 from .interfaces import (
+    AdoptionEvent,
     Background,
     ChannelHoisted,
     ChannelMarginal,
@@ -34,6 +35,7 @@ from .interfaces import (
     ContextMergeEvent,
     DevolveEvent,
     DissolutionEvent,
+    EvictionEvent,
     HoistEvent,
     InstanceRecord,
     Journal,
@@ -2532,6 +2534,167 @@ def apply_channel_hoist(parent_id: int, channel: str, ontology: Ontology,
     return ChannelHoisted(tick=tick, tier="concept", parent_id=pid,
                           channel=channel, p_c=p_c, eta_c=eta_c,
                           overrides_founded=overrides_founded)
+
+
+# -------------------------------------------------------------------------
+# Adoption and eviction (AMD 5.3; REVERSIBLE) -- interfaces Section 19
+# signatures, implemented at integration (the IMPL-2 drop omitted them;
+# integration-log 2026-08-04).
+# -------------------------------------------------------------------------
+
+
+def apply_adoption(root_id: int, parent_id: int, result: ThreeWayResult,
+                   ontology: Ontology, journal: Journal,
+                   tick: int) -> AdoptionEvent:
+    """AMD 5.3 adoption (S_adopt wins the root-parent four-way): root I
+    becomes P's child; channels pooling with P's read through P (I's
+    copies journal-moved -- pooled into P's edge where P holds the
+    channel, moved to P where it does not, the apply_hoist SHARED-
+    channel convention); divergent channels stay as I's overrides,
+    untouched. No node created or destroyed, no price. Ledger: no
+    global change; I registers in P's localized-novelty sub-ledger
+    (on_child_created -- the fresh-child call, reused). Concept tier
+    (the record route runs concept pairs; context adoption arrives only
+    via monitor hoists)."""
+    tier = "concept"
+    rid = _hier_resolve(ontology, root_id, tier)
+    pid = _hier_resolve(ontology, parent_id, tier)
+    root = ontology.concepts[rid]
+    parent = ontology.concepts[pid]
+    txn = StructureTransaction("adoption", tick)
+    _LAST_TXN.append(txn)
+    ledger = ontology.concept_ledger
+    txn.snapshot_ledger(ledger)
+
+    for channel in sorted(result.shared):
+        if channel.startswith("f:"):
+            ftype = channel[2:]
+            edge = root.feature_edges.pop(ftype, None)
+            if edge is None:
+                continue
+            txn.add_undo(lambda f=ftype, e=edge:
+                         root.feature_edges.__setitem__(f, e))
+            pe = parent.feature_edges.get(ftype)
+            if pe is None:
+                parent.feature_edges[ftype] = edge
+                txn.add_undo(lambda f=ftype:
+                             parent.feature_edges.pop(f, None))
+            else:
+                snap = _snap_value_edge(pe)
+                _pool_value_edge_into(pe, edge)
+                txn.add_undo(lambda e=pe, s=snap:
+                             _restore_value_edge(e, s))
+        elif channel.startswith("t:"):
+            _move_transforms_of_type(txn, parent, [root], channel[2:])
+
+    old_link = root.parent_link
+    root.parent_link = InheritanceLink(
+        parent_id=pid, created_tick=tick, created_by="adoption",
+        counterpart=None)
+    txn.add_undo(lambda o=old_link: setattr(root, "parent_link", o))
+    old_children = list(parent.child_ids)
+    parent.child_ids = old_children + [rid]
+    txn.add_undo(lambda o=old_children:
+                 setattr(parent, "child_ids", o))
+    on_child = getattr(ledger, "on_child_created", None)
+    if callable(on_child):
+        on_child(pid, rid)
+
+    txn.mark_na("1:retrieval_index", "full-scan matcher")
+    txn.mark("2:transform_keys", "pooling types re-keyed to the parent")
+    txn.mark("3:context_references", "I keeps its identity; no moves")
+    txn.mark("4:attendance_ledger",
+             "no node change; sub-ledger registration only")
+    txn.mark("5:journal_inverse", "exercised StructureTransaction inverse")
+    txn.mark_na("6:monitor_nulls", "caller: PairMonitorPool follows ids")
+    txn.mark("7:decay_clocks", "pooled edges carry latest stamps")
+    txn.mark("8:hysteresis_provenance", "pair state keyed by resolved ids")
+    return AdoptionEvent(tick=tick, tier=tier, parent_id=pid,
+                         child_id=rid,
+                         s_adopt=(result.s_adopt or 0.0),
+                         s_sep=result.s_sep)
+
+
+def apply_eviction(child_id: int, ontology: Ontology, journal: Journal,
+                   tick: int, background: Optional[Background] = None,
+                   m_i: float = 0.0,
+                   eta_evict: float = 0.0) -> EvictionEvent:
+    """AMD 5.3 eviction to ROOT (M_i < -eta_evict): the inheritance
+    link is removed; every channel the child read through an ancestor
+    where its own records carry mass is refounded as an own edge by
+    the pinned sequential floored replay over the child's records (the
+    apply_devolve receiving-child convention); channels without record
+    mass simply stop being read. Destination ROOT, always. The
+    parent's copies are untouched (its other children still read
+    them)."""
+    ed = _edges()
+    tier = "concept"
+    cid = _hier_resolve(ontology, child_id, tier)
+    child = ontology.concepts[cid]
+    link = child.parent_link
+    if link is None:
+        return EvictionEvent(tick=tick, tier=tier, parent_id=0,
+                             child_id=cid, m_i=m_i, eta_evict=eta_evict)
+    pid = _hier_resolve(ontology, link.parent_id, tier)
+    txn = StructureTransaction("eviction", tick)
+    _LAST_TXN.append(txn)
+
+    # Inherited channels the child's own records exercise: refound.
+    inherited: dict[str, Any] = {}
+    nid = pid
+    seen: set[int] = set()
+    while nid is not None and nid not in seen:
+        seen.add(nid)
+        node = ontology.concepts.get(nid)
+        if node is None:
+            break
+        for ftype, edge in node.feature_edges.items():
+            if (ftype not in inherited
+                    and ftype not in child.feature_edges
+                    and edge.w_e >= 0.5):
+                inherited[ftype] = edge
+        nid = (_hier_resolve(ontology, node.parent_link.parent_id, tier)
+               if node.parent_link is not None else None)
+    recs = subtree_records(ontology, cid, tier)
+    for ftype in sorted(inherited):
+        k, n, values = _channel_presence_values(recs, ftype)
+        if k == 0:
+            continue
+        pres = ed.BetaCount(1.0 + k, 1.0 + (n - k))
+        ng = None
+        if values and background is not None:
+            try:
+                ng = sequential_floored_replay(values,
+                                               background.sigma_f(ftype))
+            except KeyError:
+                ng = None
+        child.feature_edges[ftype] = ed.ValueEdge(
+            presence=pres, ng=ng, w_e=inherited[ftype].w_e)
+        txn.add_undo(lambda f=ftype:
+                     child.feature_edges.pop(f, None))
+
+    parent = ontology.concepts.get(pid)
+    if parent is not None:
+        old_children = list(parent.child_ids)
+        parent.child_ids = [c for c in parent.child_ids
+                            if _hier_resolve(ontology, c, tier) != cid]
+        txn.add_undo(lambda o=old_children:
+                     setattr(parent, "child_ids", o))
+    child.parent_link = None
+    txn.add_undo(lambda o=link: setattr(child, "parent_link", o))
+
+    txn.mark_na("1:retrieval_index", "full-scan matcher")
+    txn.mark_na("2:transform_keys", "own transforms keep their keys")
+    txn.mark("3:context_references", "child keeps its identity")
+    txn.mark("4:attendance_ledger",
+             "no node change; child's own attendance stays its own")
+    txn.mark("5:journal_inverse", "exercised StructureTransaction inverse")
+    txn.mark_na("6:monitor_nulls", "caller: PairMonitorPool follows ids")
+    txn.mark("7:decay_clocks", "refounded edges enter fresh")
+    txn.mark("8:hysteresis_provenance",
+             "W_over/M_i state dropped by the caller (fresh evidence)")
+    return EvictionEvent(tick=tick, tier=tier, parent_id=pid,
+                         child_id=cid, m_i=m_i, eta_evict=eta_evict)
 
 
 # -------------------------------------------------------------------------

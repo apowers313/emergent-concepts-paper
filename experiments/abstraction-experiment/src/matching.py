@@ -37,7 +37,7 @@ roots-plus-parents with bound-and-verify DESCENT -- a parent's children
 are scored only when parent score + descent bound could still matter
 (the bound is Hierarchy.descent_bound when IMPL-1's hierarchy.py is
 landed; the staged fallback is +inf = always descend, trivially
-admissible -- FILL-12; sublinearity is NOT under test, IC-5 carried).
+admissible -- FILL-23; sublinearity is NOT under test, IC-5 carried).
 Scores read EFFECTIVE structure and factorize exactly per AMD 4.1:
 LLR(child) = LLR(parent) + sum over the child's override channels of
 [term_child - term_parent]; one parent evaluation is shared by all
@@ -75,12 +75,19 @@ from .interfaces import (
 
 
 def parent_id_of(ontology, concept_id: int) -> Optional[int]:
-    """Resolved parent id of a concept, or None for roots."""
-    c = ontology.concepts.get(ontology.resolve(concept_id))
+    """Resolved parent id of a concept, or None for roots. A parent
+    link that resolves to the node ITSELF (a merge aliased the parent
+    into the child before re-accounting re-points the link, AMD 7.3 /
+    SM-14 territory) reads as root -- the walk must never cycle."""
+    rid = ontology.resolve(concept_id)
+    c = ontology.concepts.get(rid)
     link = getattr(c, "parent_link", None) if c is not None else None
     if link is None:
         return None
-    return ontology.resolve(link.parent_id)
+    pid = ontology.resolve(link.parent_id)
+    if pid == rid:
+        return None
+    return pid
 
 
 def ancestors_of(ontology, concept_id: int) -> list[int]:
@@ -129,7 +136,7 @@ def effective_active_edges(ontology, concept_id: int
     active edge (AMD 4.1 resolution order; an override SHADOWS the
     ancestor edge). INACTIVE (w_e < 1/2) edges are non-edges for
     resolution, per spec 3.1's inactive-as-non-edge semantics applied
-    to the inheritance walk (FILL-11)."""
+    to the inheritance walk (FILL-22)."""
     out: dict[str, tuple[int, Any]] = {}
     rid = ontology.resolve(concept_id)
     for nid in [rid] + ancestors_of(ontology, rid):
@@ -147,7 +154,7 @@ def coactivation_pair(ontology, interps: list[Interpretation],
                       ) -> Optional[tuple[int, int, bool]]:
     """AMD 3 co-activation event read off the ranked interpretation
     list: winner and runner-up BOTH individually outscore the reserved
-    novelty hypothesis (the flat reserved rung nov_w -- FILL-13, the
+    novelty hypothesis (the flat reserved rung nov_w -- FILL-24, the
     zero-delta reading shared with the confusion machinery). Top two
     distinct concepts ONLY (SM-8 bounds the spawn rate). Returns
     (winner_id, runner_up_id, is_ancestor_pair) or None; ancestor
@@ -204,7 +211,7 @@ class Matcher:
 
     def _set_hierarchy(self, hierarchy: Optional[Any]) -> None:
         """IMPL-1's Hierarchy instance when landed (descent_bound
-        consumer); None keeps the staged +inf fallback (FILL-12)."""
+        consumer); None keeps the staged +inf fallback (FILL-23)."""
         self._hierarchy = hierarchy
 
     def _set_hier_enabled(self, enabled: bool) -> None:
@@ -328,7 +335,7 @@ class Matcher:
     def _descent_bound(self, parent_id: int) -> float:
         """B_P (AMD 9.1 item 5) via IMPL-1's Hierarchy when landed;
         staged fallback +inf = always descend (trivially admissible;
-        FILL-12 -- sublinearity is not under test, IC-5 carried)."""
+        FILL-23 -- sublinearity is not under test, IC-5 carried)."""
         h = self._hierarchy
         if h is not None and hasattr(h, "descent_bound"):
             return h.descent_bound(parent_id)
@@ -415,22 +422,35 @@ class Matcher:
             return eff_edges_memo[rid]
 
         def eff_llr(rid: int) -> float:
+            # Iterative over the (cycle-guarded) ancestor chain, so an
+            # alias loop mid-re-accounting can never recurse.
             if rid in eff_llr_memo:
                 return eff_llr_memo[rid]
-            node = onto.concepts.get(rid)
-            pid = parent_id_of(onto, rid)
-            if node is None:
-                val = 0.0
-            elif pid is None:
-                val = self._llr_over_active(
+            chain = [rid] + ancestors_of(onto, rid)  # nearest-first
+            i = len(chain) - 1
+            top = chain[i]
+            if top in eff_llr_memo:
+                val = eff_llr_memo[top]
+            else:
+                node = onto.concepts.get(top)
+                val = 0.0 if node is None else self._llr_over_active(
                     [(f, e) for f, e in node.feature_edges.items()
                      if e.w_e >= 0.5],
                     token.features, weights)
-            else:
-                val = eff_llr(pid) + self._child_llr_delta(
-                    node, eff_edges_of(pid), token.features, weights)
-            eff_llr_memo[rid] = val
-            return val
+                eff_llr_memo[top] = val
+            while i > 0:
+                i -= 1
+                nid = chain[i]
+                if nid in eff_llr_memo:
+                    val = eff_llr_memo[nid]
+                    continue
+                node = onto.concepts.get(nid)
+                if node is not None:
+                    val = val + self._child_llr_delta(
+                        node, eff_edges_of(chain[i + 1]),
+                        token.features, weights)
+                eff_llr_memo[nid] = val
+            return eff_llr_memo[rid]
 
         def score_concept(cid: int, via_fast: bool) -> Optional[Interpretation]:
             nonlocal n_scored

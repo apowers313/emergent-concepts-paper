@@ -16,13 +16,13 @@ terminal per-channel bands for the split side), FILL-5 (SM-26(a)
 certificate-gated re-nomination). alpha_e = 1e-3 (boundary 6.91 nats,
 the reused lifetime false-split rate, SM-7).
 
-New ledger entries owned by this module: MOD-1 (one-sided half-normal
-Robbins mixture), FILL-10 (betting cold start), FILL-11 (band-seed
-pseudo-event weight), FILL-12 (retirement grain), FILL-13 (dissolution
-monitor verdict basis), FILL-14 (certificate band freeze = larger
-stream band; band 0 on uncertified channels), FILL-15 (reopen-screen
-accumulator), FILL-16 (challenge death requires a nonempty certified-
-DIVERGENT set), FILL-17 (execution-selector completion: hoist requires
+New ledger entries owned by this module: MOD-3 (one-sided half-normal
+Robbins mixture), FILL-14 (betting cold start), FILL-15 (band-seed
+pseudo-event weight), FILL-16 (retirement grain), FILL-17 (dissolution
+monitor verdict basis), FILL-18 (certificate band freeze = larger
+stream band; band 0 on uncertified channels), FILL-19 (reopen-screen
+accumulator), FILL-20 (challenge death requires a nonempty certified-
+DIVERGENT set), FILL-21 (execution-selector completion: hoist requires
 a certified DIVERGENT channel or a fully-certified ledger; SHARED+OPEN
 fires stay ARMED).
 
@@ -93,14 +93,14 @@ class BandAccumulator:
     = 1.0 x centered MAD (the declared unit choice, SM-2). Seeded IN
     NATS (the band_seed() translation) until real events accrue; the
     seed enters as ONE pseudo-event whose weight decays on the ordinary
-    schedule (FILL-11), so it washes out as measured fluctuation
+    schedule (FILL-15), so it washes out as measured fluctuation
     accrues."""
 
     dbar: float = 0.0
     centered_mad: float = 0.0
     n_eff: float = 0.0
     seed: float = 0.0
-    seed_w: float = 1.0  # pseudo-event weight of the seed (FILL-11)
+    seed_w: float = 1.0  # pseudo-event weight of the seed (FILL-15)
 
     def delta(self) -> float:
         """The previsible band Delta_t: seed-blended centered MAD."""
@@ -145,7 +145,7 @@ class BettingWealth:
     the FILL-3 model-scoped null (conditional laws sub-Gaussian at the
     self-measured payoff scale); the certificate declares that scope.
 
-    MOD-1: the mixture is HALF-normal (lambda >= 0 only). The notes'
+    MOD-3: the mixture is HALF-normal (lambda >= 0 only). The notes'
     mean-zero closed form integrates negative lambda, and a negative-
     lambda factor exp(lambda X - lambda^2 v/2) is NOT a supermartingale
     under the one-sided null E[X|past] <= 0 -- the one-sided mixture is
@@ -159,7 +159,7 @@ class BettingWealth:
     normal CDF. For large positive S the tail term tends to +log 2;
     for negative S the wealth stays below 1 (one-sidedness).
 
-    FILL-10 cold start: no bet is placed until a STABLE variance
+    FILL-14 cold start: no bet is placed until a STABLE variance
     estimate exists -- the first FIVE payoffs only feed the estimator
     (bets of size zero are trivially valid). Five is the smallest
     count for which a within-scope scale underestimate large enough
@@ -304,7 +304,7 @@ class ChannelLedgerEntry:
         return None
 
     def terminal_band(self) -> float:
-        """FILL-14: the certificate freezes the LARGER of the two
+        """FILL-18: the certificate freezes the LARGER of the two
         per-stream terminal bands (the conservative anti-oscillation
         choice, mirroring SM-2's larger-scale tie-break idiom)."""
         return max(self.band_a.delta(), self.band_b.delta())
@@ -365,7 +365,7 @@ class PairMonitor:
     re-armed per FILL-1 encounter per stream. The dissolution monitor
     (SMD 3.3) is a PairMonitor with b_is_inherited_view=True: a = the
     child, b = the parent's inherited view; its verdict basis is the
-    child's stream alone (FILL-13), its consolidation routes to
+    child's stream alone (FILL-17), its consolidation routes to
     apply_dissolution, and child-better-at-home drift is override-birth
     pressure, not a peer challenge death."""
 
@@ -584,7 +584,7 @@ class PairMonitorPool:
     # ------------------------------------------------------------------
     def _reopen_screen_open(self, tier: str, a_id: int, b_id: int,
                             cert: DistinctnessCertificate) -> bool:
-        """FILL-5 / SM-26(a) previsible screen (FILL-15 accumulator):
+        """FILL-5 / SM-26(a) previsible screen (FILL-19 accumulator):
         every certified-DIVERGENT channel must show post-closure running
         drift back INSIDE its recorded band, each with at least one
         observation. World-driven, finite in a stationary world."""
@@ -666,7 +666,7 @@ class PairMonitorPool:
                 self._dissolution_verdict(key, mon, tick)
                 continue
             # 2. challenge death (SM-21): both home crossings, AND a
-            # nonempty certified-DIVERGENT set (FILL-16: the closure
+            # nonempty certified-DIVERGENT set (FILL-20: the closure
             # certificate's content IS the divergent channels; without
             # one channel certified, a pooled cold-start spike -- the
             # SM-3 contamination shape -- could close a mixed pair
@@ -715,7 +715,7 @@ class PairMonitorPool:
                                 for s in (mon.channels[c].state
                                           for c in exercised))
             if not shared or (not divergent and not all_certified):
-                # SM-11 totality + FILL-17 selector completion: an
+                # SM-11 totality + FILL-21 selector completion: an
                 # all-OPEN fire, and a SHARED+OPEN-only ledger, ARM
                 # and defer. Hoist is the certified MIXED-signature
                 # outcome; executing it while the remainder is merely
@@ -762,7 +762,7 @@ class PairMonitorPool:
 
     def _dissolution_verdict(self, key: tuple[str, int, int],
                              mon: PairMonitor, tick: int) -> None:
-        """FILL-13: the (child, parent-inherited) monitor's verdicts on
+        """FILL-17: the (child, parent-inherited) monitor's verdicts on
         the CHILD's stream alone (SMD 3.3 -- 'interchangeable on the
         child's stream, and both beat fallback' -> dissolve; drift the
         other way is override-birth pressure, closed as challenge death
@@ -794,7 +794,7 @@ class PairMonitorPool:
         elif (mon.stream_a.d_plus.crossed(self.alpha_e)
               and any(e.state == "DIVERGENT"
                       for e in mon.channels.values())):
-            # Child materially better at home (FILL-16 certificate
+            # Child materially better at home (FILL-20 certificate
             # requirement as above): override-birth pressure (the
             # theory's existing mechanism); monitor closes with a
             # distinctness certificate.
@@ -860,7 +860,7 @@ class PairMonitorPool:
 
     # ------------------------------------------------------------------
     def decay_all(self, steps: int, tick: int = 0) -> None:
-        """SM-13 lazy decay + retirement (FILL-12: a monitor that has
+        """SM-13 lazy decay + retirement (FILL-16: a monitor that has
         scored evidence retires when its decayed effective evidence
         falls below ONE event -- the attendance-floor unit; no cap
         constant)."""
@@ -1112,7 +1112,7 @@ def _selftest() -> int:  # noqa: C901
     # --- (1) SMD 3.1: true duplicates -- the ~30-event trigger clock.
     # The ~27 of SMD 2.6 is the EXPECTED-growth crossing of one wealth;
     # the realized trigger is the min over eight dependent walkers plus
-    # the FILL-10 cold start and the mixture tax, so per-seed crossings
+    # the FILL-14 cold start and the mixture tax, so per-seed crossings
     # disperse around it. Median over 7 seeds is the honest clock.
     def run_flagship(seed: int):
         r = np.random.default_rng(seed)
@@ -1217,41 +1217,47 @@ def _selftest() -> int:  # noqa: C901
           and m2c.stream_a.w_0a.log_wealth < 1.0,
           "equally wrong is not equivalent")
 
-    # --- (3) SMD 2.8/5: mixed pair (shared appearance, divergent
-    # behavior) -- the challenge dies carrying the partition seed; the
-    # divergent channel's certificate survives dilution; full merge is
-    # excluded (the kitchens case of SMD Section 5).
+    # --- (3) SMD 2.8 / 4.4 Phase 2: mixed pair (shared appearance
+    # dominating, one divergent behavior channel). Aggregate dilution
+    # must never produce a full merge (case (ii)); the documented
+    # closures are consolidation-HOIST with the DIVERGENT override
+    # (Phase 2) or challenge death (the kitchens case) -- in either,
+    # the divergent channel's certificate survives dilution.
     p3 = pool()
     m3 = p3.nominate(7, 8, "coactivation", "concept", 0)
     shared_chs = ["f:c%d" % k for k in range(6)]
     full_merges = 0
-    death_t = None
+    closure = None
+    close_t = None
+    fired_shape = None
     for t in range(1, 800):
         for ch in shared_chs:
             feed(m3, ch, 0.30, 0.301, 0.08, 1, start=t)
         feed(m3, "t:0:flee", 0.14, -0.14, 0.08, 1, start=t)
-        evs3 = p3.verdicts(t)
-        full_merges += sum(1 for e in evs3
-                           if isinstance(e, ConsolidationFired)
-                           and e.shape == "full_merge")
-        if ("concept", 7, 8) in p3.distinctness_certificates:
-            death_t = t
+        for e in p3.verdicts(t):
+            if isinstance(e, ConsolidationFired):
+                if e.shape == "full_merge":
+                    full_merges += 1
+                elif e.shape != "deferred":
+                    fired_shape = e.shape
+            if isinstance(e, PairMonitorClosed):
+                closure, close_t = e.reason, t
+        if closure is not None:
             break
-    cert3 = p3.distinctness_certificates.get(("concept", 7, 8))
-    check("2.8 mixed pair: challenge death, never full merge "
-          "(death t=%s)" % death_t,
-          death_t is not None and full_merges == 0,
-          "flee-vs-approach must hold the pair apart")
+    led3 = p3.closed_ledgers.get(("concept", 7, 8), {})
+    check("2.8 mixed pair closes (%s, shape=%s, t=%s), never full "
+          "merge" % (closure, fired_shape, close_t),
+          closure in ("consolidated", "challenge_dead")
+          and full_merges == 0
+          and (closure != "consolidated" or fired_shape == "hoist"),
+          "dilution can hasten adjudication, never a merge (SM-23)")
     check("2.8 divergent channel certified DIVERGENT (survives "
-          "dilution; FILL-16 partition seed)",
-          cert3 is not None
-          and "t:0:flee" in cert3.divergent_channels
-          and p3.closed_ledgers[("concept", 7, 8)].get(
-              "t:0:flee") == "DIVERGENT",
+          "dilution; the partition seed)",
+          led3.get("t:0:flee") == "DIVERGENT",
           "the DIVERGENT certificate accumulates on its own channel")
     check("2.8 shared channels never certify DIVERGENT",
-          all(p3.closed_ledgers[("concept", 7, 8)].get(c)
-              in ("OPEN", "SHARED") for c in shared_chs), "")
+          all(led3.get(c) in ("OPEN", "SHARED") for c in shared_chs),
+          "")
 
     # --- (4) SM-11 two clocks: multi-channel all-OPEN fire defers ---
     p4 = pool()

@@ -206,3 +206,443 @@ fields the charter requires but no source document defines a rule for
     kind-changing lineage-succession and never duplicate-respawn.
     Implemented in src/sidecars.py; pure logging, twin-proven.
   STATUS: implemented
+
+--------------------------------------------------------------------------
+Entries below appended by the ABSTRACTION CORE implementer (hierarchy.py,
+graph.py, merge.py), R2 stage B.
+
+MOD-1 attendance apportionment at hoist -- AMD DECISION 22 remedy (ii),
+AMENDING FILL-7's clause "a hoist moves no attendance" and AMD 7.3
+item 4 (task directive for the abstraction-core module)
+  MOTIVATION: AMD 4.2's worked bootstrap trap -- with no apportionment
+    a newborn parent sits at a~ ~ 1 against mature children near
+    n_max, the tempered-prior gap (up to Delta_max ~ 3.9 nats) routes
+    unfamiliar tokens INTO a mature child outright, and each misrouted
+    commit feeds that child's attendance so the gap never closes.
+  WHY IT SHOULD WORK: it is the draft's own pinned remedy sketch (4.2
+    remedy (ii)): a CONSERVED transfer -- each historical attendance
+    event counted exactly once, on exactly one node, never a
+    duplicating sum. The split fraction is NOT a new tuned constant:
+    under the DECISION-2 uniform structural placement prior (1/2, 1/2
+    per channel placement) each historical event is equally
+    attributable to the kind and to the child, so each child transfers
+    HALF of its decayed attendance mass (expectation of the uniform
+    per-event placement). Totals are exactly preserved (global n~,
+    per-context n~_X, and all a~ sums -- asserted in the merge.py
+    self-test), so p_new and every normalizer are untouched.
+  HOW IT WORKS: AttendanceLedger.apportion_to_parent(parent, children)
+    (graph.py): each child's decayed a~ mass and per-context a~_{C,X}
+    masses halve, the halves accrue to the parent (att bookkeeping
+    integer-halved; parent's N1~ removed at att >= 2 per the ordinary
+    rule); called from merge.apply_hoist immediately after the single
+    on_created, both tiers. FILL-7's other clauses (token argmax prior
+    unchanged; arbitration likelihood-only) are untouched; the K6
+    misroute detector still monitors the residual gap.
+  STATUS: implemented
+
+MOD-2 leave-one-out inherited null without interleaved decay replay --
+AMD 4.4 / DECISION 6 computed by sufficient-statistic inversion
+  MOTIVATION: DECISION 6's exact counterfactual requires replaying the
+    ancestor edge's decay events INTERLEAVED with the surviving
+    updates in journal order; the journal's move extension is owned by
+    another module and per-edge decay events are not yet exposed to
+    this one.
+  WHY IT SHOULD WORK: hierarchy.leave_one_out_ng subtracts the tested
+    child's (n, sum, SS) contributions from the ancestor NG by
+    conjugate inversion -- EXACT whenever no decay event interleaves
+    the removed updates (the dominant young-hierarchy case), and the
+    same acceptance already granted to the carried _fresh_ng inversion
+    (R4-F1-5: decayed counts read as effective evidence). The
+    self-contamination bias DECISION 6 exists to remove is fully
+    removed; only the decay interleaving is approximate.
+  HOW IT WORKS: leave_one_out_ng(ancestor_ng, child_n, child_sum,
+    child_ss, sigma_f) -> NGSummary or None (None when the child was
+    the whole chain: no null remains); merge.apply_channel_hoist's
+    override-founding replay uses the same leave-one-out discipline
+    on the pooled posterior (others' records only).
+  STATUS: implemented
+
+FILL-11 record-tier channel keys -- "f:<type>" and "t:<type>" (no
+context slot) for the three-way comparison, P_c, and D_i
+  MOTIVATION: AMD 2.2's channel definition keys transform channels
+    "under a given context key", and Section 21 fixes
+    "t:<ctx>:<type>" for pair-monitor ledgers -- but InstanceRecord
+    (the record basis every AMD marginal replays) stores
+    transform_outcomes by bare type with no context, so the record
+    tier cannot honor the context-keyed form without amending the
+    carried record schema.
+  WHY IT SHOULD WORK: smallest reasonable -- it reuses the carried
+    record schema unchanged (the existing spec-8.3 merge test already
+    scores transform outcomes by bare type over the same records), so
+    record-tier comparisons and the carried Lambda machinery read one
+    basis; the context-keyed grain remains fully live where its data
+    exists (the Section 21 monitor ledgers).
+  HOW IT WORKS: merge.ml_record_channel / record_channels use
+    "f:<type>" and "t:<type>" at the concept tier; TenureRecord keys
+    verbatim at the context tier ("agg:<ca>|<cb>|<rt>",
+    "tx:<cid>:<type>", "rung:<cid>:<j>", "succ:<action>:<dest>").
+  STATUS: implemented
+
+FILL-12 hoist founding details the draft leaves open -- provenance
+weight, decay stamps, and live-store transform pooling
+  MOTIVATION: AMD 2.4 pins presence/value founding replays but is
+    silent on the hoisted edge's provenance weight w_e and decay
+    stamp, and the record store carries no per-context transform
+    streams to replay for the shared-transform re-key.
+  WHY IT SHOULD WORK: each choice is the carried codebase's existing
+    pooling convention, not a new rule: w_e = max over the children's
+    moved edges (the apply_merge / _pool_value_edge_into convention);
+    pooled counters carry the members' LATEST lazy-decay stamp (the
+    _pool_transforms round-2 convention -- AMD 7.3 item 7: retired
+    copies must not keep decaying or counting); shared transforms
+    re-key to the parent pooled per (context, semantic type) from the
+    live summaries ("the summaries ARE the replay", spec 5.2 note --
+    the same acceptance as the context-tier backstop).
+  HOW IT WORKS: merge.apply_hoist / _move_transforms_of_type /
+    _pool_transform_group.
+  STATUS: implemented
+
+FILL-13 context-tier store-grain simplifications in founding moves
+  MOTIVATION: two context-tier stores do not decompose to the
+    per-channel grain the AMD 10.2 founding moves are written at:
+    member count-ladders are per-concept LIST structures (moving one
+    rung Beta out of the middle would corrupt rung indexing), and
+    TenureRecord carries no successor stream (transition channels
+    have no record-tier comparison basis).
+  WHY IT SHOULD WORK: smallest reasonable readings that keep every
+    store well-formed: (a) the first certified-shared rung channel of
+    a member moves that member's WHOLE ladder to the kind, pooled
+    rung-wise (rungs are conditional on the previous rung, so the
+    ladder is the store's atomic unit); (b) succ:* channels enter the
+    three-way comparison only through live-store pooling at execution
+    (apply_hoist pools certified-shared successor Betas at the kind;
+    destinations never re-pointed, AMD 10.7), and are absent from the
+    record-tier marginals -- a declared narrowing, visible to the
+    fidelity gate, not a silent omission.
+  HOW IT WORKS: merge.apply_hoist context branches ("rung:"/"succ:");
+    merge.ml_record_channel scores rung channels from count_rungs and
+    has no succ form.
+  STATUS: implemented
+
+MOD-3 betting wealth mixture is ONE-SIDED (half-normal over lambda >= 0)
+-- corrects the notes' closed form (shadow-monitor-notes-math 5.1(b))
+  MOTIVATION: the notes' Robbins mixture integrates a MEAN-ZERO normal
+    prior over lambda, i.e. includes negative-lambda components; a
+    negative-lambda factor exp(lambda X - lambda^2 v/2) is not a
+    supermartingale under the one-sided null E[X|past] <= 0 (take
+    X = -c always: the factor's expectation exceeds 1), so the
+    two-sided closed form is invalid for every one-sided wealth in
+    SMD 2.4.
+  WHY IT SHOULD WORK: each lambda >= 0 component IS a supermartingale
+    under the FILL-3 sub-Gaussian null (E[exp(lambda X)] <=
+    exp(lambda E[X] + lambda^2 v/2) <= exp(lambda^2 v/2)), and a fixed
+    mixture of supermartingales is one; truncating the prior to the
+    valid half-line is the smallest change that restores validity.
+  HOW IT WORKS: shadow_monitors.BettingWealth: log W = S^2/(2(V+v0))
+    - 0.5 log(1 + V/v0) + log(2 Phi(S/sqrt(V+v0))); the extra Phi term
+    tends to +log 2 for large positive S (clocks move by < 2 events)
+    and holds W below 1 for negative S.
+  STATUS: implemented (self-tested: 3.1/3.2 clocks reproduced)
+
+FILL-14 betting cold start -- when the first bet is placed (SMD 2.5 and
+the notes leave the pre-variance-estimate regime unstated)
+  MOTIVATION: the variance-adaptive bet needs a previsible empirical
+    variance of past payoffs; none exists at the first events, and a
+    2-sample estimate makes a ~14x within-scope scale underestimate a
+    ~20 percent event per wealth -- measured in the self-test as
+    equivalent channels spuriously certifying DIVERGENT in 3-4 events.
+  WHY IT SHOULD WORK: bets of size zero are trivially valid, so
+    deferring betting costs only clock; five past payoffs is the
+    smallest count at which the fake-crossing-scale underestimate is a
+    sub-1 percent event (chi-square(4) tail), and the quoted clocks
+    absorb the ~5-event delay (measured trigger median 56 vs the ~27
+    expected-growth figure, which also carries min-of-eight walker
+    dispersion).
+  HOW IT WORKS: BettingWealth.bet: the first five payoffs feed the
+    Welford estimator only; v0 = the first estimate, floored at the
+    float64-hygiene 2^-52; V accumulates the previsible running
+    estimate thereafter.
+  STATUS: implemented
+
+FILL-15 band-seed mixing form -- SM-2 says the seed "decays out on the
+ordinary schedule" but not how it mixes with measured fluctuation
+  MOTIVATION: BandAccumulator needs one rule joining the 0.798 x
+    floor/scale seed and the accruing centered MAD.
+  WHY IT SHOULD WORK: entering the seed as ONE pseudo-event whose
+    weight decays by rho_ret per effective-evidence step is the
+    smallest rule with the declared limiting behavior (band = seed
+    when no events; band -> measured MAD as evidence accrues) and adds
+    no constant (weight 1 = one event, the natural unit).
+  HOW IT WORKS: delta() = (seed*w_seed + mad*n_eff)/(w_seed + n_eff);
+    decay(steps) contracts w_seed and n_eff by rho_ret^steps.
+  STATUS: implemented
+
+FILL-16 monitor retirement grain -- SM-13 decay retirement "on the
+inherited effective-evidence schedule" without a cap constant
+  MOTIVATION: SMD 2.9 bounds live monitors by decay retirement but
+    names no retirement condition.
+  WHY IT SHOULD WORK: a monitor whose decayed effective evidence falls
+    below ONE event has had its entire accumulation forgotten; one
+    event is the attendance-floor unit the theory already uses (a~
+    floored at 1), so no new constant enters.
+  HOW IT WORKS: PairMonitor.n_eff += 1 per scored event, contracts by
+    rho_ret^steps in PairMonitorPool.decay_all; monitors with events
+    and n_eff < 1 close as RETIRED.
+  STATUS: implemented
+
+FILL-17 dissolution-monitor verdict basis -- SMD 3.3 vs the SM-5 mutual
+quantifier for (child, parent-inherited) pairs
+  MOTIVATION: the parent's inherited VIEW has no own-population stream
+    at the child's grain, so the SM-5 both-streams quadruple can never
+    fire and dissolution would be unreachable (the SM-22 starved cap
+    would also bar it as destructive).
+  WHY IT SHOULD WORK: SMD 3.3 states the dissolution verdict on the
+    child's stream alone ("the child's own structure and the parent's
+    inherited structure are predictively interchangeable ON THE
+    CHILD'S STREAM, and both beat fallback"); the b-side is a VIEW of
+    the same population, not a second structure, so the mutual
+    quantifier degenerates by construction, not by relaxation.
+  HOW IT WORKS: PairMonitor(b_is_inherited_view=True): consolidation =
+    stream-a min-of-four crossing -> routes to apply_dissolution with
+    the certificate (FILL-2 destructive gate); D_plus crossing on
+    stream a (child materially better at home, with a certified
+    DIVERGENT channel) closes as challenge death = override-birth
+    pressure.
+  STATUS: implemented
+
+FILL-18 certificate band freeze -- which per-stream terminal band the
+ConsolidationCertificate records (SMD 2.8 has one band per stream)
+  MOTIVATION: FILL-4 band-share needs ONE frozen per-channel constant;
+    the ledger holds two (band_a, band_b).
+  WHY IT SHOULD WORK: the LARGER of the two is the conservative
+    anti-oscillation choice (the challenger must clear the wider
+    measured resolution), mirroring the SM-2 larger-scale tie-break
+    idiom; channels outside the certificate's exercised support carry
+    band 0 -- the betting form with no margin, the least protection
+    consistent with never protecting unexercised structure.
+  HOW IT WORKS: ChannelLedgerEntry.terminal_band() = max(band_a,
+    band_b) at closure; monitors.IdentityMonitor(terminal_bands=...)
+    reads .get(channel, 0.0).
+  STATUS: implemented
+
+FILL-19 reopen-screen accumulator -- the FILL-5 "running drift observed
+back inside the band" made concrete
+  MOTIVATION: FILL-5 names a previsible screen but no accumulator; a
+    closed pair has no live monitor to measure drift with.
+  WHY IT SHOULD WORK: the co-activation cross-score differential is
+    free (matching computes both scores, SMD 2.9 COST), previsible,
+    and exactly the quantity the certificate bounds; requiring every
+    certified-DIVERGENT channel to show post-closure running mean
+    inside its recorded terminal band, each with at least one
+    observation, is the smallest complete reading of SM-26(a).
+  HOW IT WORKS: PairMonitorPool.note_pair_drift feeds per-channel
+    running means keyed to the DistinctnessCertificate; nominate()
+    consults the screen, increments reopen_count, clears the screen on
+    reopen.
+  STATUS: implemented
+
+FILL-20 challenge death requires a nonempty certified-DIVERGENT set --
+completing SM-21's certificate content
+  MOTIVATION: the pair-level D wealths pool heterogeneous channels;
+    right after the FILL-14 cold start a first extreme differential on
+    a not-yet-seen channel (the SM-3 contamination shape arising
+    WITHIN the family) can cross both home D wealths and close a mixed
+    pair with an all-OPEN ledger -- a DistinctnessCertificate with no
+    divergent channels, which is vacuous (SM-21 defines the
+    certificate BY its divergent channels) and would jam the FILL-5
+    reopen screen.
+  WHY IT SHOULD WORK: waiting for one per-channel DIVERGENT
+    certificate (its own ~20-25-event clock on homogeneous per-channel
+    evidence) makes the closure carry exactly the content SM-21
+    promises, at no cost to the quoted distinctness clock (the
+    per-channel and pair-level crossings coincide on single-channel
+    divergence, the worked 3.2 case).
+  HOW IT WORKS: PairMonitorPool.verdicts: challenge death (and the
+    dissolution monitor's override-birth closure) additionally
+    requires any(channel.state == DIVERGENT).
+  STATUS: implemented (self-tested: mixed pair keeps its partition
+    seed; 3.2 clock measured 30 events)
+
+FILL-21 execution-selector completion -- SHARED+OPEN-only fires defer
+(SM-11's hoist clause read as the certified-mixed-signature outcome)
+  MOTIVATION: read literally, "hoist when SHARED nonempty with
+    DIVERGENT or OPEN remainder" executes a hoist at the FIRST SHARED
+    certificate of every multi-channel pair (some channel always
+    certifies first), making the all-SHARED full merge unreachable and
+    contradicting SMD 2.8/3.1's per-channel-clocked full merge
+    (~27 events of EACH exercised channel) and 4.4's duplicate
+    night-contexts completing a merge.
+  WHY IT SHOULD WORK: deferral (stay ARMED, keep earning) is SM-11's
+    own all-OPEN device extended to the not-yet-decided remainder;
+    hoist still fires the moment a DIVERGENT certificate exists (the
+    mixed signature the hoist exists for), and full merge fires when
+    every exercised channel is certified SHARED (DEAD excluded both
+    directions) with nothing outside exercised support. A channel
+    riding OPEN forever (at-fallback, SMD 2.8) keeps the pair ARMED --
+    conservative, closed later by decay retirement if traffic lapses.
+    Not SM-23 keep-separate: nothing certified is vetoed.
+  HOW IT WORKS: PairMonitorPool._consolidation_fire: starved -> hoist
+    (SM-22 cap); any DIVERGENT -> hoist; all certified SHARED/DEAD ->
+    full merge if no residue else hoist; otherwise ARM and defer.
+  STATUS: implemented (self-tested: 3-channel duplicate arms at pooled
+    t=15, full-merges at per-channel t=54; mixed pair hoists)
+
+FILL-22 effective-structure holder resolution -- INACTIVE own edges are
+non-edges for the inheritance walk (AMD 4.1 leaves "holds" undefined
+for inactive edges)
+  MOTIVATION: AMD 4.1's resolution order ("own edges plus, for every
+    channel it does not hold, the nearest ancestor's edge") does not
+    say whether an own edge with w_e < 1/2 counts as held; matching
+    cannot be coded without a reading.
+  WHY IT SHOULD WORK: spec 3.1 already declares inactive edges are
+    treated as non-edges in scoring; applying the same declared
+    approximation to the walk is the zero-new-rule reading, and it
+    fails soft (a deactivated override falls back to the inherited
+    edge instead of silencing the channel).
+  HOW IT WORKS: matching.effective_active_edges admits only
+    w_e >= 1/2 edges as holders at every level; an inactive override
+    reads through to the nearest ACTIVE ancestor holder.
+  STATUS: implemented
+
+FILL-23 descent bound staged fallback -- +inf (always descend) until
+Hierarchy.descent_bound is consumed
+  MOTIVATION: the AMD 9.1 item 5 bound-and-verify descent needs B_P;
+    matching consumes IMPL-1's Hierarchy.descent_bound, but the scan
+    must stay EXACT (winner AND runner-up grain -- co-activation reads
+    the runner-up) whatever bound is supplied.
+  WHY IT SHOULD WORK: +inf is trivially admissible (never prunes, so
+    the scan is decision-identical to the reference full scan);
+    sublinearity is explicitly not under test (carried IC-5), so the
+    fallback costs nothing the campaign measures. The prune compares
+    parent score + B_P against the SECOND-best scored weight, so a
+    real bound can never drop the true runner-up either.
+  HOW IT WORKS: matching.Matcher._descent_bound returns
+    hierarchy.descent_bound(P) when a Hierarchy instance is wired,
+    else +inf; descent skips a parent's children only when
+    parent + bound < second-best.
+  STATUS: implemented
+
+FILL-24 co-activation novelty reference -- "both beat the reserved
+novelty hypothesis" reads the FLAT reserved rung (not the max over
+fresh-child rungs)
+  MOTIVATION: with the AMD 5.1 ladder there are several reserved
+    interpretations per token; AMD 3's trigger ("two concepts BOTH
+    individually outscore the reserved novelty hypothesis") must bind
+    to one of them before co-activation can be coded.
+  WHY IT SHOULD WORK: the flat rung is ruling #12's original reserved
+    hypothesis (the acquisition boundary the draft cites), and it is
+    the same reference the carried confusion machinery already uses --
+    the zero-delta reading; fresh-child rungs carry LLR(P; g) and
+    would make the reference token-dependent in a way no document
+    states.
+  HOW IT WORKS: MatchCommitted.coactivation and
+    matching.coactivation_pair compare winner and runner-up against
+    the token's flat novelty weight (nov_w); nomination passes the
+    top-two pair to PairMonitorPool, which owns ancestor-pair routing
+    to the dissolution monitor (AMD 3.1). The same admissibility rule
+    now also guards the carried confusion-route merge tests: ancestor
+    pairs never enter _confusions (they are placement questions; their
+    evidence bases overlap).
+  STATUS: implemented
+
+MOD-4 staged encounter-close arbitration realization (IMPL-4) -- the
+AMD 5.2 comparison computed from the encounter record with four
+declared narrowings
+  MOTIVATION: the tick loop must run the AMD 5.2 encounter-close
+    arbitration (fresh-child birth, record routing) at the FILL-1
+    boundary; parts of the exact construction live in machinery owned
+    elsewhere (journal moves, W_over accumulators with leave-one-out
+    decay interleaving) or are not yet specified at birth grain.
+  WHY IT SHOULD WORK: each narrowing is the smallest faithful stand-in
+    and is either a documented alternative or fails toward the
+    conservative outcome (commit at the kind): (a) the prequential
+    shadow and override terms are computed over VALUE channels only --
+    a newborn's presence structure IS the parent's, so presence terms
+    cancel between hypotheses (ii) and (iii); (b) the inherited null
+    is the COMMITTED (pre-overlay) state of P and its ancestors via
+    FrozenConceptView -- AMD 4.4's freeze-at-test-start convention, a
+    listed DECISION 6 alternative -- because the live posterior has
+    already absorbed the encounter's own sculpts and escape-locus
+    edges (self-contamination biases against birth); (c) the
+    track-continuity term of comparison (i) is omitted (the track IS
+    the encounter here; continuity among siblings has no observable
+    yet); (d) the birth-grain 4.4 band is the record's own
+    self-measured mean absolute increment (the same eta construction,
+    measured on the only stream that exists at birth). On an
+    existing-child win the records move to the child but the sculpt
+    overlays are NOT re-keyed (journal channel-move machinery is
+    IMPL-1's; staged gap, conservative because the overlays commit at
+    the kind they journaled under). Near-spawn nomination partner =
+    the arbitration runner-up (best sibling, else P; an ancestor
+    partner becomes the dissolution monitor at the pool, SM-8).
+  HOW IT WORKS: acquisition.prequential_shadow (record-grain AMD 4.4
+    stream), acquisition.arbitrate_encounter_records (used only when
+    hierarchy.arbitrate_encounter is absent; ties never write into a
+    child), acquisition.acquire_fresh_child (birth row: (2,1)
+    sculpting-exempt inheritance link, record fold-in, overrides by
+    the pinned sequential floored replay),
+    acquisition.route_records_to_child; learner._close_encounter
+    drives it at both FILL-1 boundaries (track death, episode close)
+    and prefers IMPL-1's arbitrate_encounter with the caller-computed
+    shadow.
+  STATUS: implemented (self-tested: divergent record births the child
+    with the divergent channel as its only override; kind-consistent
+    record retains P; live-hierarchy tick-loop run shows kind commits
+    then birth then child commits)
+
+FILL-10 derived-clock crossing arithmetic -- SMD 2.5/2.6 quotes its
+clocks approximately ("t* ~ 27", "~215 at rho 0.5", "~3-6 guard");
+the charter (F-8) requires EXACT pre-registered clocks
+  MOTIVATION: KPI T5 latency verdicts and the wave manifest need one
+    exact crossing rule fixed before data exist; the draft gives the
+    betting rate ((band - rho)^2 / 2 nats per deduplicated event,
+    reading (i)) and names the Robbins normal-mixture cost but never
+    pins the crossing formula.
+  WHY IT SHOULD WORK: the standard Robbins normal-mixture wealth pays
+    ~(1/2) ln n at n events, so "smallest n with n*rate - 0.5*ln(n)
+    >= log(1/alpha_e)" is the draft's own arithmetic made exact; it
+    reproduces every quoted clock (27 at rho=0; 217 vs "~215" at
+    rho=0.5; 3 vs "~3-6" at standardized margin 2.5; 19 vs "~20-25"
+    at rho=1.74, the residual gap being the draft's unpinned
+    variance-estimation cost, declared here).
+  HOW IT WORKS: src/kpi.py derived_clock_events(rate, boundary);
+    derive_clock_register() freezes the register a wave manifest must
+    carry; scoring re-derives and flags mismatches (F-8 violation).
+  STATUS: implemented
+
+FILL-11 analysis-side ground-truth conventions -- D-FAM encounter
+segmentation grain and the statistical seed (charter 2.2 requires
+"seeded" without fixing the seed; Lens A D-FAM says "attended spans
+separated by absence" without the gap grain)
+  MOTIVATION: familiarity, re-encounter recall, G7 supply audits, and
+    every permutation p-value need one reproducible convention.
+  WHY IT SHOULD WORK: the segmentation reuses FILL-1's own boundary
+    (track death at unbound > G = 1 snapshots), so ground-truth
+    encounters align with the learner's encounter machinery instead
+    of introducing a second grain; the seed derives from the run's
+    harness_seed (carried determinism discipline), offset by the
+    campaign date so kpi draws are independent of harness draws.
+  HOW IT WORKS: an encounter closes when the object is absent for
+    more than G = 1 consecutive ticks (or at run end); an individual
+    is FAMILIAR after its first CLOSED encounter, a kind at >= 2
+    familiar individuals (theory-owned, AMD 3.1). All permutation/
+    bootstrap rngs: default_rng(harness_seed + 20260804), 10k draws.
+  STATUS: implemented
+
+FILL-12 B-APP baseline determinism -- Lens C 0.3 defines B-APP
+(online k-means, k = true kind count, running mean per-tick delta)
+without init, scaling, or scoring detail
+  MOTIVATION: the baseline must be exactly reproducible and
+    channel-matched to the learner's confirm rule or K23/K25
+    comparisons are not auditable.
+  WHY IT SHOULD WORK: every choice reuses a carried convention: the
+    sigma_f-unit scaling of the appearance k-means baseline (IC-31),
+    tick-order online assignment (the stream the learner sees),
+    first-k-tokens center init (deterministic, no rng), and the
+    single IC-2/IC-29 confirm form applied to the residual
+    (observed_delta - cluster mean delta) -- the same species of
+    check the persistence baseline uses on the raw delta.
+  HOW IT WORKS: src/kpi.py b_app_prediction(); per-(tick, object,
+    channel) outcomes retained for paired sign tests against the
+    learner and B-FLAT twin on identical row sets.
+  STATUS: implemented

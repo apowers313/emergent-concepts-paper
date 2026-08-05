@@ -56,7 +56,7 @@ interpretation is degenerate with matching P at token grain (AMD 5.1),
 so token grain commits TO THE KIND (learner.py) and the child is born at
 ENCOUNTER CLOSE from record evidence via the AMD 5.2 arbitration --
 arbitrate_encounter_records below is the staged realization used when
-IMPL-1's hierarchy.arbitrate_encounter is absent (MOD-2); the shadow
+IMPL-1's hierarchy.arbitrate_encounter is absent (MOD-4); the shadow
 computation (prequential_shadow) feeds BOTH. acquire_fresh_child is the
 birth row: inheritance link at (2,1) sculpting-exempt, founding record
 folded in, overrides founded by the pinned sequential floored replay
@@ -682,14 +682,14 @@ def prequential_shadow(records: list[InstanceRecord],
     the posterior over the data before it; ties with LLR(P; .) at
     datum 1 and gains exactly where the record diverges from the kind.
 
-    VALUE channels only (MOD-2): a newborn's presence structure IS the
+    VALUE channels only (MOD-4): a newborn's presence structure IS the
     parent's (it holds nothing but the inheritance link), so presence
     terms cancel between the fresh-child and match-P hypotheses;
     divergence lives in the value laws. Returns (l_parent, l_shadow,
     W_over per channel, eta per channel) over the record, where W_over
     is the AMD 4.4 stream summed at record grain and eta its
     self-measured running mean absolute increment (the birth-time band
-    proxy of MOD-2)."""
+    proxy of MOD-4)."""
     l_parent = 0.0
     l_shadow = 0.0
     w_over: dict[str, float] = {}
@@ -729,10 +729,10 @@ def arbitrate_encounter_records(track, parent_id: int, ontology,
                                 background, valence: float, v0: float
                                 ) -> Optional[EncounterVerdict]:
     """STAGED realization of the AMD 5.2 encounter-close arbitration
-    (MOD-2), used when IMPL-1's hierarchy.arbitrate_encounter is
+    (MOD-4), used when IMPL-1's hierarchy.arbitrate_encounter is
     absent.
     Compares, over the encounter record: (i) each existing child of P
-    on override terms (track-continuity term omitted -- MOD-2 records
+    on override terms (track-continuity term omitted -- MOD-4 records
     the deviation), (ii) P itself, (iii) fresh child of P at
     log p_new_P + shadow(record) + log(1 + |v|/v0). Likelihood +
     override terms ONLY (the draft's stated 5.2 form; under MOD-1 =
@@ -803,7 +803,7 @@ def arbitrate_encounter_records(track, parent_id: int, ontology,
     verdict = EncounterVerdict(winner_kind=winner_kind,
                                winner_id=winner_id, s_winner=s_winner,
                                s_parent=s_parent, s_fresh_child=s_fresh)
-    # Staged extras (MOD-2): band-cleared channels for birth founding
+    # Staged extras (MOD-4): band-cleared channels for birth founding
     # (AMD 5.2: "overrides founded immediately by replay wherever the
     # record already clears the 4.4 band"), and the SM-8 near-spawn
     # partner (the arbitration runner-up; an ancestor partner routes to
@@ -870,7 +870,7 @@ def route_records_to_child(parent: Concept, child: Concept,
     child winning the arbitration claims the encounter's records from
     the kind's store (records are single-storage data; the sculpt-
     overlay re-keying is IMPL-1's journaled-move machinery and is NOT
-    replayed here -- MOD-2 records the staged gap). Returns the number
+    replayed here -- MOD-4 records the staged gap). Returns the number
     of records moved."""
     moved = 0
     for rec in records:

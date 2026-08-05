@@ -40,6 +40,7 @@ from typing import Any, Callable, Optional
 from .interfaces import (
     Bifurcation,
     ContextAcquired,
+    ContextBirthByMonitor,
     ContextMatched,
     ContextMonitorFired,
     EventRecord,
@@ -55,6 +56,8 @@ from .interfaces import (
     MergeTestEvent,
     MonitorFired,
     NoveltyWon,
+    OverrideBorn,
+    OverrideRetired,
     RelationObs,
     RelationSpec,
     RollupFired,
@@ -87,12 +90,16 @@ class Learner:
         # parallel (LC-1). interfaces.py alone is imported at top level.
         from . import acquisition, edges, merge
         from .background import Background
-        from .contexts import ContextMatcher, ContextMonitor
+        from .contexts import (ContextMatcher, ContextMonitor,
+                               LiveContextView)
+        from .contexts import score_event as ctx_score_event
         from .graph import Ontology
         from .journal import Journal
         from .matching import Matcher
         from .monitors import (ConceptRollup, FrozenConceptView,
-                               IdentityMonitor, _transform_ratio,
+                               IdentityMonitor,
+                               _materialize_context_from_shadow,
+                               _transform_ratio,
                                rearbitrate, rearbitrate_context)
         from .prediction import Predictor
         from .scene import SceneLayer
@@ -110,6 +117,9 @@ class Learner:
         # INCREMENTS / 7.3(b) one-computation rule).
         self._transform_ratio = _transform_ratio
         self._ContextMonitor = ContextMonitor
+        self._LiveContextView = LiveContextView
+        self._ctx_score_event = ctx_score_event
+        self._materialize_ctx = _materialize_context_from_shadow
         self._rearbitrate = rearbitrate
         self._rearbitrate_context = rearbitrate_context
 
@@ -145,21 +155,59 @@ class Learner:
         self.b_flat = config.mode == "b-flat"
         self.hierarchy = None
         self._arbitrate_encounter = None
+        self._hier = None  # the hierarchy module (accumulator classes)
         if not self.b_flat:
             try:  # staged build (LC-1 discipline)
+                from . import hierarchy as hier_mod
                 from .hierarchy import Hierarchy, arbitrate_encounter
                 self.hierarchy = Hierarchy(self.ontology)
                 self._arbitrate_encounter = arbitrate_encounter
+                self._hier = hier_mod
             except ImportError:
                 pass
         self.matcher._set_hierarchy(self.hierarchy)
         self.matcher._set_hier_enabled(not self.b_flat)
         # PairMonitorPool (IMPL-3) and the W_over dispatch target
-        # (IMPL-1; AMD 4.4/4.5 attribution split): wired by the
-        # integrator when those modules land; None = pure no-op.
+        # (IMPL-1; AMD 4.4/4.5 attribution split): wired here at
+        # integration (2026-08-04). All of it gated off under b-flat
+        # (the W9 ablation twin = the carried learner).
         self.pair_pool: Optional[Any] = None
         self.on_w_over: Optional[Callable[[int, str, float, int],
                                           None]] = None
+        self._w_over: dict[tuple[int, str], Any] = {}
+        self._m_adv: dict[int, Any] = {}
+        self._placement: dict[tuple[int, str], Any] = {}
+        self._placement_checked: set[tuple[int, str]] = set()
+        # AMD 7.2/8.3 fresh-evidence licensing for placement reversals:
+        # (parent, channel) -> (last executed direction, record count).
+        self._placement_moves: dict[tuple[int, str],
+                                    tuple[str, int]] = {}
+        self.pair_states = merge.PairStateRegistry()
+        self._deferred_events: list[EventRecord] = []
+        self._pool_moves: list[tuple[str, int, Optional[int]]] = []
+        self._pool_clock: int = 0
+        self._tenure_nominated: set[tuple[int, int]] = set()
+        self._tenure_acc: Optional[dict] = None
+        self.tenure_birth: Optional[Any] = None
+        self.tenure_rollup: Optional[Any] = None
+        self._TenureBirthMonitor: Optional[Any] = None
+        self._ShadowContext: Optional[Any] = None
+        self._tb_shadow: Optional[Any] = None
+        if not self.b_flat:
+            try:  # staged build (LC-1 discipline)
+                from .shadow_monitors import (PairMonitorPool,
+                                              TenureBirthMonitor,
+                                              TenureRollup)
+                from .contexts import ShadowContext
+                self.pair_pool = PairMonitorPool(self.ontology,
+                                                 self.hierarchy)
+                self.pair_pool.executor = self._pair_executor
+                self._TenureBirthMonitor = TenureBirthMonitor
+                self._ShadowContext = ShadowContext
+                self.tenure_rollup = TenureRollup()
+            except ImportError:
+                pass
+            self.on_w_over = self._dispatch_w_over
         self.scene_layer = SceneLayer(config.m_att)
         self.ctx_matcher = ContextMatcher(self.ontology, self.background)
         self.predictor = Predictor(self.ontology, self.background)
@@ -206,6 +254,7 @@ class Learner:
         self.episode_valve_hits: int = 0  # logged via dump_ontology (IC-1)
 
         self._tick_no: int = 0
+        self._cur_chain: int = 0
         self._next_chain: int = 1
         self._att_clock: int = 0  # global attendance-event clock (E4, IC-16)
         self.on_event: Optional[Callable[[EventRecord], None]] = None
@@ -326,7 +375,7 @@ class Learner:
                 # CO-ACTIVATION (AMD 3 trigger; SMD 2.9 nomination
                 # condition, logged where it is computed): winner and
                 # runner-up BOTH individually outscore the reserved
-                # novelty hypothesis (the flat reserved rung, FILL-13).
+                # novelty hypothesis (the flat reserved rung, FILL-24).
                 coact = (ru_id is not None and ru_score is not None
                          and ru_id != cid
                          and interp.weight > nov_w and ru_score > nov_w)
@@ -369,6 +418,9 @@ class Learner:
             # feed below (BUG-14 fix, round 7): both evidence species
             # score the SAME committed null.
             frozen_view = self._monitor_feature_evidence(tr, cid, tok)
+            # Pair monitors cross-score the SAME deduplicated evidence
+            # read-only (SM-4/SM-6); dedup re-arms per FILL-1 encounter.
+            self._feed_pool_features(tr, cid, tok)
 
             # -- step 5: settle the open prediction against this
             # observation (spec 2.5, 7.3); failed channels feed the
@@ -406,6 +458,8 @@ class Learner:
                         # theory as written (spec 6.1/6.3/6.4).
                         self._monitor_behavior_evidence(
                             tr, frozen_view, ch.type, ch.observed_delta)
+                        self._feed_pool_transform(tr, cid, ch.type,
+                                                  ch.observed_delta)
                     if ch.status == "failed" and ch.observed_delta is not None:
                         un_deltas[ch.type] = ch.observed_delta
                         un_mispred[ch.type] = tr.asserted_transforms.get(
@@ -468,10 +522,14 @@ class Learner:
         self.prev_action = out.action
 
         # -- step 8: monitor boundaries, serial discipline: context
-        # monitor first, then identity chains by decreasing wealth
-        # (spec 2.8, 6.3).
+        # tenure monitor first (TenureBirthMonitor, SM-15), then the
+        # context identity chain, then identity chains by decreasing
+        # wealth (spec 2.8, 6.3), then PairMonitorPool verdicts with
+        # FILL-2 execution routing (arch Section 2 step 8).
         self._context_monitor_boundary(valence, t, events)
         self._identity_monitor_boundaries(valence, t, events)
+        self._pool_boundary(t, events)
+        self._placement_checked.clear()
 
         # -- step 9: episode safety valve (IC-1; switch-triggered commits
         # happen inside _context_step). An episode commit ends the
@@ -516,6 +574,18 @@ class Learner:
             # auditors can see whether approximate rollbacks occurred.
             "approx_ng_rollbacks": self.journal.approx_ng_rollbacks,
         }
+        if self.pair_pool is not None:
+            d["learner_state"]["pair_pool"] = {
+                "monitors_open": len(self.pair_pool.monitors),
+                "monitors_opened": self.pair_pool.monitors_opened,
+                "alpha_budget": self.pair_pool.alpha_budget(),
+                "consolidation_certificates":
+                    len(self.pair_pool.consolidation_certificates),
+                "distinctness_certificates":
+                    len(self.pair_pool.distinctness_certificates),
+                "pending_executions":
+                    len(self.pair_pool.pending_executions),
+            }
         return d
 
     # ------------------------------------------------------------------
@@ -649,7 +719,15 @@ class Learner:
             key=lambda kv: -kv[1])
         if len(winners) >= 2:
             a, b = winners[0][0], winners[1][0]
-            if a != b:
+            # AMD 3.1 admissibility (Stage C): ancestor pairs are
+            # PLACEMENT questions, never sameness questions -- they must
+            # not feed the merge test (their evidence bases overlap:
+            # the ancestor's lazy union contains the descendant's
+            # records). They route to the dissolution monitor via the
+            # nomination feed instead. Flat ontologies: always False,
+            # carried behavior.
+            if a != b and not self._matching.is_ancestor_pair(
+                    self.ontology, a, b):
                 self._confusions.add((min(a, b), max(a, b)))
 
     def _acquire_novelty(self, tok: LearnerToken, v: Verdict,
@@ -687,14 +765,23 @@ class Learner:
             new_concept_id=cid, score_novelty=nov_w,
             best_existing_id=best_id, best_existing_score=best_w))
         if best_id is not None:
-            # Round 9 (T-7): test_log=events -- one merge_test event per
-            # evaluated/deferred near-spawn test. Logging only.
-            mev = self._merge.near_spawn_test(
-                self.ontology, cid, best_id, self.background,
-                self.hysteresis, valence, self.config.v0, self.journal, t,
-                test_log=events)
-            if mev is not None:
-                events.append(mev)
+            if self.b_flat or self._hier is None:
+                # Carried two-way near-spawn merge test (B-FLAT twin,
+                # arch Section 1 IMPL-2 note). Round 9 (T-7):
+                # test_log=events -- one merge_test event per test.
+                mev = self._merge.near_spawn_test(
+                    self.ontology, cid, best_id, self.background,
+                    self.hysteresis, valence, self.config.v0,
+                    self.journal, t, test_log=events)
+                if mev is not None:
+                    events.append(mev)
+            else:
+                # Stage B record route: three-way/four-way comparison
+                # at the carried near-spawn call site (FILL-2), plus
+                # the SM-8 near-spawn nomination.
+                self._record_route(cid, best_id, valence, t, events,
+                                   "near_spawn")
+                self._nominate_pair(cid, best_id, "near_spawn", t)
         return tr
 
     def _monitor_feature_evidence(self, tr: Track, cid: int,
@@ -821,6 +908,13 @@ class Learner:
                     self._sculpt_inherited(tr, cid, holder[0], holder[1],
                                            ftype, x)
                     continue
+                # AMD 8 exactly-once: a channel held by a live CHILD is
+                # family-held -- the kind must not re-acquire it (the
+                # devolve/re-acquire war measured in the integration
+                # smoke); the observation reaches the child through
+                # encounter-close record routing (AMD 5.2).
+                if not self.b_flat and self._child_holds(cid, ftype):
+                    continue
                 unexplained[ftype] = x
                 continue
             sigma = self.background.sigma_f(ftype)
@@ -893,6 +987,14 @@ class Learner:
     # (Stage C, IMPL-4: AMD 4.3-4.5, 5.2; SM-8; FILL-1)
     # ------------------------------------------------------------------
 
+    def _child_holds(self, cid: int, ftype: str) -> bool:
+        """Does any live child of cid hold its own edge on ftype?"""
+        for kid in self._matching.live_children_of(self.ontology, cid):
+            child = self.ontology.concepts.get(kid)
+            if child is not None and ftype in child.feature_edges:
+                return True
+        return False
+
     def _inherited_holder(self, concept: Any, ftype: str
                           ) -> Optional[tuple[int, Any]]:
         """Nearest ancestor actively holding ftype (AMD 4.1 resolution
@@ -923,6 +1025,7 @@ class Learner:
         holder = self.ontology.concepts.get(holder_id)
         if holder is None:
             return
+        self._cur_chain = tr.chain_id
         self._touch_edge(edge, sigma,
                          self._founding_presence(holder, ftype))
         q_f = self.background.q_f(ftype)
@@ -968,7 +1071,7 @@ class Learner:
         AMD 5.2 arbitration for tracks committed at a parent (or armed
         with the fresh-child hypothesis). Uses IMPL-1's
         hierarchy.arbitrate_encounter when landed; the staged fallback
-        is acquisition.arbitrate_encounter_records (MOD-1). A
+        is acquisition.arbitrate_encounter_records (MOD-4). A
         fresh-child win births the child from the encounter record
         (never sculpting P's shared edges -- the record moves); an
         existing-child win routes the record to that child. No-op for
@@ -979,28 +1082,73 @@ class Learner:
         concept = self.ontology.concepts.get(cid)
         if concept is None:
             return
+        # AMD 5.3: M_i eviction (precedence over dissolution) is
+        # evaluated at the encounter boundary.
+        self._maybe_evict(cid, t)
+        # AMD 7.1 P_c checks at the encounter boundary -- the channel
+        # evidence events this encounter produced, evaluated ONCE at
+        # the AMD 7.2 per-encounter eta grain (the per-tick cadence
+        # measured as a devolve/re-hoist oscillator in the first
+        # integration smoke; integration-log 2026-08-04).
+        self._placement_sweep(cid, t)
         has_children = bool(self._matching.live_children_of(
             self.ontology, cid))
         if not has_children and not getattr(tr, "fresh_child_armed",
                                             False):
             return
+        tr.fresh_child_armed = False
+        records = self._acq.encounter_records(concept, tr)
+        if not records:
+            return
+        # The prequential shadow over the encounter record (AMD 4.4
+        # construction; acquisition.prequential_shadow) -- the fresh-
+        # child hypothesis's REAL likelihood, and the source of the
+        # birth-grain 4.4 band read (which channels found overrides).
+        # The inherited predictive is the COMMITTED (pre-overlay) state
+        # of P and its ancestors -- AMD 4.4's freeze-at-test-start null
+        # convention (a listed DECISION 6 alternative; MOD-4): scoring
+        # the record against P's LIVE posterior would test the data
+        # against a null that already absorbed it (this encounter's
+        # sculpts and escape-locus edges are overlays/creations the
+        # committed view masks).
+        parent_eff: dict[str, tuple[int, Any]] = {}
+        for nid in [cid] + self._matching.ancestors_of(self.ontology,
+                                                       cid):
+            node = self.ontology.concepts.get(nid)
+            if node is None:
+                continue
+            frozen = self._FrozenConceptView(
+                node, self.journal.committed_view(nid))
+            for ftype, edge in frozen.feature_edges.items():
+                if ftype not in parent_eff and edge.w_e >= 0.5:
+                    parent_eff[ftype] = (nid, edge)
+        l_parent, l_shadow, w_over, eta = self._acq.prequential_shadow(
+            records, parent_eff, self.background)
+        val_term = math.log(1.0 + abs(valence) / self.config.v0)
         if self._arbitrate_encounter is not None:
+            # IMPL-1's verdict-only arbitration: shadow_llr is the
+            # caller-computed shadow gain over the record (relative to
+            # LLR(P), which cancels from every candidate there),
+            # valence term included by the caller.
             verdict = self._arbitrate_encounter(
-                tr, cid, 0.0, self.ontology, self.background,
-                self.journal, t)
-        else:
+                tr, cid, l_shadow - l_parent + val_term,
+                self.ontology, self.background, self.journal, t)
+        else:  # staged fallback (MOD-4)
             verdict = self._acq.arbitrate_encounter_records(
                 tr, cid, self.ontology, self.background, valence,
                 self.config.v0)
-        tr.fresh_child_armed = False
         if verdict is None:
             return
-        records = self._acq.encounter_records(concept, tr)
         if verdict.winner_kind == "fresh_child" and records:
+            override_channels = getattr(verdict, "override_channels",
+                                        None)
+            if override_channels is None:
+                override_channels = sorted(
+                    f for f, w in w_over.items()
+                    if w > eta.get(f, 0.0))
             child = self._acq.acquire_fresh_child(
                 concept, self.ontology, self.background, self.journal,
-                tr.chain_id, t, records,
-                tuple(getattr(verdict, "override_channels", ())))
+                tr.chain_id, t, records, tuple(override_channels))
             # The founding record lives ONCE, at the child (AMD 5.2:
             # divergent observations never sculpt P's shared edges).
             self._acq.route_records_to_child(concept, child, records,
@@ -1044,6 +1192,771 @@ class Learner:
                 tr.concept_id = child.concept_id
         # winner "parent": the record stays at the kind (rule 3: ties
         # never write into a child).
+
+    # ------------------------------------------------------------------
+    # INTEGRATION (2026-08-04): W_over / M_i / P_c dispatch, pair-pool
+    # feeds + executor (FILL-2 routing), the record-route three-way
+    # comparison, and the tenure-birth machinery. Inert under b-flat.
+    # ------------------------------------------------------------------
+
+    def _dispatch_w_over(self, child_id: int, ftype: str, x: float,
+                         holder_id: int) -> None:
+        """AMD 4.4/4.5 attribution split, placement half: one inherited-
+        channel observation's W_over increment against the leave-one-out
+        inherited predictive (DECISION 6 via MOD-2 inversion), the M_i
+        feed (negated increments while inherited), and band-crossing
+        execution (override birth by the pinned replay; retirement +
+        dissolution-monitor nomination, AMD 6)."""
+        if self._hier is None:
+            return
+        cid = self.ontology.resolve(child_id)
+        hid = self.ontology.resolve(holder_id)
+        key = (cid, ftype)
+        st = self._w_over.get(key)
+        if st is None:
+            st = {"acc": self._hier.OverrideAccumulator(
+                      child_id=cid, channel="f:" + ftype),
+                  "ng": None, "n": 0.0, "mean": 0.0, "m2": 0.0}
+            self._w_over[key] = st
+        sigma = self.background.sigma_f(ftype)
+        log_p0 = self.background.log_p0(ftype)
+        ng_loc = st["ng"]
+        lpl = log_p0 if ng_loc is None else ng_loc.logpdf(x, sigma)
+        holder = self.ontology.concepts.get(hid)
+        edge = (holder.feature_edges.get(ftype)
+                if holder is not None else None)
+        loo = None
+        if edge is not None and edge.ng is not None and st["n"] > 0.0:
+            loo = self._hier.leave_one_out_ng(
+                edge.ng, st["n"], st["n"] * st["mean"], st["m2"], sigma)
+        elif edge is not None and edge.ng is not None:
+            loo = edge.ng
+        lpi = log_p0 if loo is None else loo.logpdf(x, sigma)
+        acc = st["acc"]
+        born_before = acc.born
+        crossing = acc.observe(lpl, lpi)
+        if not born_before:
+            m = self._m_adv.get(cid)
+            if m is None:
+                m = self._hier.MembershipAdvantage(child_id=cid)
+                self._m_adv[cid] = m
+            m.observe(lpi - lpl)
+        # Grow the local prequential stream AFTER scoring (previsible).
+        if ng_loc is None:
+            st["ng"] = self._edges.NGSummary.birth(x, sigma)
+        else:
+            ng_loc.update(x, sigma)
+        n1 = st["n"] + 1.0
+        delta = x - st["mean"]
+        st["mean"] += delta / n1
+        st["m2"] += delta * (x - st["mean"])
+        st["n"] = n1
+        if crossing == "born":
+            self._found_override(cid, ftype, hid, acc)
+        elif crossing == "retired":
+            self._retire_override(cid, ftype, acc)
+
+    def _found_override(self, cid: int, ftype: str, hid: int,
+                        acc: Any) -> None:
+        """AMD 4.4 override birth: founded by the pinned sequential
+        floored replay over the child's own records (values), presence
+        from the record tally (the acquisition row-2 shape)."""
+        child = self.ontology.concepts.get(cid)
+        if child is None or ftype in child.feature_edges:
+            return
+        k = 0
+        values: list[float] = []
+        n = len(child.instances)
+        for rec in child.instances:
+            present, val = rec.features.get(ftype, (False, None))
+            if present:
+                k += 1
+                if val is not None:
+                    values.append(val)
+        sigma = self.background.sigma_f(ftype)
+        ng = (self._acq.sequential_floored_value_replay(values, sigma)
+              if values else None)
+        holder = self.ontology.concepts.get(hid)
+        w_e = 0.5
+        if holder is not None and ftype in holder.feature_edges:
+            w_e = holder.feature_edges[ftype].w_e
+        edge = self._edges.ValueEdge(
+            presence=self._edges.BetaCount(a=1.0 + k,
+                                           b=1.0 + max(0, n - k)),
+            ng=ng, w_e=w_e)
+        edge.last_touch_event = self._att_clock
+        child.feature_edges[ftype] = edge
+        self.journal.record_edge(self._cur_chain, cid,
+                                 ("feature", ftype), None, None)
+        self._deferred_events.append(OverrideBorn(
+            tick=self._tick_no, child_id=cid, channel="f:" + ftype,
+            w_over=acc.w_over, eta_c=acc.eta_acc.eta()))
+
+    def _retire_override(self, cid: int, ftype: str, acc: Any) -> None:
+        """AMD 4.4 retirement (post-birth W_over < -eta): the child's
+        own edge is removed (falls back to the inherited holder,
+        FILL-22 soft failure) and the child's dissolution monitor is
+        nominated (AMD 6 event-driven evaluation)."""
+        child = self.ontology.concepts.get(cid)
+        if child is not None:
+            child.feature_edges.pop(ftype, None)
+        self._deferred_events.append(OverrideRetired(
+            tick=self._tick_no, child_id=cid, channel="f:" + ftype,
+            w_over=acc.w_over))
+        if (child is not None and child.parent_link is not None
+                and self.pair_pool is not None):
+            pid = self.ontology.resolve(child.parent_link.parent_id)
+            self.pair_pool.nominate(cid, pid, route="dissolution",
+                                    tier="concept", tick=self._tick_no)
+
+    def _placement_check(self, parent_id: int, ftype: str,
+                         t: int) -> None:
+        """AMD 7.1 event-driven P_c evaluation on a channel evidence
+        event (at most once per (parent, channel) per tick): HOIST UP
+        iff P_c > +eta_c (children hold copies), DEVOLVE iff
+        P_c < -eta_c (parent holds), else keep. Reversible per FILL-2."""
+        if self._hier is None or self.b_flat:
+            return
+        pid = self.ontology.resolve(parent_id)
+        channel = "f:" + ftype
+        key = (pid, channel)
+        if key in self._placement_checked:
+            return
+        self._placement_checked.add(key)
+        parent = self.ontology.concepts.get(pid)
+        if parent is None or not parent.child_ids:
+            return
+        ps = self._placement.get(key)
+        if ps is None:
+            ps = self._hier.PlacementStat(parent_id=pid, channel=channel)
+            self._placement[key] = ps
+        p_c = self._hier.placement_statistic(
+            pid, channel, self.ontology, self.background)
+        action = ps.observe(p_c)
+        if action not in ("hoist", "devolve"):
+            return
+        # Reversals pay with fresh evidence (AMD 7.2 provenance / the
+        # spec 8.3 rule): a move opposite to the last executed one for
+        # this (parent, channel) is licensed only after at least two
+        # fresh records entered the basis (the familiarity unit).
+        n_now = len(self._hier.subtree_records(self.ontology, pid,
+                                               "concept"))
+        last = self._placement_moves.get(key)
+        if (last is not None and last[0] != action
+                and n_now < last[1] + 2):
+            return
+        if action == "devolve" and ftype in parent.feature_edges:
+            ev = self._merge.apply_devolve(
+                pid, channel, self.ontology, self.journal, t,
+                self.background)
+            self._deferred_events.append(ev)
+            self._hier_invalidate(pid)
+            self._placement_moves[key] = (action, n_now)
+        elif action == "hoist" and ftype not in parent.feature_edges:
+            holders = any(
+                ftype in c.feature_edges
+                for c in (self.ontology.concepts.get(
+                    self.ontology.resolve(cc))
+                    for cc in parent.child_ids)
+                if c is not None)
+            if holders:
+                ev = self._merge.apply_channel_hoist(
+                    pid, channel, self.ontology, self.background,
+                    self.journal, t, p_c=ps.p_c,
+                    eta_c=ps.eta_acc.eta())
+                self._deferred_events.append(ev)
+                self._hier_invalidate(pid)
+                self._placement_moves[key] = (action, n_now)
+
+    def _placement_sweep(self, cid: int, t: int) -> None:
+        """Encounter-boundary P_c evaluation for the committed node's
+        family: the parent's held channels (devolve direction) and the
+        sibling-held channels (re-hoist direction)."""
+        if self._hier is None or self.b_flat:
+            return
+        node = self.ontology.concepts.get(cid)
+        if node is None:
+            return
+        parents: list[int] = []
+        if node.parent_link is not None:
+            parents.append(self.ontology.resolve(
+                node.parent_link.parent_id))
+        if node.child_ids:
+            parents.append(cid)
+        for pid in parents:
+            parent = self.ontology.concepts.get(pid)
+            if parent is None:
+                continue
+            channels = set(parent.feature_edges)
+            for cc in parent.child_ids:
+                child = self.ontology.concepts.get(
+                    self.ontology.resolve(cc))
+                if child is not None:
+                    channels.update(child.feature_edges)
+            for ftype in sorted(channels):
+                self._placement_check(pid, ftype, t)
+
+    def _pair_evidence_floor(self, ra: int, rb: int) -> bool:
+        """AMD 3.1 familiarity floor at the pair grain (integration
+        filling): a sameness comparison adjudicates only FAMILIAR
+        structures -- each member's record basis must span at least
+        two encounters (>= 2 distinct chains). Singleton evidence has
+        no adjudicable partition (the MM-12 convention)."""
+        if self._hier is None:
+            return False
+        for nid in (ra, rb):
+            recs = self._hier.subtree_records(self.ontology, nid,
+                                              "concept")
+            chains = {r.chain_id for r in recs}
+            if len(chains) < 2:
+                return False
+        return True
+
+    def _hier_invalidate(self, *ids: int) -> None:
+        if self.hierarchy is None:
+            return
+        for nid in ids:
+            try:
+                self.hierarchy.invalidate_descent_bound(nid)
+            except (AttributeError, KeyError):
+                pass
+
+    # -- pair-pool feeds (SM-4/SM-6 read-only cross-scoring) -----------
+
+    def _enc_id(self, tr: Track) -> int:
+        """FILL-1 encounter identity for dedup re-arm: the encounter is
+        (chain, encounter_start_tick) -- track death or episode close
+        starts a new one."""
+        return tr.chain_id * 1000003 + tr.encounter_start_tick
+
+    def _counterpart_feature_score(self, oid: int, ftype: str,
+                                   present: bool,
+                                   x: Optional[float]) -> float:
+        """The counterpart structure's log-ratio on the SAME feature
+        observation, through its EFFECTIVE structure (AMD 4.1 /
+        FILL-22); no effective edge = the background rate (0)."""
+        eff = self._matching.effective_active_edges(self.ontology, oid)
+        got = eff.get(ftype)
+        if got is None:
+            return 0.0
+        edge = got[1] if isinstance(got, tuple) else got
+        q_f = self.background.q_f(ftype)
+        if present:
+            return self._edges.present_gain(
+                edge, x, q_f, self.background.log_p0(ftype),
+                self.background.sigma_f(ftype))
+        return self._edges.absent_term(edge, q_f)
+
+    def _feed_pool_concept(self, tr: Track, cid: int, channel: str,
+                           bucket: str, l_committed: float,
+                           scorer: Callable[[int], float]) -> None:
+        """One deduplicated evidence event of a committed instance,
+        cross-scored to every live monitor holding cid (SM-6) and to
+        the FILL-5/FILL-19 post-closure drift screens."""
+        pool = self.pair_pool
+        if pool is None:
+            return
+        others: set[int] = set()
+        for mon in pool.monitors.values():
+            if (mon.tier == "concept" and mon.state in ("LIVE", "ARMED")
+                    and cid in (mon.a_id, mon.b_id)):
+                others.add(mon.b_id if cid == mon.a_id else mon.a_id)
+        cert_partners: set[int] = set()
+        for (tier, a, b) in pool.distinctness_certificates:
+            if tier == "concept" and cid in (a, b):
+                cert_partners.add(b if a == cid else a)
+        if not others and not cert_partners:
+            return
+        l_of: dict[int, float] = {}
+        for oid in sorted(others | cert_partners):
+            l_of[oid] = scorer(oid)
+        if others:
+            pool.score_event(cid, channel, bucket, l_committed, l_of,
+                             0.0, self._enc_id(tr), self._tick_no)
+        for oid in sorted(cert_partners):
+            a = min(cid, oid)
+            d = (l_committed - l_of[oid] if cid == a
+                 else l_of[oid] - l_committed)
+            pool.note_pair_drift("concept", cid, oid, channel, d)
+
+    def _feed_pool_features(self, tr: Track, cid: int,
+                            tok: LearnerToken) -> None:
+        if self.pair_pool is None or not self.pair_pool.monitors \
+                and not self.pair_pool.distinctness_certificates:
+            return
+        present = set(_present_types(tok.features))
+        for ftype in sorted(present):
+            x = _value(tok.features, ftype)
+            width = self.background.bucket_width(ftype)  # IC-F1-4
+            bucket = ("p" if x is None or width <= 0.0
+                      else str(int(round(x / width))))
+            l_c = self._counterpart_feature_score(cid, ftype, True, x)
+            self._feed_pool_concept(
+                tr, cid, "f:" + ftype, bucket, l_c,
+                lambda oid, f=ftype, xx=x:
+                self._counterpart_feature_score(oid, f, True, xx))
+        eff = self._matching.effective_active_edges(self.ontology, cid)
+        for ftype in sorted(eff):
+            if ftype in present:
+                continue
+            l_c = self._counterpart_feature_score(cid, ftype, False,
+                                                  None)
+            self._feed_pool_concept(
+                tr, cid, "f:" + ftype, "absent", l_c,
+                lambda oid, f=ftype:
+                self._counterpart_feature_score(oid, f, False, None))
+
+    def _feed_pool_transform(self, tr: Track, cid: int, ttype: str,
+                             delta: float) -> None:
+        pool = self.pair_pool
+        if pool is None:
+            return
+        concept = self.ontology.concepts.get(cid)
+        if concept is None:
+            return
+        width = self.background.bucket_width(ttype)
+        bucket = str(int(round(delta / width))) if width > 0.0 else "0"
+        l_c = self._transform_ratio(concept, ttype, delta,
+                                    self.background)
+
+        def scorer(oid: int) -> float:
+            node = self.ontology.concepts.get(oid)
+            if node is None:
+                return 0.0
+            return self._transform_ratio(node, ttype, delta,
+                                         self.background)
+
+        self._feed_pool_concept(tr, cid, "t:" + ttype, bucket, l_c,
+                                scorer)
+
+    def _feed_pool_context(self, event: tuple) -> None:
+        """Context-tier cross-scoring: the committed tenure's evidence
+        event scored under every monitored counterpart context's live
+        view (FILL-11 channel keys; tenure = the FILL-1 encounter)."""
+        pool = self.pair_pool
+        if pool is None or self.active_context is None:
+            return
+        kid = self.ontology.resolve_context(self.active_context)
+        others: set[int] = set()
+        for mon in pool.monitors.values():
+            if (mon.tier == "context" and mon.state in ("LIVE", "ARMED")
+                    and kid in (mon.a_id, mon.b_id)):
+                others.add(mon.b_id if kid == mon.a_id else mon.a_id)
+        if not others:
+            return
+        kind, ekey, value = event
+        if kind in ("member_arr", "member_dep"):
+            channel = "rung:%d:1" % ekey
+            bucket = kind
+        elif kind == "relation":
+            channel = "agg:%d|%d|%s" % ekey
+            width = self.background.bucket_width(ekey[2])
+            bucket = (str(int(round(value / width)))
+                      if value is not None and width > 0.0 else "p")
+        else:
+            return
+
+        def score_for(xid: int) -> float:
+            node = self.ontology.contexts.get(
+                self.ontology.resolve_context(xid))
+            if node is None or node.alias_of is not None:
+                return 0.0
+            return self._ctx_score_event(
+                self._LiveContextView(node, self.ontology), event,
+                self.background)
+
+        l_c = score_for(kid)
+        l_of = {oid: score_for(oid) for oid in sorted(others)}
+        enc = (self.ctx_monitor.chain_tag
+               if self.ctx_monitor is not None else -1)
+        pool.score_event(kid, channel, bucket, l_c, l_of, 0.0, enc,
+                         self._tick_no)
+
+    # -- FILL-2 execution routing --------------------------------------
+
+    def _pair_executor(self, mon: Any, cert: Any, shape: str,
+                       tick: int) -> bool:
+        """PairMonitorPool execution hook (SM-11/SM-23): certified
+        shapes execute through the Section-19 founding transactions.
+        Returns False (defer) when the structure no longer admits the
+        shape; SM-14 moves are queued and applied after verdicts()
+        returns (the pool is mid-iteration here)."""
+        onto = self.ontology
+        tier = mon.tier
+        if shape == "dissolution":
+            cid = (onto.resolve(mon.a_id) if tier == "concept"
+                   else onto.resolve_context(mon.a_id))
+            node = (onto.concepts.get(cid) if tier == "concept"
+                    else onto.contexts.get(cid))
+            if node is None or node.parent_link is None:
+                return False
+            if tier == "concept" and self._hier is not None \
+                    and self._hier.dissolution_blocked(
+                        self._m_adv.get(cid)):
+                return False  # AMD 5.3 eviction precedence
+            ev = self._merge.apply_dissolution(
+                cid, onto, self.journal, tick,
+                certificate_pair=cert.pair, tier=tier)
+            self._deferred_events.append(ev)
+            self._pool_moves.append((tier, cid, ev.parent_id))
+            self._m_adv.pop(cid, None)
+            for k in [k for k in self._w_over if k[0] == cid]:
+                del self._w_over[k]
+            self._hier_invalidate(ev.parent_id)
+            return True
+        ra = (onto.resolve(mon.a_id) if tier == "concept"
+              else onto.resolve_context(mon.a_id))
+        rb = (onto.resolve(mon.b_id) if tier == "concept"
+              else onto.resolve_context(mon.b_id))
+        if ra == rb:
+            return False
+        if shape == "hoist":
+            klass = self._merge.pair_admissibility(onto, ra, rb, tier)
+            if klass not in ("sibling", "root_root", "root_parent"):
+                return False
+            overrides = sorted(set(cert.exercised_support)
+                               - set(cert.shared))
+            res = self._merge.ThreeWayResult(
+                a_id=ra, b_id=rb, tier=tier,
+                shared=list(cert.shared), override=overrides,
+                verdict="part", executed=True)
+            ev = self._merge.apply_hoist(res, onto, self.background,
+                                         self.journal, tick,
+                                         fired_by="monitor")
+            self._deferred_events.append(ev)
+            self._hier_invalidate(ev.parent_id, ra, rb)
+            return True
+        if shape == "full_merge":
+            if tier == "concept":
+                ledger = onto.concept_ledger
+                if ledger.prior_weight(ra) >= ledger.prior_weight(rb):
+                    surv, absd = ra, rb
+                else:
+                    surv, absd = rb, ra
+                ev = self._merge.apply_merge(onto, surv, absd,
+                                             self.journal, tick)
+            else:
+                ledger = onto.context_ledger
+                if ledger.prior_weight(ra) >= ledger.prior_weight(rb):
+                    surv, absd = ra, rb
+                else:
+                    surv, absd = rb, ra
+                ev = self._merge.apply_context_merge(
+                    onto, surv, absd, self.journal, tick)
+            self._deferred_events.append(ev)
+            self._pool_moves.append((tier, absd, surv))
+            self._hier_invalidate(surv)
+            return True
+        return False
+
+    def _pool_boundary(self, t: int, events: list[EventRecord]) -> None:
+        """Step-8 pool discipline: SM-13 lazy decay on the attendance
+        clock, verdict collection (executions run inside via the
+        executor), queued SM-14 moves, deferred-event flush."""
+        pool = self.pair_pool
+        if pool is not None:
+            steps = self._att_clock - self._pool_clock
+            if steps > 0:
+                pool.decay_all(steps, t)
+                self._pool_clock = self._att_clock
+            events.extend(pool.verdicts(t))
+            for (tier, old, new) in self._pool_moves:
+                pool.on_structure_moved(tier, old, new)
+            self._pool_moves.clear()
+            # A context-tier full merge can absorb the active tenure.
+            if self.active_context is not None:
+                r = self.ontology.resolve_context(self.active_context)
+                if r != self.active_context:
+                    self.active_context = r
+                    self._prev_member_set = set()
+                    self._start_context_chain(r)
+        if self._deferred_events:
+            events.extend(self._deferred_events)
+            self._deferred_events = []
+
+    # -- the record route (AMD 2/5.3 via FILL-2) -----------------------
+
+    def _record_route(self, a_id: int, b_id: int, valence: float,
+                      t: int, events: list[EventRecord],
+                      route: str) -> None:
+        """Three-way/four-way record comparison at the carried call
+        sites (near-spawn, confusion; Stage B): reversible verdicts
+        execute (part -> hoist, adopt -> adoption); the destructive
+        pool verdict is logged as pressure, executed=False (FILL-2)."""
+        onto = self.ontology
+        ra, rb = onto.resolve(a_id), onto.resolve(b_id)
+        if ra == rb or self._hier is None:
+            return
+        klass = self._merge.pair_admissibility(onto, ra, rb, "concept")
+        if klass == "ancestor":
+            # Placement question: route to the dissolution monitor
+            # (AMD 3.1); child = the descendant.
+            child, anc = (ra, rb) if self.hierarchy.is_ancestor(
+                rb, ra, "concept") else (rb, ra)
+            if self.pair_pool is not None:
+                self.pair_pool.nominate(child, anc, route="dissolution",
+                                        tier="concept", tick=t)
+            return
+        if not self._pair_evidence_floor(ra, rb):
+            events.append(MergeTestEvent(
+                tick=t, route=route, a_id=ra, b_id=rb,
+                verdict="deferred", reason="pair_evidence_floor"))
+            return
+        state = self.pair_states.pair("concept", ra, rb)
+        res = self._merge.three_way_comparison(
+            ra, rb, onto, self.background, state, valence,
+            self.config.v0)
+        executed = False
+        if res.verdict == "part":
+            ev = self._merge.apply_hoist(res, onto, self.background,
+                                         self.journal, t,
+                                         fired_by="record")
+            events.append(ev)
+            self._hier_invalidate(ev.parent_id, ra, rb)
+            state.provenance_tick = t
+            res.executed = True
+            executed = True
+        elif res.verdict == "adopt":
+            # Root-parent four-way (AMD 5.3): the parent is the member
+            # with children.
+            ga = onto.concepts.get(ra)
+            gb = onto.concepts.get(rb)
+            if ga is not None and gb is not None:
+                if ga.child_ids and not gb.child_ids:
+                    pid, rid = ra, rb
+                elif gb.child_ids and not ga.child_ids:
+                    pid, rid = rb, ra
+                else:
+                    pid = rid = None
+                if pid is not None:
+                    ev = self._merge.apply_adoption(
+                        rid, pid, res, onto, self.journal, t)
+                    events.append(ev)
+                    self._hier_invalidate(pid)
+                    state.provenance_tick = t
+                    res.executed = True
+                    executed = True
+        verdict_label = ("merged" if executed
+                         else ("deferred" if res.verdict == "pool"
+                               else "refused"))
+        events.append(MergeTestEvent(
+            tick=t, route=route, a_id=ra, b_id=rb,
+            lam=(res.s_pool - res.price) - res.s_sep,
+            theta_m=res.price, eta=state.eta_sep_pool.eta(),
+            verdict=verdict_label,
+            raw_verdict="3way_" + res.verdict,
+            reason=("destructive_pressure_fill2"
+                    if res.verdict == "pool" else "")))
+
+    # -- eviction at encounter close (AMD 5.3 precedence) --------------
+
+    def _maybe_evict(self, cid: int, t: int) -> None:
+        if self._hier is None or self.b_flat:
+            return
+        m = self._m_adv.get(cid)
+        node = self.ontology.concepts.get(cid)
+        if (m is None or node is None or node.parent_link is None
+                or not m.evict_licensed()):
+            return
+        pid = self.ontology.resolve(node.parent_link.parent_id)
+        ev = self._merge.apply_eviction(
+            cid, self.ontology, self.journal, t, self.background,
+            m_i=m.m, eta_evict=m.eta_acc.eta())
+        self._deferred_events.append(ev)
+        self._hier_invalidate(pid)
+        # Fresh-evidence rule: the accumulators that licensed the move
+        # are spent with it.
+        self._m_adv.pop(cid, None)
+        for k in [k for k in self._w_over if k[0] == cid]:
+            del self._w_over[k]
+
+    # -- tenure machinery (SM-15/SM-17; AMD 10.5; DECISION 23) ---------
+
+    def _feed_tenure_birth(self, event: tuple) -> None:
+        """SM-15 evidence: the same deduplicated tenure events, scored
+        against the frozen incumbent null with the virtual shadow +
+        rivals + background mixture (SMD 4.1). Uncovered keys grow the
+        shadow and score no wealth (the 6.1 species rule)."""
+        tb = self.tenure_birth
+        mon = self.ctx_monitor
+        if tb is None or mon is None:
+            return
+        r_sh = 0.0
+        if self._tb_shadow is not None:
+            r_sh = self._tb_shadow.score_and_update(event,
+                                                    self.background)
+        if not mon._null_covers(event):
+            return
+        r_null = self._ctx_score_event(mon.frozen, event,
+                                       self.background)
+        alt: dict[str, float] = {"background": 0.0, "shadow": r_sh}
+        for kid in sorted(tb.ledger_masses):
+            node = self.ontology.contexts.get(
+                self.ontology.resolve_context(kid))
+            if node is None or node.alias_of is not None:
+                continue
+            alt[str(kid)] = self._ctx_score_event(
+                self._LiveContextView(node, self.ontology), event,
+                self.background)
+        tb.update((event[0], str(event[1])), r_null, alt)
+
+    def _tenure_birth_fire(self, valence: float, t: int,
+                           events: list[EventRecord]) -> None:
+        """SM-15 fire -> re-arbitration whose verdict set INCLUDES
+        BIRTH: the winning direction is the component with the largest
+        accrued wealth (shadow -> birth; rival -> reassign; background
+        -> retain-with-fresh-chain, the as-written reopen)."""
+        tb = self.tenure_birth
+        old_ctx = self.active_context
+        if tb is None or old_ctx is None:
+            return
+        comp = tb.component_wealth
+        shadow_w = comp.get("shadow", 0.0)
+        best_rival: Optional[int] = None
+        best_rw = 0.0
+        for key, w in sorted(comp.items()):
+            if key in ("shadow", "background"):
+                continue
+            if w > best_rw:
+                best_rw = w
+                best_rival = int(key)
+        if (shadow_w > 0.0 and shadow_w >= best_rw
+                and self._tb_shadow is not None
+                and (self._tb_shadow.ladders
+                     or self._tb_shadow.relation_edges)):
+            # BIRTH (SMD 4.2): materialize the virtual shadow.
+            node = self._materialize_ctx(self._tb_shadow,
+                                         self.ontology, t, old_ctx,
+                                         self.background)
+            kid = node.context_id
+            self.ontology.context_ledger.on_created(kid)
+            self._att_clock += 1
+            self.ontology.context_ledger.on_first_binding(kid, None)
+            self.journal.record_ledger_event(-1, kid, None)
+            self._stamp_touch_clock(node)
+            events.append(ContextBirthByMonitor(
+                tick=t, context_id=kid, incumbent_id=old_ctx,
+                terminal_wealth=tb.W,
+                boundary=tb.boundary(valence, self.config.v0)))
+            self._close_tenure(old_ctx, t, valence, events, kid)
+            self._commit_episode(t, valence, events)
+            self.active_context = kid
+            self._prev_member_set = set()
+            self._start_context_chain(kid)
+            if self.pair_pool is not None:
+                self.pair_pool.nominate(kid, old_ctx,
+                                        route="near_spawn",
+                                        tier="context", tick=t)
+        elif best_rival is not None and best_rw > 0.0:
+            # Reassign: the rival explains the tenure better.
+            self._close_tenure(old_ctx, t, valence, events, best_rival)
+            self._commit_episode(t, valence, events)
+            self.active_context = best_rival
+            self._prev_member_set = set()
+            self._att_clock += 1
+            self.ontology.context_ledger.on_first_binding(best_rival,
+                                                          None)
+            self.journal.record_ledger_event(-1, best_rival, None)
+            self._start_context_chain(best_rival)
+        else:
+            # Background direction: the as-written reopen -- boundary
+            # spent, fresh chain guards the retained tenure.
+            self._start_context_chain(old_ctx)
+
+    def _tenure_accumulate(self, ctx_id: Optional[int],
+                           counts: dict[int, int],
+                           verdicts: list[Verdict],
+                           relations: list[RelationObs],
+                           t: int) -> None:
+        """DECISION 23 / R4-grain tenure record accumulation: first
+        observation per channel per tenure; count rungs at the maximum
+        observed multiplicity."""
+        if self.b_flat or ctx_id is None:
+            return
+        acc = self._tenure_acc
+        if acc is None or acc.get("ctx") != ctx_id:
+            acc = {"ctx": ctx_id, "start": t, "presences": {},
+                   "values": {}, "transforms": {}, "rungs": {}}
+            self._tenure_acc = acc
+        for cid, k in counts.items():
+            base = "rung:%d" % cid
+            acc["rungs"][base] = max(acc["rungs"].get(base, 0), k)
+        by_token = {v.token_idx: v.interpretation.concept_id
+                    for v in verdicts}
+        for r in relations:
+            ca = by_token.get(r.i)
+            cb = by_token.get(r.j)
+            if ca is None or cb is None:
+                continue
+            ca = self.ontology.resolve(ca)
+            cb = self.ontology.resolve(cb)
+            ch = "agg:%d|%d|%s" % (min(ca, cb), max(ca, cb), r.name)
+            if ch not in acc["presences"]:
+                acc["presences"][ch] = True
+                acc["values"][ch] = [r.value]
+        for cid, chtype, delta in self._tick_transform_outcomes:
+            ch = "tx:%d:%s" % (self.ontology.resolve(cid), chtype)
+            if ch not in acc["transforms"]:
+                acc["transforms"][ch] = [delta]
+
+    def _close_tenure(self, old_ctx: int, t: int, valence: float,
+                      events: list[EventRecord],
+                      new_ctx: Optional[int]) -> None:
+        """Per closing tenure (arch step 9): tenure-record retention
+        (R4 grain), SM-17 rollup fold (birth across tenures), pair-
+        nomination dedup re-arm."""
+        if self.b_flat:
+            return
+        rid = self.ontology.resolve_context(old_ctx)
+        node = self.ontology.contexts.get(rid)
+        acc = self._tenure_acc
+        if (node is not None and acc is not None
+                and acc.get("ctx") is not None
+                and self._hier is not None
+                and self.ontology.resolve_context(acc["ctx"]) == rid):
+            presences = dict(acc["presences"])
+            if self.prev_action is not None and new_ctx is not None:
+                presences["succ:%s:%s" % (self.prev_action,
+                                          new_ctx)] = True
+            node.tenure_records.append(self._hier.TenureRecord(
+                start_tick=acc["start"], end_tick=t, context_id=rid,
+                presences=presences, values=dict(acc["values"]),
+                transform_outcomes=dict(acc["transforms"]),
+                count_rungs=dict(acc["rungs"])))
+            while len(node.tenure_records) > self.config.retained_cap:
+                node.tenure_records.pop(0)
+        self._tenure_acc = None
+        self._tenure_nominated.clear()
+        tb = self.tenure_birth
+        if tb is not None and self.tenure_rollup is not None:
+            p_new = self.ontology.context_ledger.p_new()
+            self.tenure_rollup.accrue(rid, tb.terminal_wealth(), p_new)
+            if (self.tenure_rollup.fired(rid, self.config.alpha_s0,
+                                         valence, self.config.v0)
+                    and self._tb_shadow is not None
+                    and (self._tb_shadow.ladders
+                         or self._tb_shadow.relation_edges)):
+                born = self._materialize_ctx(self._tb_shadow,
+                                             self.ontology, t, rid,
+                                             self.background)
+                kid = born.context_id
+                self.ontology.context_ledger.on_created(kid)
+                self._att_clock += 1
+                self.ontology.context_ledger.on_first_binding(kid, None)
+                self.journal.record_ledger_event(-1, kid, None)
+                self._stamp_touch_clock(born)
+                events.append(ContextBirthByMonitor(
+                    tick=t, context_id=kid, incumbent_id=rid,
+                    terminal_wealth=self.tenure_rollup.wealth.get(
+                        rid, 0.0),
+                    boundary=0.0))
+                if self.pair_pool is not None:
+                    self.pair_pool.nominate(kid, rid,
+                                            route="near_spawn",
+                                            tier="context", tick=t)
+                self.tenure_rollup.reset(rid)  # spent per firing
+        self.tenure_birth = None
+        self._tb_shadow = None
 
     def _touch_edge(self, edge: Any, sigma: float,
                     founding: Optional[tuple[float, float]] = None) -> None:
@@ -1153,6 +2066,21 @@ class Learner:
          second_kid, second_kscore) = self.ctx_matcher.argmax_context(
             verdicts, relations, self.active_context, self.prev_action,
             valence, scene_values, scene_deltas)
+        # FILL-8 (AMD DECISION 25, spec 4.1 reading): tenure runner-up
+        # nomination -- winner and runner-up of the snapshot argmax
+        # both beat nu_K; at most one pair, deduplicated per tenure.
+        if (not self.b_flat and self.pair_pool is not None
+                and best_kid is not None and second_kid is not None
+                and best_kscore is not None and second_kscore is not None
+                and best_kscore > nov and second_kscore > nov
+                and best_kid != second_kid):
+            pa = self.ontology.resolve_context(best_kid)
+            pb = self.ontology.resolve_context(second_kid)
+            pkey = (min(pa, pb), max(pa, pb))
+            if pa != pb and pkey not in self._tenure_nominated:
+                self._tenure_nominated.add(pkey)
+                self.pair_pool.nominate(pa, pb, route="tenure_runner_up",
+                                        tier="context", tick=t)
         # PROTOTYPE (R6-C-4): context-tier confusion event (round 4,
         # spec 8.3 one level up): two contexts both individually beat
         # nu_K on this snapshot; the merge test runs at episode commit.
@@ -1230,6 +2158,12 @@ class Learner:
 
         switched = ctx_id != self.active_context
         if switched and self.active_context is not None:
+            # Per closing tenure (arch step 9, FILL-1 context tier):
+            # tenure-record retention, SM-17 rollup fold, nomination
+            # re-arm -- BEFORE the episode commit so the record covers
+            # the whole tenure.
+            self._close_tenure(self.active_context, t, valence, events,
+                               ctx_id)
             # IC-1: episode = tenure of the committed context; the journal
             # commits on the committed context switch. The commit ends
             # the context CHAIN too (chain = tenure intersect episode);
@@ -1252,6 +2186,8 @@ class Learner:
 
         node = self.ontology.contexts.get(ctx_id)
         counts = self._multiplicities(verdicts)
+        # DECISION 23: tenure-record accumulation at R4 grain.
+        self._tenure_accumulate(ctx_id, counts, verdicts, relations, t)
 
         # Detector evidence (F1-A: the 6.1 species; contexts.py event
         # convention). Fed BEFORE this snapshot's sculpts so every
@@ -1290,6 +2226,8 @@ class Learner:
         alpha_s0 spent per chain (IC-F1-5)."""
         if ctx_id is None or ctx_id not in self.ontology.contexts:
             self.ctx_monitor = None
+            self.tenure_birth = None
+            self._tb_shadow = None
             return
         if tag is None:
             tag = self._ctx_chain_next
@@ -1298,6 +2236,19 @@ class Learner:
             ctx_id, tag, self.config.alpha_s0, self.ontology,
             self.journal, self.background,
             mode=("as-written" if self.as_written else "prototype"))
+        # SM-15: one tenure-birth monitor per chain, alongside the
+        # identity chain -- frozen incumbent null, rival contexts at
+        # the frozen tempered masses, the virtual shadow realized by
+        # the carried prequential ShadowContext (integration filling;
+        # see integration-log 2026-08-04).
+        if not self.b_flat and self._TenureBirthMonitor is not None:
+            self.tenure_birth = self._TenureBirthMonitor(
+                ctx_id, self.ctx_monitor.frozen,
+                dict(self.ctx_monitor.rival_masses),
+                self.config.alpha_s0)
+            self._tb_shadow = (self._ShadowContext()
+                               if self._ShadowContext is not None
+                               else None)
         # Re-arm membership arrivals for the chain-opening snapshot so
         # the reseeded shadow founds member structure (its spent events;
         # without this a mid-tenure chain's shadow -- and any context it
@@ -1323,11 +2274,21 @@ class Learner:
         onto = self.ontology
         bg = self.background
         mon.begin_snapshot()
+
+        def emit(ev: tuple, w: float = 1.0) -> None:
+            # One evidence event, fed to the identity chain, the
+            # SM-15 tenure-birth monitor, and the pair pool's context-
+            # tier cross-scoring (integration 2026-08-04; all no-ops
+            # under b-flat).
+            mon.observe(ev, onto, bg, w_corr=w)
+            self._feed_tenure_birth(ev)
+            self._feed_pool_context(ev)
+
         member_set = set(counts)
         for c in sorted(member_set - self._prev_member_set):
-            mon.observe(("member_arr", c, None), onto, bg)
+            emit(("member_arr", c, None))
         for c in sorted(self._prev_member_set - member_set):
-            mon.observe(("member_dep", c, None), onto, bg)
+            emit(("member_dep", c, None))
         by_token = {v.token_idx: v.interpretation.concept_id
                     for v in verdicts}
         for r in relations:
@@ -1337,7 +2298,7 @@ class Learner:
                 continue
             ca, cb = onto.resolve(ca), onto.resolve(cb)
             key = (min(ca, cb), max(ca, cb), r.name)
-            mon.observe(("relation", key, r.value), onto, bg)
+            emit(("relation", key, r.value))
         if self.as_written:
             # spec 4.2 as-written (R6-C-2): evidence events are member
             # arrivals/departures and relation resolutions ONLY -- no
@@ -1579,6 +2540,13 @@ class Learner:
         f1-evaluation.md step 3)."""
         if self.ctx_monitor is None or self.active_context is None:
             return
+        # SM-15: the tenure-birth monitor evaluates FIRST (arch step 8);
+        # its fire runs the re-arbitration whose verdict set includes
+        # BIRTH and spends this tick's context boundary.
+        if (not self.b_flat and self.tenure_birth is not None
+                and self.tenure_birth.fired(valence, self.config.v0)):
+            self._tenure_birth_fire(valence, t, events)
+            return
         mon = self.ctx_monitor
         if not mon.fired(valence, self.config.v0):
             return
@@ -1747,6 +2715,20 @@ class Learner:
                     self.ontology.resolve(r.to_concept))
                 if newc is not None:
                     self._stamp_touch_clock(newc)  # BUG-3 companion
+                    # AMD DECISION 12: a bifurcation newborn is born a
+                    # SIBLING of its origin (same parent, link tagged
+                    # bifurcation); no-op for root origins.
+                    if not self.b_flat:
+                        origin = self.ontology.concepts.get(
+                            self.ontology.resolve(r.from_concept))
+                        if origin is not None:
+                            self._acq.attach_bifurcation_sibling(
+                                self.ontology, newc, origin, t)
+                        if self.pair_pool is not None:
+                            self._nominate_pair(
+                                newc.concept_id,
+                                self.ontology.resolve(r.from_concept),
+                                "split_children", t)
             elif r.verdict == "reassign" and r.to_concept is not None:
                 tr.concept_id = r.to_concept
                 # LC-4 single owner (R5-G-1 fix): the chain re-binds to
@@ -1811,6 +2793,13 @@ class Learner:
                     a_id=(a.concept_id if a is not None else a_id),
                     b_id=(b.concept_id if b is not None else b_id),
                     verdict="deferred", reason=reason))
+                continue
+            if not self.b_flat and self._hier is not None:
+                # Stage B record route at the carried confusion call
+                # site (FILL-2 routing; destructive verdicts are logged
+                # pressure).
+                self._record_route(a.concept_id, b.concept_id, valence,
+                                   t, events, "confusion")
                 continue
             lam = self._merge.lambda_split_vs_pooled(a, b, self.background)
             pair = self.hysteresis.pair(a.concept_id, b.concept_id)

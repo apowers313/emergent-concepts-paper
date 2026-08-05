@@ -217,6 +217,35 @@ def _context_alias_resolver(events: list[dict]):
     return resolve
 
 
+def _alias_resolver_tiered(events: list[dict], tier: str):
+    """C7-EXTENDED alias resolution (KPI charter 2.4, Lens A C7):
+    keyed by (tier, id), never bare id (the BUG-11 lesson). Alias
+    sources per tier: concept tier = "merge" absorbed -> survivor plus
+    "dissolution" (tier == concept) child -> parent; context tier =
+    "context_merge" plus "dissolution" (tier == context). Adoption and
+    eviction preserve identity (no alias); a hoist mints a NEW parent
+    id (no alias). Used by src/kpi.py before every clustering
+    statistic."""
+    parent: dict[int, int] = {}
+    for ev in events:
+        if tier == "concept" and ev["ev"] == "merge":
+            parent[ev["absorbed_id"]] = ev["survivor_id"]
+        elif tier == "context" and ev["ev"] == "context_merge":
+            parent[ev["absorbed_id"]] = ev["survivor_id"]
+        elif ev["ev"] == "dissolution" \
+                and ev.get("tier", "concept") == tier:
+            parent[ev["child_id"]] = ev["parent_id"]
+
+    def resolve(nid: int) -> int:
+        seen = set()
+        while nid in parent and nid not in seen:
+            seen.add(nid)
+            nid = parent[nid]
+        return nid
+
+    return resolve
+
+
 # =========================================================================
 # I4(a): appearance-only clustering baseline (arch 3.3)
 # =========================================================================
@@ -947,7 +976,17 @@ def analyze_run(run_dir: str) -> dict:
     counted = ("novelty_won", "context_acquired", "monitor_fired",
                "rearbitration", "bifurcation", "merge", "split",
                "rollup_fired", "context_monitor_fired", "edge_acquired",
-               "transform_acquired", "context_merge")
+               "transform_acquired", "context_merge",
+               # Abstraction + shadow-monitor event species (this
+               # campaign; interfaces.py Section 22). Additive: zero
+               # on pre-campaign event streams. KPI verdicts live in
+               # src/kpi.py; these are information rows only.
+               "hoist", "devolve", "channel_hoisted", "adoption",
+               "eviction", "dissolution", "override_born",
+               "override_retired", "fresh_child_born",
+               "pair_nominated", "pair_channel_certified",
+               "consolidation_fired", "challenge_died",
+               "pair_monitor_closed", "context_birth_by_monitor")
     last_summary_by_window: list[Optional[dict]] = [None] * n_windows
     for ev in events:
         w = min(max(ev.get("tick", 1) - 1, 0) // WINDOW, n_windows - 1)
