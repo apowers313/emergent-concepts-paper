@@ -1379,7 +1379,29 @@ gate missed, so this entry also closes that gate debt)
   STATUS: implemented (prediction.py self-test: first-tick L4 emission
     for a fresh child of a familiar kind, inherited provenance +
     holder, holder-side sculpt, override-wins-at-L1; RE-OPENS the
-    fidelity gate for a targeted re-audit per REM-3)
+    fidelity gate for a targeted re-audit per REM-3).
+    CONFIRMATION RUN (runs/rem3-gridcreatures-t2000-s1 + -bflat twin,
+    seed 1, 2000 ticks): 25341 inherited-provenance channel emissions
+    (rung L4 primary on 3626 predictions); 349 of 576 objects first
+    appearing after tick 200 -- respawned members of familiar kinds
+    -- emit INHERITED-provenance predictions on their FIRST tick with
+    ancestor holder ids (tmp/rem3-firstencounter-probe.py); K25(v) is
+    no longer PRECONDITION-EMPTY (kpi-report.md: "(v) PASS: advantage
+    without inherited emissions must NOT be significant"), and
+    K23(iii-inherited) scores 3489 inherited-tier rows with the
+    inherited tier beating B-APP (sign test +121/-71, p = 0.0002).
+    RECORDED DEVIATION from the REM-3 confirmation wording ("a
+    2000-tick threetier run"): under the merged REM-1/REM-2 selector
+    (amended FILL-21 + FILL-33) threetier forms NO hierarchy within
+    small-run horizons -- an 8000-tick threetier run
+    (runs/rem3-threetier-t8000-s1) shows 58/58 consolidations
+    deferred, 0 parents (full 7-channel certification is slower than
+    the old first-certificate hoist) -- so no L4 supply exists there
+    to demonstrate; the first-encounter demonstration moved to
+    gridcreatures, whose fresh-child births under kind parents (230
+    by tick 2000) supply the hierarchy organically. The threetier
+    half of the confirmation (movement channels alive at run end,
+    both configs) is FILL-37's and is met on the threetier twins.
 
 FILL-37 fallback-ladder totality is PER CHANNEL (wave-1 D-6 root cause
 and repair; fidelity-restoring reading of spec 7.2/7.3 --
@@ -1428,3 +1450,92 @@ BASE-THEORY-RELEVANT, flag for the final report)
     all seven channels emit through end of run on BOTH configs,
     vs the wave-1 100k b-flat twin where curl died at 16625 and
     speed/shape/size at 54869)
+
+MOD-5 base-learner cost repairs (wave-1 REM-5(b); DECISION-IDENTICAL
+performance fixes, no mechanism change -- recorded so the author can
+see exactly what moved the cost numbers)
+  MOTIVATION: wave-1 D-4 measured a config-independent base-learner
+    collapse: the OW B-FLAT twin fell 13.07 -> 4.22 -> ~0.9 t/s
+    (registration bound 24.7) while concepts grew only 57 -> 267 --
+    superlinear in structure, so not the theory-expected O(N) flat
+    scan (IC-5). cProfile on a 2000-tick OW b-flat wave-1-config run
+    (runs/rem5-profile-ow-bflat-t2000-s1, profile + pstats retained
+    next to the run dir) attributes the wall time: (i) 56% in
+    journal.committed_view -- a linear scan over ALL journal entries
+    per call, called once per bound token per tick (monitor feeds)
+    and once per LIVE CONCEPT at every context-chain start
+    (FrozenContextView), quadratic within each episode as entries
+    accumulate toward the 500-tick commit cap; (ii) 14% in
+    ContextNode.derived_member_crit -- the noisy-OR walks ALL of the
+    active context's relation edges per candidate scored, per token.
+    Sidecar IO was NOT implicated (not in the top-60 functions).
+  WHY IT SHOULD WORK: both are pure lookup-structure fixes that
+    reproduce the same values by construction, so cost falls with
+    zero decision surface: (i) an incremental index maintains exactly
+    what committed_view derives (earliest pre-state per (structure,
+    key) -- "first pre wins" via setdefault -- and the created set);
+    (ii) the noisy-OR products for every member of the active context
+    are computed once per tick in the same edge-iteration order (the
+    per-concept factor sequence is the same subsequence, so products
+    are bit-identical), and relation edges are only sculpted in tick
+    phases after the scans.
+  HOW IT WORKS: journal.Journal keeps _pre_index / _created_set,
+    updated on record_edge/record_created; entry REMOVAL
+    (_drop_chain, rollback_chain_keys) can promote a later entry to
+    earliest, so removals mark the index dirty and the next
+    committed_view rebuilds it from _entries in chronological order.
+    matching.Matcher._set_active_context builds a per-tick
+    concept -> derived-membership-crit map from the active context's
+    relation edges; _priming reads it, falling back to the node
+    method off the tick path. Verified: tmp/rem5_journal_index_check
+    .py (4000-step randomized record/drop/rollback/commit
+    interleaving vs the wave-1 linear-scan semantics reimplemented
+    as reference: PASS) and the REM-5(a) decision-identity probe
+    (which exercises both fixes end-to-end on gridcreatures
+    as-written: events decision-identical, ontology/truth
+    byte-identical between two builds sharing these fixes).
+  CONFIRMATION (2000-tick, same tick counts as the wave-1
+    trajectories): objectworld b-flat seed 1
+    (runs/rem5-confirm-ow-bflat-t2000-s1): 64.97 t/s (window 1) and
+    21.43 t/s (window 2) vs wave-1's 13.07 / 4.22 at the same
+    windows (runs/wave1-objectworld-t20000-s1-bflat) -- 5.0-5.1x,
+    with comparable structure mass (53/95 live concepts vs 57/95).
+    gridcreatures as-written seed 1 (runs/rem5-confirm-gc-t2000-s1):
+    12.08 / 7.21 t/s vs wave-1's 9.42-10.48 / 6.13-6.74
+    (runs/wave1-gridcreatures-t20000-s1,s2) while carrying MUCH more
+    structure than wave-1 did at the same ticks (190/315 live
+    concepts vs 119-128/213-227; 13798/27489 relationship nodes vs
+    9065-10389/19486-20465) because the post-REM-1/2/3/4 build is in
+    this binary -- the as-written comparison is therefore
+    conservative and confounded toward understatement. The journal
+    fix's largest wins grow with episode length and population, i.e.
+    at exactly the 15k+ tick horizons where wave-1 collapsed;
+    re-measurement at scale belongs to the wave-2 registration
+    (REM-8(b)).
+  STATUS: implemented (validated on the runs above)
+
+MOD-6 in-harness wall cap (wave-1 REM-5(c) / CV-4; instrument only,
+no learner surface touched)
+  MOTIVATION: wave-1's pace cap was enforced by an EXTERNAL poller;
+    it died, and three runs overran the 3 h cap to 5 h 16 m before
+    the evaluator killed them by hand (CV-4). Enforcement must not
+    have a single point of failure outside the run process.
+  WHY IT SHOULD WORK: the run loop itself is the only component
+    guaranteed alive while the run is alive; a per-tick elapsed
+    check cannot outlive it, cannot miss it, and bounds overrun by
+    one tick's duration.
+  HOW IT WORKS: harness --max-wall-seconds <s> (default None = no
+    cap): the loop checks wall time before each tick and truncates
+    through the SIGTERM-clean dump path (ontology.json with
+    harness_truncated_at_tick / harness_wall_cap_seconds /
+    harness_wall_elapsed_seconds, sidecars, trace and timing
+    flushed), writes TRUNCATION-NOTE.md into the run dir, and exits
+    143 (= 128 + SIGTERM) so existing truncation tooling classifies
+    the run correctly; the note and ontology fields distinguish
+    self-cap from an external kill. External pollers remain
+    optional belt, never the enforcement mechanism.
+  DEMONSTRATED: runs/rem5-wallcap-demo-gc-s3 (cap 15 s: truncated
+    at tick 363 of 20000, elapsed 15.1 s, note + ontology fields
+    present) and runs/rem5-wallcap-demo-gc-s4 (cap 8 s: exit code
+    143 verified, all dumps including sidecars present).
+  STATUS: implemented (demonstrated on the runs above)
