@@ -1,0 +1,47 @@
+
+==== wave1-gridcreatures-t20000-s2 ====
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K3(i) top kind-grain lineage share = 0.018 (world top-kind 0.616; lineages 1121)
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K7(i) own-ARI proj_kind = 0.0057
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K7(i) own-ARI unprojected = 0.0042
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K7(i) k-means baseline ARI (analysis) = 0.627451243404046
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K7(iv) parent recall = 4/6 trigger-eligible kinds
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K10(iii) vacuous levels (own scan) = 136
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K14(i) completion = 3202/5884 nominated true-duplicate pairs
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K14 certified full_merge closures (wave-watch W-1) = 0
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K14 consolidation shapes = {'deferred': 919, 'hoist': 8885, 'dissolution': 1729}
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K19(i) spawn invariant = 2 violations (27460 nominations / 91334 coactivations)
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K25 transfer cases (>=20 required) = 5690
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K25(i) n=1 learner-wins/twin-wins = +19/-18 (own one-sided sign p=0.5000)
+RECOMPUTE wave1-gridcreatures-t20000-s2 :: K25(v) inherited-provenance n=1 emissions = 0
+---- wave1-gridcreatures-t20000-s2 done
+
+==== wave1-mule-t20000-s1 ====
+RECOMPUTE wave1-mule-t20000-s1 :: K3(i) top kind-grain lineage share = 0.653 (world top-kind 0.500; lineages 64)
+RECOMPUTE wave1-mule-t20000-s1 :: K7(i) own-ARI proj_kind = 0.1599
+RECOMPUTE wave1-mule-t20000-s1 :: K7(i) own-ARI unprojected = 0.2684
+RECOMPUTE wave1-mule-t20000-s1 :: K7(i) k-means baseline ARI (analysis) = 1.0
+RECOMPUTE wave1-mule-t20000-s1 :: K7(iv) parent recall = 3/3 trigger-eligible kinds
+RECOMPUTE wave1-mule-t20000-s1 :: K10(iii) vacuous levels (own scan) = 22
+RECOMPUTE wave1-mule-t20000-s1 :: K14(i) completion = 284/332 nominated true-duplicate pairs
+RECOMPUTE wave1-mule-t20000-s1 :: K14 certified full_merge closures (wave-watch W-1) = 0
+RECOMPUTE wave1-mule-t20000-s1 :: K14 consolidation shapes = {'hoist': 365, 'dissolution': 650, 'deferred': 7}
+RECOMPUTE wave1-mule-t20000-s1 :: K19(i) spawn invariant = 0 violations (1861 nominations / 158441 coactivations)
+---- wave1-mule-t20000-s1 done
+
+==== wave1-threetier-t100000-s1 ====
+RECOMPUTE wave1-threetier-t100000-s1 :: K3(i) top kind-grain lineage share = 0.290 (world top-kind 0.167; lineages 63)
+RECOMPUTE wave1-threetier-t100000-s1 :: K7(i) own-ARI proj_kind = 0.3008
+RECOMPUTE wave1-threetier-t100000-s1 :: K7(i) own-ARI unprojected = 0.2849
+RECOMPUTE wave1-threetier-t100000-s1 :: K7(i) k-means baseline ARI (analysis) = 0.8001755057498909
+RECOMPUTE wave1-threetier-t100000-s1 :: K7(iv) parent recall = 5/6 trigger-eligible kinds
+RECOMPUTE wave1-threetier-t100000-s1 :: K10(iii) vacuous levels (own scan) = 164
+RECOMPUTE wave1-threetier-t100000-s1 :: K14(i) completion = 2219/2254 nominated true-duplicate pairs
+RECOMPUTE wave1-threetier-t100000-s1 :: K14 certified full_merge closures (wave-watch W-1) = 0
+RECOMPUTE wave1-threetier-t100000-s1 :: K14 consolidation shapes = {'hoist': 3705, 'dissolution': 632, 'deferred': 5}
+RECOMPUTE wave1-threetier-t100000-s1 :: K19(i) spawn invariant = 0 violations (5100 nominations / 236588 coactivations)
+RECOMPUTE wave1-threetier-t100000-s1 :: K25 transfer cases (>=20 required) = 24
+RECOMPUTE wave1-threetier-t100000-s1 :: K25(i) n=1 learner-wins/twin-wins = +0/-0 (own one-sided sign p=None)
+RECOMPUTE wave1-threetier-t100000-s1 :: K25(v) inherited-provenance n=1 emissions = 0
+---- wave1-threetier-t100000-s1 done
+
+ALL RECOMPUTES COMPLETE
