@@ -2642,40 +2642,80 @@ def k15_no_subkind_merge(bundle: RunBundle, ctx: dict) -> dict:
     return _kpi_result("K15", clauses)
 
 
-def k16_dissolution(bundle: RunBundle, ctx: dict) -> dict:
-    oracle = bundle.sidecars["pair_oracle"]
-    if not oracle:
-        return _kpi_result("K16", [_ne(
-            "i", "W8 pair oracle (vacuousness flags, G6)")])
-    div_of: dict[str, set[str]] = {}
-    for rec in oracle:
-        for obj in (rec["a_object"], rec["b_object"]):
-            div_of.setdefault(obj, set()).update(
-                rec.get("divergent_channels", []))
+def _gt_divergent_vs_parent(bundle: RunBundle, orc: "PairOracle",
+                            cid: int,
+                            pid: Optional[int]) -> Optional[set[str]]:
+    """Ground-truth divergent structure a CHILD carries against its
+    parent (REM6-FILL-1 realization of B10's vacuousness flags): the
+    child's object law vs the parent's majority object law (SAME-OBJECT
+    / lineage-equivalent -> empty by construction: one generative law
+    -- the D-1 duplicate-stack signature K16 exists to drain). When the
+    parent has no committed grain, fall back to the child object's
+    vs-kind divergence. None = unattributable (no oracle law)."""
     nom = _node_object_map(bundle)
+    obj = nom.get(cid)
+    if not orc.has(obj):
+        return None
+    pobj = nom.get(pid) if pid is not None else None
+    if pobj == obj:
+        return set()
+    if orc.has(pobj):
+        return set(orc.pair_divergent(obj, pobj))
+    return orc.object_divergent(obj)
+
+
+def k16_dissolution(bundle: RunBundle, ctx: dict) -> dict:
+    orc = _oracle(bundle)
+    if orc is None:
+        return _kpi_result("K16", [_ne(
+            "i", "W8 pair oracle (vacuousness flags, REM6-FILL-1)")])
     parent = bundle.hier["parent"]
-    vacuous = {cid for cid in parent
-               if parent.get(cid) is not None
-               and not div_of.get(nom.get(cid), set())}
-    dissolved = {bundle.resolve(e["child_id"])
-                 for e in bundle.events_of("dissolution")
-                 if e.get("tier", "concept") == "concept"}
+    child_of: dict[int, Optional[int]] = {
+        cid: pid for cid, pid in parent.items() if pid is not None}
+    vacuous: set[int] = set()
+    for cid, pid in child_of.items():
+        div = _gt_divergent_vs_parent(bundle, orc, cid, pid)
+        if div is not None and not div:
+            vacuous.add(cid)
+    dissolutions = [e for e in bundle.events_of("dissolution")
+                    if e.get("tier", "concept") == "concept"]
+    dissolved = {bundle.resolve(e["child_id"]) for e in dissolutions}
     clauses = []
     if not vacuous:
         clauses.append(_clause("i", NOT_EXERCISED,
                                "no ground-truth vacuous children"))
     else:
-        # (i) anti-accumulation: live vacuous count trend (windowed by
-        # child-birth/dissolution ticks).
+        # (i) anti-accumulation: the live-vacuous count series (child
+        # birth ticks from the structural stream, dissolution ticks
+        # from the events) must not trend UP (B10 anti-accumulation).
+        born_tick: dict[int, int] = {}
+        for ev in bundle.hier["structural"]:
+            for key in ("child_id", "child_a", "child_b"):
+                cid = ev.get(key)
+                if cid is not None and ev["ev"] in (
+                        "fresh_child_born", "hoist", "adoption"):
+                    born_tick.setdefault(bundle.resolve(cid),
+                                         ev["tick"])
+        gone_tick = {bundle.resolve(e["child_id"]): e["tick"]
+                     for e in dissolutions}
+        series = []
+        for w in range(bundle.n_windows):
+            hi = (w + 1) * WINDOW
+            series.append(float(sum(
+                1 for cid in vacuous
+                if born_tick.get(cid, 0) <= hi
+                and gone_tick.get(cid, bundle.last_tick + 1) > hi)))
+        r = mann_kendall(series, "increasing", mode="forbid")
         live_now = vacuous - dissolved
         clauses.append(_clause(
-            "i", PASS if len(live_now) <= len(vacuous) else FAIL,
-            "{} of {} vacuous children still live (trend clause needs "
-            "windowed dumps; end-state reported)".format(
-                len(live_now), len(vacuous))))
+            "i", r["verdict"],
+            "live ground-truth-vacuous children must not accumulate "
+            "({} of {} still live at end): ".format(
+                len(live_now), len(vacuous)) + r["detail"]))
         # (ii) dissolution recall = 1 on non-starved.
         clock = ctx.get("clocks", {}).get(
             "per_channel_shared_events") or 27
+        nom = _node_object_map(bundle)
         starved = set()
         for cid in vacuous:
             obj = nom.get(cid)
@@ -2690,18 +2730,36 @@ def k16_dissolution(bundle: RunBundle, ctx: dict) -> dict:
             "recall {}/{} non-starved vacuous children dissolved "
             "({} starved, G7-audited by attendance supply)".format(
                 len(judged & dissolved), len(judged), len(starved))))
-    # (iii) false dissolutions within budget.
-    false_d = sum(1 for e in bundle.events_of("dissolution")
-                  if e.get("tier", "concept") == "concept"
-                  and div_of.get(nom.get(bundle.resolve(e["child_id"])),
-                                 set()))
+    # (iii) false dissolutions within budget: a dissolved child whose
+    # ground-truth divergence against its OWN parent (the event's
+    # parent_id) is nonempty.
+    false_d = 0
+    for e in dissolutions:
+        div = _gt_divergent_vs_parent(
+            bundle, orc, bundle.resolve(e["child_id"]),
+            bundle.resolve(e["parent_id"]))
+        if div:
+            false_d += 1
     n_family = len(bundle.events_of("pair_nominated"))
     r = budget_test(false_d, n_family * ctx.get("alpha_e", ALPHA_E))
     clauses.append(_clause("iii", r["verdict"],
                            "false dissolutions: " + r["detail"]))
-    # zero-evidence dissolutions (T1) need record-store sizes at fire.
-    clauses.append(_ne("iv", "record-store size at dissolution fire "
-                       "(IMPL-2 event field)"))
+    # (iv) zero-evidence dissolutions (T1) from the W10 evidence_n
+    # stamp (REM6-FILL-2: record store at fire).
+    stamped = [e for e in dissolutions
+               if e.get("evidence_n") is not None]
+    if not dissolutions:
+        clauses.append(_clause("iv", NOT_EXERCISED,
+                               "no dissolutions fired"))
+    elif not stamped:
+        clauses.append(_ne("iv", "W10 evidence_n stamp at dissolution "
+                           "fire (REM6-FILL-2; pre-REM-6 artifacts)"))
+    else:
+        zeroes = sum(1 for e in stamped if e["evidence_n"] == 0)
+        clauses.append(_clause(
+            "iv", PASS if zeroes == 0 else FAIL,
+            "{} zero-evidence dissolutions of {} stamped fires (T1)"
+            .format(zeroes, len(stamped))))
     return _kpi_result("K16", clauses)
 
 
