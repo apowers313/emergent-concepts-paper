@@ -1130,10 +1130,10 @@ class Predictor:
         by larger a+b then recency (spec 7.1); returns (transform or
         None, rung in L1..L6): L1 exact (C,K) most-refined-first, L2
         context-marginal, L3 concept-marginal pool, L4 parent inheritance
-        (nearest ancestor first, provenance-tagged; FILL-32 -- the
+        (nearest ancestor first, provenance-tagged; FILL-36 -- the
         wave-1 stub "empty until reification" was the D-2 defect), L5
         sculpted type-level world prior, L6 persistence (identity
-        deltas) (spec 7.2). Totality is PER CHANNEL (FILL-33): emit()
+        deltas) (spec 7.2). Totality is PER CHANNEL (FILL-37): emit()
         completes uncovered value-carrying channels from the rungs
         below the primary."""
         ...
@@ -2065,7 +2065,8 @@ class TenureBirthMonitor:
 #     fire, the exact quantity the fresh-evidence rule consulted
 #     (placement: the record basis, INT-FILL-2; overrides: the
 #     accumulator's observed increments; membership: the child's
-#     record basis; dissolution: the child's record-store size, the
+#     record basis; dissolution: the monitor's scored deduplicated
+#     events on the child's stream (FILL-17 verdict basis), the
 #     K16(iv) zero-evidence T1 probe). Pure logging: nothing reads it.
 # =========================================================================
 
@@ -2153,7 +2154,7 @@ class DissolutionEvent(EventRecord):
     parent_id: int = 0
     child_id: int = 0
     certificate_pair: tuple[int, int] = (0, 0)
-    evidence_n: Optional[int] = None   # W10: record store at fire (K16 iv)
+    evidence_n: Optional[int] = None   # W10: monitor events at fire (K16 iv)
 
 
 @dataclass

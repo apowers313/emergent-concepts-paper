@@ -566,7 +566,74 @@ Hierarchy.descent_bound is consumed
     hierarchy.descent_bound(P) when a Hierarchy instance is wired,
     else +inf; descent skips a parent's children only when
     parent + bound < second-best.
-  STATUS: implemented
+  AMENDED (2026-08-05, wave-1 REM-5(a)): the staged fallback is
+    RETIRED -- the real bound is now consumed. Wave-1 findings this
+    amendment answers: (i) the Background was never attached to the
+    learner's Hierarchy, so every wave-1 scan ran the +inf fallback
+    (D-4: always-exact full scan); (ii) the staged bound itself had
+    two SOUNDNESS gaps had it ever activated: it bounded only DIRECT
+    children (pruning P's children prunes the whole subtree, so B_P
+    must dominate every DESCENDANT -- exactly AMD 9.1 item 5's
+    stated claim), and it capped only the present-term face of an
+    override channel while a below-background override's ABSENT term
+    can also be positive; (iii) the prune compared the parent's FULL
+    interpretation weight + B_P against the second-best, but B_P
+    bounds only the LLR component -- a descendant's prior / count /
+    relation terms are not bounded by the parent's.
+    THE IMPLEMENTED CONSTRUCTION: hierarchy.Hierarchy.descent_bound
+    is the SUBTREE recursion B_P = max over children c of
+    [gain_cap(P, c) + B_c], gain_cap summing per-override-channel
+    max(0, present_cap, absent_cap) with present_cap =
+    log(0.3989/sigma_f) - log P0 - log q_f (crit <= 1, w_e <= 1,
+    w_f(G) <= 1, Student-t peak <= 0.3989/sigma_f by the beta
+    floor) and absent_cap = -log(1 - q_f) (O_e at crit = 0, w_e =
+    1), plus the parent-holder displacement -log(1 - w_p) when an
+    effective holder exists above the child (present_gain and O_e
+    are both >= log(1 - w_e)). DEVIATION FROM AMD 9.1 ITEM 5's
+    CONSTANTS, recorded: the AMD builds q_f's bound from the
+    retention-cap floor 1/(1 + n_max), but THIS BUILD's background
+    is the undecayed lazy-differencing E1(i) form (q_f = (1 +
+    n_f)/(2 + T), unbounded either way as T grows), so the bound
+    reads q_f and w_p LIVE instead; staleness is excluded by cache
+    scope, not by state-independence: the learner resets the bound
+    cache at the top of every tick's scan phase
+    (Hierarchy.reset_descent_cache), and all background sculpts /
+    provenance updates run in tick phases outside the scan loop, so
+    cached bounds are never consulted across a mutation.
+    matching.interpretations prunes with p_llr(P) + B_P + HEADROOM
+    < running second-best scored weight, where HEADROOM =
+    max(prior_cap + count_ub + rel_ub, valence_term) caps every
+    non-LLR component a descent-reached candidate (or a pruned
+    parent's fresh-child rung) could carry: priming = 0 exactly
+    (descent candidates are never via_fast), prior <= log(1 -
+    p_new_scan) (both prior forms are log[(1 - p_new) * share] with
+    share <= 1), count_ub = the active context's exact maximum
+    ladder-rung delta (0 with no context), rel_ub = sum of
+    max(0, log(St_peak/P0)) over this token's anchored-endpoint
+    relations, valence_term = log(1 + |v|/v0) >= log p_new_P +
+    valence face of any fresh-child rung. Runner-up fidelity holds
+    because scored is keyed by resolved id: pruned candidates sit
+    strictly below the second-best DISTINCT-id concept weight, which
+    bounds everything any consumer reads below rank 1 (runner-up,
+    co-activation, confusion pairs, best non-track binding option).
+    Frontier processing moved from per-iteration list sort to a
+    (-weight, id) heap -- deterministic order, pure cost; ties now
+    break by id rather than list position (order affects only WHICH
+    parents are pruned, never the surviving decision set).
+    VERIFIED: decision-identity probe tmp/rem5_probe_decision_
+    identity.py -- gridcreatures as-written 800 ticks seed 1,
+    bounded prune vs +inf reference scan: events.jsonl decision-
+    identical over 25354 lines (only the cost-metric fields
+    n_candidates_scored / total_candidates_scored masked -- they are
+    the quantity the prune reduces), truth.jsonl and ontology.json
+    byte-identical; candidates scored 337896 vs 359940 (6.1%
+    reduction; the bound is deliberately conservative and the
+    wave-1-era hierarchy at 800 ticks is shallow). Probe runs
+    retained: runs/rem5-probe-gc800-s1-bounded, runs/rem5-probe-
+    gc800-s1-refscan. hierarchy.py self-test extended with
+    admissibility checks (bound finite with background; dominates a
+    child's actual LLR gain and a grandchild's total path gain).
+  STATUS: implemented (was: implemented-as-fallback; REM-5(a))
 
 FILL-24 co-activation novelty reference -- "both beat the reserved
 novelty hypothesis" reads the FLAT reserved rung (not the max over
@@ -1104,10 +1171,16 @@ honesty, charter 1.4 power remedy)
     template). Expected effect sizes are re-derived from the world
     constants in the threetier_hard self-test and recorded in
     proposals/gym-hierarchy.md Section 2b.
-  STATUS: implemented (self-tests: threetier, threetier_hard,
-    sidecars all pass; confirmation run in the FILL entry's citing
-    wave notes -- see waves/wall-model-r5.md and the REM-9
-    confirmation probe)
+  STATUS: implemented (self-tests threetier / threetier_hard /
+    sidecars all pass; confirmed at probe scale on
+    runs/rem9-probe-threetier-hard-2000-s1 [+ -bflat twin and base
+    probe, runs/rem9-probe-CONFIRMATION.md]: B-FLAT confirm 0.9501
+    overall / 0.9615 hue / 0.9507 size vs base-world 0.9833/0.9991 --
+    non-confirm supply up ~50x on flickered channels, arms off-ceiling
+    and unequal (1127 vs 880 fails) so untied pairs exist; hierarchy
+    still learnable: 6/6 concept-tier hoists same-kind; sidecar
+    guard 3.13 / hue 4.472 / size 2.683, no class flips; pace within
+    ~4% of base. Wall-model inputs: waves/wall-model-r5.md)
 
 FILL-33 SM-22 starved-fire route -- starved pairs defer or retire,
 never birth a parent (wave-1 REM-2; amends the SM-22 reading inside
@@ -1239,3 +1312,119 @@ changes which pairs can full-merge)
   STATUS: implemented (self-tested: matching-structure all-SHARED
     pair full-merges; member holding an uncompared transform type is
     residue -> hoist)
+
+FILL-36 prediction-side inheritance realization (REM-3 / wave-1 D-2;
+fidelity-restoring -- the wave-1 L4 stub was an UNLEDGERED omission the
+gate missed, so this entry also closes that gate debt)
+  MOTIVATION: D-2 -- src/prediction.py's L4 rung was a stub carried
+    from the previous campaign ("structurally empty until reification,
+    IC-13") while the abstraction draft REQUIRES transform inheritance
+    at prediction time (line 33 "Child concepts inherit the features,
+    transforms, and relationships"; line 441 "Transforms inherit
+    identically: prediction looks up (child, context), then (parent,
+    context), and so on, before the generic fallback"). Zero
+    inherited-provenance emissions existed in any wave-1 run; K25(v)
+    and K23(iii-inherited) were PRECONDITION-EMPTY campaign-wide, and
+    the learner never wrote the W10 provenance field at all (kpi.py
+    defaulted every emission to "own").
+  WHY IT SHOULD WORK: with L4 wired, a first-encounter member of a
+    familiar kind emits its parent's transforms instead of falling
+    through to world-prior/persistence -- exactly the measured content
+    of K25(i) -- and provenance tagging makes the T-H counterfactual
+    (K25 v) scorable, so a decorative hierarchy cannot fake transfer.
+  HOW IT WORKS: (a) L4 rung (prediction._select_full/_inherited_
+    winners): walk the alias-resolved ancestor chain nearest-first
+    (matching.ancestors_of); per ancestor consult the exact (A, K)
+    per-type winners first (the draft's "(parent, context)" lookup,
+    spec 7.1 argmax and tie-breaks), then the ancestor's concept-
+    marginal per-type pool (REM-3 "pool per TransformType" -- the
+    child's own L1->L3 consultation order applied at the ancestor);
+    the NEAREST ancestor holding a semantic type wins it. Child
+    overrides win automatically because L1-L3 fire first (draft 4.1).
+    Transforms carry no provenance weight, so FILL-22's active-holder
+    (w_e >= 1/2) test has no transform analog: any stored transform
+    counts as held (the hierarchy.holds_own convention). Flat concepts
+    (no parent_link) inherit nothing -- the carried and B-FLAT
+    behavior. (b) W10 provenance: every PredictedChannel carries
+    provenance own | inherited | fallback plus holder_id for inherited
+    (additive interfaces fields; asdict serialization exports them to
+    events.jsonl; defaults preserve old readers). Tags are stamped at
+    selection time on every path so no stale tag can survive a
+    transform being consulted through a different rung later.
+    (c) resolution attribution (AMD 4.3/4.5, draft lines 633-640): an
+    inherited channel's confirm/fail sculpt lands on the HOLDER's
+    transform and is journaled under the holder (the update is thereby
+    shared with every descendant); the resolved outcome of an
+    inherited assertion is PLACEMENT evidence -- learner._dispatch_
+    w_over_transform advances W_over(child, "t:"+type) against the
+    leave-one-out inherited predictive (MOD-2 form, delta pricing
+    sigma_d = sqrt(2)*sigma_f and the delta background) and feeds M_i
+    via negated increments while inherited; it NEVER feeds the chain
+    identity monitor and NEVER the escape locus (AMD 4.5 single-
+    counting: inherited-channel surprise must not masquerade as
+    identity evidence, and the child's own transform override is born
+    by the 4.4 band, not by one-shot escape acquisition). Own and
+    fallback channels feed identity and the escape locus exactly as
+    before. (d) 4.4 band execution, transform tier: born -> the
+    child's own override transform, founded by the pinned sequential
+    floored replay over the child's recorded outcomes on the channel
+    (delta prior row 4 via sigma_d), presence = record tally
+    (1 + n outcomes, 1), keyed at the emission's committed context
+    with the IG-4 rival discriminator (skipped if no context was
+    committed -- the accumulator stays born and the next crossing
+    cannot re-fire, a conservative no-op); retired -> exactly the
+    keys the band founded are removed (fall back to the holder,
+    FILL-22 soft failure) and the child->parent pair is nominated for
+    dissolution (AMD 6), mirroring the feature-edge path.
+  STATUS: implemented (prediction.py self-test: first-tick L4 emission
+    for a fresh child of a familiar kind, inherited provenance +
+    holder, holder-side sculpt, override-wins-at-L1; RE-OPENS the
+    fidelity gate for a targeted re-audit per REM-3)
+
+FILL-37 fallback-ladder totality is PER CHANNEL (wave-1 D-6 root cause
+and repair; fidelity-restoring reading of spec 7.2/7.3 --
+BASE-THEORY-RELEVANT, flag for the final report)
+  MOTIVATION: D-6 -- movement-channel emissions (curl/hx/hy/speed)
+    DIED mid-run on threetier under BOTH configs. Root cause (this
+    round's forensics on runs/wave1-threetier-t100000-s1-bflat,
+    probes retained in tmp/d6-*.py): emit() consulted the ladder ONCE
+    PER PREDICTION -- the first non-empty rung's winners defined the
+    ENTIRE asserted channel set -- so any concept holding at least
+    one transform (rung L1) silently stopped asserting every channel
+    its transforms did not cover. Measured: curl died at tick 16625
+    (the only curl-transform-holding concept c27 served waltzer#2,
+    which left the world; successor waltzers landed on veterans c2/c6
+    whose only transforms are hx/hy-typed); speed/shape/size died
+    together at tick 54869 (the last tick any track was served by a
+    transform-less concept at L6 -- persistence was the only rung
+    that ever asserted them). Downstream, an uncovered channel could
+    never FAIL, so spec 7.3(a)'s escape acquisition "when no
+    transform covered the delta type" was unreachable: c2 served
+    rotating waltzers for ~90k ticks and never acquired an hy
+    transform. A base-learner defect, present in the carried
+    gym-experiment learner (both configs).
+  WHY IT SHOULD WORK: the spec's own dog-chase passage (matching-
+    clean-room architecture-spec.md, Section 10 test case: "has L1-L3
+    empty FOR THE RELATION CHANNEL: the ladder falls through
+    inheritance (L4 ...) to persistence (L6)") states per-channel
+    fallthrough explicitly; 7.2's "prediction is TOTAL" and 7.3(a)'s
+    uncovered-type escape acquisition are only coherent under it. The
+    per-prediction reading was the deviation, so this is a corrected
+    reading, not a new mechanism.
+  HOW IT WORKS: emit() builds the assertion list in ladder order --
+    the primary rung's winners, then (below own rungs) the L4
+    inherited winners, then the L5 world prior, then L6 persistence
+    -- and every value-carrying channel is asserted by the FIRST
+    transform that covers it (fallback rungs assert only channels the
+    instance actually carries, IC-P5 unchanged). The event's rung
+    stays the primary rung; per-channel provenance carries the
+    source. Failed fallback channels feed the escape locus, restoring
+    7.3(a); failed inherited channels route per FILL-36(c). BASE-
+    THEORY NOTE for the final report: the per-prediction reading is a
+    natural mis-reading of spec 7.2 -- the tex/spec may want
+    per-channel totality stated explicitly.
+  STATUS: implemented (self-tested in prediction.py; confirmed on
+    2000-tick threetier twins runs/rem3-threetier-t2000-s1[-bflat]:
+    all seven channels emit through end of run on BOTH configs,
+    vs the wave-1 100k b-flat twin where curl died at 16625 and
+    speed/shape/size at 54869)

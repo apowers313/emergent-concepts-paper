@@ -442,7 +442,7 @@ class Learner:
             tick_outcomes: dict[str, float] = {}
             if not new_track and tr.open_prediction is not None:
                 # W10 provenance of the open prediction's channels
-                # (FILL-32): the 4.5 attribution split below routes each
+                # (FILL-36): the 4.5 attribution split below routes each
                 # resolved outcome by the SOURCE of its assertion.
                 prov_map = {c.type: (c.provenance, c.holder_id)
                             for c in tr.open_prediction.channels}
@@ -456,7 +456,7 @@ class Learner:
                 # mirroring resolve()'s own sculpt guard. Inherited
                 # non-synthetic transforms are the HOLDER's objects:
                 # they decay here and are sculpted at the holder by
-                # resolve() (AMD 4.3 sharing, FILL-32(c)).
+                # resolve() (AMD 4.3 sharing, FILL-36(c)).
                 for ttype in sorted(tr.asserted_transforms):
                     tf = tr.asserted_transforms[ttype]
                     if not getattr(tf, "synthetic", False):
@@ -474,7 +474,7 @@ class Learner:
                             (cid, ch.type, ch.observed_delta))
                         tick_outcomes[ch.type] = ch.observed_delta
                         if prov == "inherited" and holder is not None:
-                            # AMD 4.5 attribution (FILL-32(c)): the
+                            # AMD 4.5 attribution (FILL-36(c)): the
                             # outcome of an INHERITED assertion is
                             # PLACEMENT evidence -- it feeds
                             # W_over(child, "t:"+type), never the chain
@@ -498,7 +498,7 @@ class Learner:
                                                   ch.observed_delta)
                     if ch.status == "failed" and ch.observed_delta is not None:
                         if prov == "inherited":
-                            # FILL-32(c) single-counting: an inherited
+                            # FILL-36(c) single-counting: an inherited
                             # failure is already W_over evidence; the
                             # child's own transform override is born by
                             # the 4.4 band crossing, never by one-shot
@@ -1302,7 +1302,7 @@ class Learner:
     def _dispatch_w_over_transform(self, tr: Track, child_id: int,
                                    ftype: str, x: float, holder_id: int,
                                    pred_ctx: int) -> None:
-        """AMD 4.4/4.5 attribution split, transform tier (FILL-32(c),
+        """AMD 4.4/4.5 attribution split, transform tier (FILL-36(c),
         REM-3): one resolved outcome of an INHERITED transform
         assertion advances W_over(child, "t:"+ftype) against the
         leave-one-out inherited predictive, feeds M_i via negated
@@ -1368,7 +1368,7 @@ class Learner:
     def _found_transform_override(self, chain_id: int, cid: int,
                                   ftype: str, pred_ctx: int, st: dict,
                                   acc: Any) -> None:
-        """AMD 4.4 override birth, transform tier (FILL-32(d)): the
+        """AMD 4.4 override birth, transform tier (FILL-36(d)): the
         child's own transform, founded by the pinned sequential
         floored replay over the child's recorded outcomes on the
         channel (delta prior row 4 via sigma_d), presence from the
@@ -1848,10 +1848,11 @@ class Learner:
             ev = self._merge.apply_dissolution(
                 cid, onto, self.journal, tick,
                 certificate_pair=cert.pair, tier=tier)
-            # W10 (REM6-FILL-2): record store at fire -- K16(iv) T1 probe.
-            ev.evidence_n = len(getattr(
-                node, "instances", None)
-                or getattr(node, "tenure_records", None) or [])
+            # W10 (REM6-FILL-2): the evidence the verdict consumed --
+            # the dissolution monitor's scored deduplicated events on
+            # the child's stream (FILL-17 verdict basis) -- K16(iv)
+            # zero-evidence T1 probe.
+            ev.evidence_n = int(mon.events_a)
             self._deferred_events.append(ev)
             self._pool_moves.append((tier, cid, ev.parent_id))
             self._m_adv.pop(cid, None)

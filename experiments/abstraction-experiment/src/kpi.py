@@ -2647,21 +2647,39 @@ def _gt_divergent_vs_parent(bundle: RunBundle, orc: "PairOracle",
                             pid: Optional[int]) -> Optional[set[str]]:
     """Ground-truth divergent structure a CHILD carries against its
     parent (REM6-FILL-1 realization of B10's vacuousness flags): the
-    child's object law vs the parent's majority object law (SAME-OBJECT
-    / lineage-equivalent -> empty by construction: one generative law
-    -- the D-1 duplicate-stack signature K16 exists to drain). When the
-    parent has no committed grain, fall back to the child object's
-    vs-kind divergence. None = unattributable (no oracle law)."""
+    union of the child object's above-band separations against the
+    OTHER objects the parent's family represents (the parent's own
+    majority object plus its other children's) -- SAME-OBJECT /
+    lineage-equivalent members contribute nothing by construction (one
+    generative law: the D-1 duplicate-stack signature K16 exists to
+    drain). When no other family member is attributable, fall back to
+    the child object's vs-kind divergence. None = unattributable (the
+    child has no committed grain / no oracle law)."""
     nom = _node_object_map(bundle)
     obj = nom.get(cid)
     if not orc.has(obj):
         return None
-    pobj = nom.get(pid) if pid is not None else None
-    if pobj == obj:
-        return set()
-    if orc.has(pobj):
-        return set(orc.pair_divergent(obj, pobj))
-    return orc.object_divergent(obj)
+    others: set[str] = set()
+    if pid is not None:
+        pobj = nom.get(pid)
+        if orc.has(pobj):
+            others.add(pobj)
+        for sib, sp in bundle.hier["parent"].items():
+            if sp == pid and sib != cid:
+                sobj = nom.get(sib)
+                if orc.has(sobj):
+                    others.add(sobj)
+    if not others:
+        return orc.object_divergent(obj)
+    div: set[str] = set()
+    same_family = False
+    for other in others:
+        if other == obj or orc.pair_class(obj, other) == "SAME-OBJECT":
+            same_family = True
+            continue
+        div |= set(orc.pair_divergent(obj, other))
+        same_family = True
+    return div if same_family else orc.object_divergent(obj)
 
 
 def k16_dissolution(bundle: RunBundle, ctx: dict) -> dict:
@@ -2681,9 +2699,21 @@ def k16_dissolution(bundle: RunBundle, ctx: dict) -> dict:
                     if e.get("tier", "concept") == "concept"]
     dissolved = {bundle.resolve(e["child_id"]) for e in dissolutions}
     clauses = []
+    n_attrib = sum(
+        1 for cid, pid in child_of.items()
+        if _gt_divergent_vs_parent(bundle, orc, cid, pid) is not None)
     if not vacuous:
-        clauses.append(_clause("i", NOT_EXERCISED,
-                               "no ground-truth vacuous children"))
+        # Zero vacuous children among the attributable population:
+        # nothing accumulates (real count, judged) and there is
+        # nothing for recall to dissolve (not exercised, honest).
+        clauses.append(_clause(
+            "i", PASS,
+            "0 ground-truth vacuous children among {} attributable "
+            "children ({} children total): nothing accumulates"
+            .format(n_attrib, len(child_of))))
+        clauses.append(_clause(
+            "ii", NOT_EXERCISED,
+            "no vacuous children to dissolve (recall target empty)"))
     else:
         # (i) anti-accumulation: the live-vacuous count series (child
         # birth ticks from the structural stream, dissolution ticks
@@ -2745,7 +2775,8 @@ def k16_dissolution(bundle: RunBundle, ctx: dict) -> dict:
     clauses.append(_clause("iii", r["verdict"],
                            "false dissolutions: " + r["detail"]))
     # (iv) zero-evidence dissolutions (T1) from the W10 evidence_n
-    # stamp (REM6-FILL-2: record store at fire).
+    # stamp (REM6-FILL-2: the dissolution monitor's scored events on
+    # the child's stream at fire, the FILL-17 verdict basis).
     stamped = [e for e in dissolutions
                if e.get("evidence_n") is not None]
     if not dissolutions:
