@@ -2120,14 +2120,15 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
     # holder, or one holder plus descendant overrides") omits the
     # zero-parent-holder sibling/cousin configurations the AMD itself
     # produces -- devolve to the carriers (7.1), override-set channels
-    # left untouched at hoist founding (2.4), fresh-child override
-    # birth (5.2), channel-hoist override founding (7.1), and override
-    # birth (4.4). A multi-top state is therefore LAWFUL iff at most
-    # one top lacks a SANCTIONED JOURNALED ORIGIN for its edge (the
-    # original holder); two or more provenance-less tops in one
-    # lineage-channel remain the exactly-once violation this KPI is
-    # absolute about. Provenance is recomputed from events.jsonl, never
-    # trusted from state.
+    # left untouched at hoist founding (2.4), the hoist parent's own
+    # shared-channel founding (2.4), fresh-child override birth (5.2),
+    # channel-hoist override founding (7.1), override birth (4.4), and
+    # the carried escape-ladder acquisition at a family-unheld channel
+    # (spec 5.2 through effective structure). A multi-top state is
+    # LAWFUL iff EVERY top's edge traces to such a SANCTIONED
+    # JOURNALED ORIGIN; any provenance-less top is the exactly-once
+    # violation this KPI is absolute about. Provenance is recomputed
+    # from events.jsonl, never trusted from state.
     parent_of = {int(cid): (c.get("parent_link") or {}).get("parent_id")
                  for cid, c in concepts.items()}
     holders_of: dict[str, set[int]] = {}
@@ -2154,6 +2155,13 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
                 b = _bare(ch)
                 sanctioned.add((bundle.resolve(ev["child_a"]), b))
                 sanctioned.add((bundle.resolve(ev["child_b"]), b))
+            for ch in ev.get("shared_channels", []):
+                sanctioned.add((bundle.resolve(ev["parent_id"]),
+                                _bare(ch)))
+        elif name == "edge_acquired":
+            if ev.get("edge_kind") == "feature":
+                sanctioned.add((bundle.resolve(ev["concept_id"]),
+                                ev.get("type", "")))
         elif name == "fresh_child_born":
             for ch in ev.get("overrides_at_birth", []):
                 sanctioned.add((bundle.resolve(ev["child_id"]),
@@ -2198,11 +2206,11 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
                         if not any(is_anc(m, n) for m in nodes
                                    if m != n)]
                 if len(tops) > 1:
-                    # ... or every top but at most one traces to a
-                    # sanctioned journaled origin (FILL-29).
+                    # ... or EVERY top traces to a sanctioned
+                    # journaled origin (FILL-29).
                     unsanc = [n for n in tops
                               if (n, ch) not in sanctioned]
-                    if len(unsanc) > 1:
+                    if unsanc:
                         unlawful += 1
                     else:
                         prov_lawful += 1

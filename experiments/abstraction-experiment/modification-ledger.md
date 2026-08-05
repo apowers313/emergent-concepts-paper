@@ -316,6 +316,12 @@ weight, decay stamps, and live-store transform pooling
     the same acceptance as the context-tier backstop).
   HOW IT WORKS: merge.apply_hoist / _move_transforms_of_type /
     _pool_transform_group.
+  ADDED (gate-R3 DEV-4, same family): the OVERRIDE-BIRTH founding
+    w_e -- AMD 4.4 pins the override's NG/presence founding replay
+    but is silent on its provenance weight; learner._found_override
+    founds the override edge with the inherited holder's CURRENT
+    w_e, and apply_channel_hoist reuses the pooled w_e for the
+    overrides it founds (the same max-pooling convention as above).
   STATUS: implemented
 
 FILL-13 context-tier store-grain simplifications in founding moves
@@ -733,7 +739,14 @@ DOWNWARD (child-held channels never re-enter the kind's escape locus)
     45 -> 15 on the 300-tick smoke; population effects to be judged
     at wave grain)
 
-INT-FILL-3 SM-15 virtual shadow realization at the context tier
+INT-MOD-3 (formerly INT-FILL-3; reclassified per gate-R3 B-7: the
+birth-fire arbitration below selects the winner by LARGEST ACCRUED
+COMPONENT WEALTH, where SMD 4.1 specifies a one-shot re-arbitration
+over the full retained record -- incumbent frozen, rivals at ledger
+masses, the shadow. That is a modification of the described
+algorithm, not a filling of an open register item; flagged for the
+author's adopt/reject decision.)
+SM-15 virtual shadow realization at the context tier
   MOTIVATION: shadow_monitors.VirtualShadowState scores value channels
     (sigma_f/q_f keyed) and cannot score the context event species
     (member arrivals, relation resolutions) the tenure stream is made
@@ -768,6 +781,12 @@ INT-FILL-4 adoption/eviction executor conventions -- interfaces Section
     either way.
   HOW IT WORKS: merge.apply_adoption / merge.apply_eviction
     (StructureTransaction-journaled, checklist-marked).
+  ADDED (gate-R3 DEV-1 remediation): apply_adoption now serves BOTH
+    tiers (tier read from the ThreeWayResult). The context branch
+    reuses the apply_hoist context-channel conventions verbatim with
+    sources = [I], target = P: agg pooling with the FILL-28
+    relationship alias, tx re-keying to (X, P), succ Beta pooling,
+    whole-ladder rung moves per FILL-13.
   STATUS: implemented
 
 INT-FILL-5 pair-pool cross-scoring feed conventions (SM-4/SM-6 made
@@ -849,3 +868,168 @@ hoist-born parents (completing AMD 7.3 item 4 / MOD-1)
   HOW IT WORKS: merge.apply_hoist: on_created(pid) then
     _remove_n1_contribution(entry(pid)); both tiers.
   STATUS: implemented (crash reproduced, fixed, battery re-run)
+
+--------------------------------------------------------------------------
+Entries below appended by the GATE-R3 REPAIR pass (2026-08-04),
+remediating audits/gate-r3-A.md and gate-r3-B.md. Numbering continues
+the single global sequence (FILL-25..27 are the renumbered KPI series;
+see NUMBERING REPAIR at the top).
+
+INT-FILL-9 context-tier record-route call sites and cadence -- the
+AMD 10.3 candidate stream bound to concrete tick-loop sites (gate-R3
+DEV-1 remediation: the route existed and was self-tested in merge.py
+but was never called; an unledgered algorithmic narrowing whose
+measured consequence was ZERO context-tier hoists/adoptions/
+dissolutions in all 12 int1 runs while contexts grew 414-444)
+  MOTIVATION: AMD Section 10 binds Sections 2-8 verbatim one tier up
+    and FILL-2 has reversible record verdicts execute at the concept
+    tier; the context tier must run the same record route or the
+    campaign tests context abstraction only through pool
+    consolidation, which measurably never matures in 800-1500 ticks.
+  WHY IT SHOULD WORK: every choice is the concept tier's own cadence
+    one tier up, no new constant: (a) CO-ACTIVATION (AMD 10.3: argmax
+    winner and runner-up both beat the reserved context-novelty
+    hypothesis, the FILL-8 spec-4.1 reading) records the pair into
+    the episode's confusion set; the record route runs at EPISODE
+    COMMIT, deduplicated per episode -- exactly the concept tier's
+    spec-8.3 confusion cadence, with per-pair persistent state
+    (PairStateRegistry) so repeating pairs pay the increment (AMD
+    10.3's persistent-runner-up discipline). (b) NEAR-SPAWN: after a
+    context acquisition the newborn and the founding scene's argmax
+    runner-up are tested once and nominated to the pool (SM-8 analog)
+    -- AMD 10.3 verbatim; the INT-FILL-1 evidence floor defers
+    recordless newborns, logged. (c) The INT-FILL-1 floor reads ">= 2
+    encounters" at the context tier as >= 2 distinct closed tenures
+    (the FILL-1 tenure = encounter identity). (d) Monitor-birth
+    newborns are nominated (existing SM-8 wiring) but not record-
+    tested at birth: they hold no tenure records, so the floor would
+    defer them; their first co-activation tests them. (e) FILL-2
+    routing unchanged: part -> apply_hoist, adopt -> apply_adoption
+    (context branch, INT-FILL-4 addendum), pool -> logged pressure
+    executed=False, ancestor pairs -> dissolution nomination.
+  HOW IT WORKS: learner._record_route(tier=...) both tiers;
+    learner._context_step populates _ctx_confusions in the as-written
+    hierarchy build (b-flat: never); learner._commit_episode routes
+    the set to _record_route(tier="context") (prototype keeps the
+    carried two-way context_merge_test); the acquisition near-spawn
+    branch in _context_step. MergeTestEvent gains an additive
+    default-valued `tier` field. Measured (rep1-gridcreatures-800-s1):
+    21 context hoists, 4 context adoptions, 538 context-tier record
+    tests, 45 context parent links, contexts 414 -> 347.
+  STATUS: implemented
+
+FILL-28 relationship-node alias realization -- AMD 10.2's species pin
+made concrete (gate-R3 DEV-2: previously the agg pooling branch
+dropped the retired node outright and no relationship alias table
+existed, so retained rel_id references would dangle)
+  MOTIVATION: AMD 10.2 pins that on each shared relation channel the
+    children's Relationship nodes pool into ONE node and "the retired
+    nodes become aliases, so concept-side references follow the
+    alias" (7.3 item 3 at the correct tier); the representation of
+    the alias is left open.
+  WHY IT SHOULD WORK: it is the ontology's existing alias idiom
+    (Concept.alias_of / ContextNode.alias_of with a resolve chain)
+    applied to the third node species -- no new mechanism; the node
+    stays registered so every retained rel_id reference resolves
+    through resolve_relationship instead of dangling, and the
+    journal inverse (un-pool, un-alias) is exact.
+  HOW IT WORKS: RelationshipNode.alias_of; Ontology.
+    alias_relationship / resolve_relationship (graph.py); the
+    abstraction executors' pooling branches (apply_hoist agg,
+    apply_adoption agg, apply_dissolution and DECISION-10 devolve
+    context folds) alias instead of drop, with journaled inverses at
+    the reversible sites. The CARRIED context-merge machinery
+    (context_merge_test / apply_context_merge) keeps its historical
+    drop convention -- it predates the pin and changing it would
+    break the B-FLAT byte-equivalence gate. Aliased nodes appear in
+    ontology.json with alias_of set (additive field).
+  STATUS: implemented (125 aliased relationship nodes exercised on
+    rep1-gridcreatures-800-s1)
+
+FILL-29 K11(i) lawful-state enumeration -- analysis-side: B4's holder
+audit extended to the AMD-sanctioned zero-parent-holder
+configurations, provenance-verified from events.jsonl (gate-R3 B-1 /
+DEV-3 remediation; AMENDS the charter's B4 lawful-state list, so it
+is flagged for the author)
+  MOTIVATION: gate-R3 root-caused the 7 flagged multi-holder states
+    on int1-gridcreatures-800-s1 to AMD-sanctioned mechanisms --
+    devolve to the carriers (7.1) produces multi-holder siblings BY
+    CONSTRUCTION, hoist founding leaves override-set channels on
+    both children (2.4), fresh-child birth founds overrides (5.2) --
+    with NO ancestor holder anywhere above the flagged tops and no
+    evidence double-counting (independently confirmed by both
+    auditors). B4's enumeration ("exactly one holder, or one holder
+    plus descendant overrides") is narrower than the theory it
+    audits; implementing it verbatim flags lawful states and would
+    force waves to "fix" AMD-prescribed behavior.
+  WHY IT SHOULD WORK: the amended rule keeps the KPI absolute about
+    the discipline B4 exists to protect (each observation lives at
+    exactly one node) while admitting exactly the states the AMD
+    constructs: a multi-top lineage-channel is LAWFUL iff EVERY
+    top's edge traces to a SANCTIONED JOURNALED ORIGIN -- devolve
+    receiving_children, hoist override_channels at founding, the
+    hoist parent's own shared-channel founding, fresh_child
+    overrides_at_birth, channel_hoist overrides_founded,
+    override_born, or the carried escape-ladder edge_acquired at a
+    family-unheld channel (which itself respects effective
+    structure, FILL-22) -- and ANY provenance-less top is an
+    exactly-once violation. Provenance is recomputed from
+    events.jsonl, never trusted from state; the single-counting
+    probes B4 also names (retired copies receiving sculpting,
+    double-counted observations) are unchanged.
+  HOW IT WORKS: kpi.k11_exactly_once builds the sanctioned
+    (holder, channel) set from the event stream and judges multi-top
+    groups by it; the clause detail reports both counts (unlawful
+    and provenance-lawful) so evaluators see the volume.
+  STATUS: implemented (recheck on the int1 artifacts: gridcreatures
+    s1 7/7 multi-top states provenance-lawful, threetier s1 27/27,
+    mule/objectworld none; 0 unlawful anywhere -- every top traced
+    to a journaled origin under the STRICT all-tops rule)
+
+FILL-30 K25 clause realizations -- C6(iii)/(iv) made charter-faithful
+(gate-R3 B-2 / B-3 remediation)
+  MOTIVATION: the prior K25(iv) compared ALL post-first-tick
+    predictions of transfer cases against ALL non-case objects with a
+    bare g_l < g_t (no significance) and dead code -- not C6(iv)'s
+    "veteran same-kind success at the same run phase minus transfer-
+    case success at n = 1, significantly smaller than B-FLAT's same
+    deficit"; K25(iii) capped n at 5 where the charter says "at no
+    n" (an unledgered constant).
+  WHY IT SHOULD WORK: every realization choice is data-owned, no new
+    constant: (iii) iterates every n at which any case pairs both
+    curves (the curves' own depth). (iv) n=1 success = the case's
+    first resolved moving-channel prediction (the same row clause (i)
+    uses); veterans = same-kind individuals first attended BEFORE the
+    case's first attended tick; "same run phase" = outcomes inside
+    the case's own first ground-truth encounter span (D-FAM/FILL-26
+    segmentation -- the window the transfer case itself defines);
+    "significantly smaller" = the charter family's paired one-sided
+    sign test over per-case deficit differences (learner vs B-FLAT
+    on identical cases).
+  HOW IT WORKS: kpi.k25_transfer clauses (iii) and (iv); dead code
+    removed.
+  STATUS: implemented
+
+FILL-31 K6 population and A5(d) realization -- analysis-side
+(gate-R3 B-3 remediation)
+  MOTIVATION: the K6 population admitted first-glimpse commits of
+    ALREADY-FAMILIAR individuals as OTHER (outside A5's stated
+    population "unfamiliar individuals of familiar kinds";
+    conservative but wrong denominator), and clause (iv) substituted
+    global fresh_child_born counts for A5(d)'s per-individual
+    resolution fraction, omitting the individual-pure-own-node arm.
+  WHY IT SHOULD WORK: the population now checks A5's two D-FAM
+    conditions explicitly at the commit tick (individual unfamiliar:
+    no closed first encounter yet; kind familiar: >= 2 familiar
+    individuals) -- charter-verbatim, and the L-KIND/MISROUTE/
+    WRONG-KIND counts are unchanged (those classes only arise from
+    the unfamiliar branch). A5(d) per individual: resolved iff a
+    fresh child was born from one of the individual's own chains
+    (chain-attributed fresh_child_born, the A3 join) OR its
+    end-of-run modal committed node is INDIVIDUAL-grain and majority-
+    pure for it (the own-node arm, D-GRAIN); fraction compared first
+    vs last quarter of first-glimpse ticks, decline forbidden by the
+    one-sided exact test (the clause's stated form).
+  HOW IT WORKS: kpi.k6_kind_landing population filter and clause
+    (iv).
+  STATUS: implemented
