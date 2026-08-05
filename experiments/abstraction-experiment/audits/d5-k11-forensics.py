@@ -293,6 +293,13 @@ def audit(run_dir):
                   if c.get("alias_of") is not None), len(state_only)))
 
     # forensic classification of every unsanctioned top
+    chp = {}   # channel_hoisted PARENT foundings: (parent, ch) -> ticks
+    for ev in events:
+        if ev["ev"] == "channel_hoisted" \
+                and ev.get("tier", "concept") == "concept":
+            chp.setdefault((resolve(ev["parent_id"]),
+                            bare(ev.get("channel", ""))),
+                           []).append(ev["tick"])
     class_counts = {}
     explained = 0
     for idx, (ch, root, tops, unsanc) in enumerate(unl_records):
@@ -308,6 +315,10 @@ def audit(run_dir):
             if feeders:
                 routes.append("DECISION10-DEVOLVE-TO-LAST-CHILD"
                               "(state-only alias from {})".format(feeders))
+            if (n, ch) in chp:
+                routes.append("CHANNEL-HOIST-PARENT-FOUNDING"
+                              "(channel_hoisted at ticks {})".format(
+                                  chp[(n, ch)][:4]))
             key = ("+".join(r.split("(")[0] for r in routes)
                    if routes else "UNEXPLAINED")
             class_counts[key] = class_counts.get(key, 0) + 1
@@ -346,11 +357,12 @@ def audit(run_dir):
     # recorded aliases (what an emitted devolve-to-last-child event
     # would supply), sanctions recomputed through it.
     resolve2, n_so = make_resolver_with_state(events, onto)
-    sanc2 = sanctioned_set(events, resolve2)
+    sanc2 = sanctioned_set_fixed(events, resolve2)
     checked2, unlawful2, lawful2, unl2 = run_holder_audit(
         concepts, ht, resolve2, sanc2, events)
     print("FIX-CANDIDATE re-audit (aliases extended by {} state-only "
-          "entries): {} unlawful / {} audited / {} provenance-lawful"
+          "entries + channel_hoisted parent founding sanctioned): "
+          "{} unlawful / {} audited / {} provenance-lawful"
           .format(n_so, unlawful2, checked2, lawful2))
     for ch, root, tops, unsanc in unl2[:10]:
         print("  residual: channel '{}' root {} tops {} unsanctioned {}"

@@ -1,0 +1,203 @@
+==========================================================================
+RUN: runs/wave1-gridcreatures-t20000-s2
+k11 reproduction: 9 unlawful / 619 multi-holder audited / 159 provenance-lawful
+ontology aliases: 1961 total, 480 STATE-ONLY (no producing event in events.jsonl)
+--------------------------------------------------------------------------
+UNLAWFUL STATE 1: channel 'size' root 72 tops [131, 155, 187, 190, 221, 224, 228, 232, 237, 239, 270, 343, 366, 422, 466, 469, 470] unsanctioned [366]
+  top 366 (DECISION10-DEVOLVE-TO-LAST-CHILD): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [365])'])
+    t  1500 {"ev": "fresh_child_born", "tier": "concept", "parent_id": 276, "child_id": 366, "chain_id": 1273, "shadow_score": 0.42906573639525236, "log_p_new_par
+--------------------------------------------------------------------------
+UNLAWFUL STATE 2: channel 'size' root 495 tops [468, 557] unsanctioned [557]
+  top 557 (DECISION10-DEVOLVE-TO-LAST-CHILD): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [485])'])
+    t  2254 {"ev": "fresh_child_born", "tier": "concept", "parent_id": 485, "child_id": 557, "chain_id": 1947, "shadow_score": 3.214191381656395, "log_p_new_paren
+--------------------------------------------------------------------------
+UNLAWFUL STATE 3: channel 'size' root 1722 tops [737, 954, 1409, 1654, 1676] unsanctioned [954]
+  top 954 (DECISION10-DEVOLVE-TO-LAST-CHILD): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [930])'])
+    t  3991 {"ev": "fresh_child_born", "tier": "concept", "parent_id": 946, "child_id": 954, "chain_id": 3446, "shadow_score": 0.09358978472971384, "log_p_new_par
+--------------------------------------------------------------------------
+UNLAWFUL STATE 4: channel 'elong' root 72 tops [131, 155, 187, 190, 224, 228, 232, 237, 239, 270, 328, 366, 421] unsanctioned [366]
+  top 366 (DECISION10-DEVOLVE-TO-LAST-CHILD): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [365])'])
+    t  1500 {"ev": "fresh_child_born", "tier": "concept", "parent_id": 276, "child_id": 366, "chain_id": 1273, "shadow_score": 0.42906573639525236, "log_p_new_par
+--------------------------------------------------------------------------
+UNLAWFUL STATE 5: channel 'elong' root 1722 tops [2930, 954, 1654, 1676] unsanctioned [954]
+  top 954 (DECISION10-DEVOLVE-TO-LAST-CHILD): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [930])'])
+    t  3991 {"ev": "fresh_child_born", "tier": "concept", "parent_id": 946, "child_id": 954, "chain_id": 3446, "shadow_score": 0.09358978472971384, "log_p_new_par
+--------------------------------------------------------------------------
+UNLAWFUL STATE 6: channel 'texture' root 13 tops [15, 32, 35, 42, 44, 52] unsanctioned [52]
+  top 52 (DECISION10-DEVOLVE-TO-LAST-CHILD+CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [47])', 'CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [273])'])
+    t   155 {"ev": "hoist", "tier": "concept", "parent_id": 52, "child_a": 11, "child_b": 39, "shared_channels": [], "override_channels": ["f:elong", "f:hue", "f:
+    t   273 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 52, "channel": "f:texture", "p_c": 1.5058895260742133, "eta_c": 1.22996103425902, "overrides
+    t   274 {"ev": "eviction", "tier": "concept", "parent_id": 52, "child_id": 39, "m_i": -2.614487773312731, "eta_evict": 0.3305766480278548}
+--------------------------------------------------------------------------
+UNLAWFUL STATE 7: channel 'texture' root 72 tops [131, 155, 187, 190, 224, 228, 232, 237, 239, 270, 328, 366, 421] unsanctioned [366]
+  top 366 (DECISION10-DEVOLVE-TO-LAST-CHILD): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [365])'])
+    t  1500 {"ev": "fresh_child_born", "tier": "concept", "parent_id": 276, "child_id": 366, "chain_id": 1273, "shadow_score": 0.42906573639525236, "log_p_new_par
+--------------------------------------------------------------------------
+UNLAWFUL STATE 8: channel 'texture' root 495 tops [337, 557] unsanctioned [557]
+  top 557 (DECISION10-DEVOLVE-TO-LAST-CHILD): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [485])'])
+    t  2254 {"ev": "fresh_child_born", "tier": "concept", "parent_id": 485, "child_id": 557, "chain_id": 1947, "shadow_score": 3.214191381656395, "log_p_new_paren
+--------------------------------------------------------------------------
+UNLAWFUL STATE 9: channel 'texture' root 1320 tops [1281, 1293, 1378, 1664] unsanctioned [1378]
+  top 1378 (DECISION10-DEVOLVE-TO-LAST-CHILD): provenance chain ([], ['DECISION10-DEVOLVE-TO-LAST-CHILD(state-only alias from [1346])'])
+    t  6235 {"ev": "fresh_child_born", "tier": "concept", "parent_id": 1346, "child_id": 1378, "chain_id": 5559, "shadow_score": 2.475699814555214, "log_p_new_par
+--------------------------------------------------------------------------
+CLASSIFICATION of unsanctioned tops: {'DECISION10-DEVOLVE-TO-LAST-CHILD': 8, 'DECISION10-DEVOLVE-TO-LAST-CHILD+CHANNEL-HOIST-PARENT-FOUNDING': 1} explained 9 / 9
+FIX-CANDIDATE re-audit (aliases extended by 480 state-only entries + channel_hoisted parent founding sanctioned): 0 unlawful / 619 audited / 168 provenance-lawful
+==========================================================================
+RUN: runs/wave1-threetier-t100000-s2
+k11 reproduction: 27 unlawful / 261 multi-holder audited / 117 provenance-lawful
+ontology aliases: 170 total, 30 STATE-ONLY (no producing event in events.jsonl)
+--------------------------------------------------------------------------
+UNLAWFUL STATE 1: channel 'hue' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:hue", "p_c": 8.699250906248267, "eta_c": 4.40052435649676, "overrides_fou
+--------------------------------------------------------------------------
+UNLAWFUL STATE 2: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 3: channel 'speed' root 444 tops [512, 513, 9, 160, 245, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:speed", "p_c": 8.327791824880478, "eta_c": 4.163895912440239, "overrides_
+--------------------------------------------------------------------------
+UNLAWFUL STATE 4: channel 'curl' root 444 tops [512, 513, 160, 248, 253, 307, 359, 375, 396, 397, 407, 430, 433, 463, 475, 488, 489, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:curl", "p_c": 9.046099866809186, "eta_c": 4.523049933404593, "overrides_f
+--------------------------------------------------------------------------
+UNLAWFUL STATE 5: channel 'hue' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:hue", "p_c": 8.699250906248267, "eta_c": 4.40052435649676, "overrides_fou
+--------------------------------------------------------------------------
+UNLAWFUL STATE 6: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 7: channel 'speed' root 444 tops [512, 513, 9, 160, 245, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:speed", "p_c": 8.327791824880478, "eta_c": 4.163895912440239, "overrides_
+--------------------------------------------------------------------------
+UNLAWFUL STATE 8: channel 'curl' root 444 tops [512, 513, 160, 248, 253, 307, 359, 375, 396, 397, 407, 430, 433, 463, 475, 488, 489, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:curl", "p_c": 9.046099866809186, "eta_c": 4.523049933404593, "overrides_f
+--------------------------------------------------------------------------
+UNLAWFUL STATE 9: channel 'hue' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:hue", "p_c": 8.699250906248267, "eta_c": 4.40052435649676, "overrides_fou
+--------------------------------------------------------------------------
+UNLAWFUL STATE 10: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 11: channel 'speed' root 444 tops [512, 513, 9, 160, 245, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:speed", "p_c": 8.327791824880478, "eta_c": 4.163895912440239, "overrides_
+--------------------------------------------------------------------------
+UNLAWFUL STATE 12: channel 'hue' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:hue", "p_c": 8.699250906248267, "eta_c": 4.40052435649676, "overrides_fou
+--------------------------------------------------------------------------
+UNLAWFUL STATE 13: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 14: channel 'speed' root 444 tops [512, 513, 9, 160, 245, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:speed", "p_c": 8.327791824880478, "eta_c": 4.163895912440239, "overrides_
+--------------------------------------------------------------------------
+UNLAWFUL STATE 15: channel 'hue' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:hue", "p_c": 8.699250906248267, "eta_c": 4.40052435649676, "overrides_fou
+--------------------------------------------------------------------------
+UNLAWFUL STATE 16: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 17: channel 'hue' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:hue", "p_c": 8.699250906248267, "eta_c": 4.40052435649676, "overrides_fou
+--------------------------------------------------------------------------
+UNLAWFUL STATE 18: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 19: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 20: channel 'size' root 444 tops [512, 513, 514, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 369, 375, 394, 396, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:size", "p_c": 9.146894980921275, "eta_c": 4.573447490460637, "overrides_f
+--------------------------------------------------------------------------
+UNLAWFUL STATE 21: channel 'speed' root 444 tops [512, 513, 9, 160, 245, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:speed", "p_c": 8.327791824880478, "eta_c": 4.163895912440239, "overrides_
+--------------------------------------------------------------------------
+UNLAWFUL STATE 22: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 23: channel 'size' root 444 tops [512, 513, 514, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 369, 375, 394, 396, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:size", "p_c": 9.146894980921275, "eta_c": 4.573447490460637, "overrides_f
+--------------------------------------------------------------------------
+UNLAWFUL STATE 24: channel 'speed' root 444 tops [512, 513, 9, 160, 245, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:speed", "p_c": 8.327791824880478, "eta_c": 4.163895912440239, "overrides_
+--------------------------------------------------------------------------
+UNLAWFUL STATE 25: channel 'curl' root 444 tops [512, 513, 160, 248, 253, 307, 359, 375, 396, 397, 407, 430, 433, 463, 475, 488, 489, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:curl", "p_c": 9.046099866809186, "eta_c": 4.523049933404593, "overrides_f
+--------------------------------------------------------------------------
+UNLAWFUL STATE 26: channel 'shape' root 444 tops [512, 513, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 375, 396, 397, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:shape", "p_c": 10.001339146533496, "eta_c": 5.000669573266748, "overrides
+--------------------------------------------------------------------------
+UNLAWFUL STATE 27: channel 'size' root 444 tops [512, 513, 514, 9, 160, 245, 246, 248, 253, 288, 295, 298, 307, 346, 347, 359, 369, 375, 394, 396, 407, 430, 433, 463, 473, 475, 488, 489, 491, 495, 498, 503, 504] unsanctioned [512]
+  top 512 (CHANNEL-HOIST-PARENT-FOUNDING): provenance chain ([], ['CHANNEL-HOIST-PARENT-FOUNDING(channel_hoisted at ticks [56376])'])
+    t 55680 {"ev": "hoist", "tier": "concept", "parent_id": 512, "child_a": 402, "child_b": 478, "shared_channels": [], "override_channels": ["f:curl", "f:hue", "
+    t 56376 {"ev": "channel_hoisted", "tier": "concept", "parent_id": 512, "channel": "f:size", "p_c": 9.146894980921275, "eta_c": 4.573447490460637, "overrides_f
+--------------------------------------------------------------------------
+CLASSIFICATION of unsanctioned tops: {'CHANNEL-HOIST-PARENT-FOUNDING': 27} explained 27 / 27
+FIX-CANDIDATE re-audit (aliases extended by 30 state-only entries + channel_hoisted parent founding sanctioned): 0 unlawful / 261 audited / 144 provenance-lawful
+==========================================================================
+RUN: runs/wave1-gridcreatures-t20000-s1
+k11 reproduction: 0 unlawful / 627 multi-holder audited / 127 provenance-lawful
+ontology aliases: 2048 total, 461 STATE-ONLY (no producing event in events.jsonl)
+--------------------------------------------------------------------------
+CLASSIFICATION of unsanctioned tops: {} explained 0 / 0
+FIX-CANDIDATE re-audit (aliases extended by 461 state-only entries + channel_hoisted parent founding sanctioned): 0 unlawful / 627 audited / 127 provenance-lawful
+==========================================================================
+RUN: runs/wave1-threetier-t100000-s1
+k11 reproduction: 0 unlawful / 273 multi-holder audited / 189 provenance-lawful
+ontology aliases: 123 total, 20 STATE-ONLY (no producing event in events.jsonl)
+--------------------------------------------------------------------------
+CLASSIFICATION of unsanctioned tops: {} explained 0 / 0
+FIX-CANDIDATE re-audit (aliases extended by 20 state-only entries + channel_hoisted parent founding sanctioned): 0 unlawful / 273 audited / 189 provenance-lawful
+==========================================================================
+TOTAL unsanctioned-top classification: {'DECISION10-DEVOLVE-TO-LAST-CHILD': 8, 'DECISION10-DEVOLVE-TO-LAST-CHILD+CHANNEL-HOIST-PARENT-FOUNDING': 1, 'CHANNEL-HOIST-PARENT-FOUNDING': 27}

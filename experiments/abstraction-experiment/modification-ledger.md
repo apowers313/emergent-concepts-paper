@@ -506,8 +506,32 @@ FILL-21 execution-selector completion -- SHARED+OPEN-only fires defer
   HOW IT WORKS: PairMonitorPool._consolidation_fire: starved -> hoist
     (SM-22 cap); any DIVERGENT -> hoist; all certified SHARED/DEAD ->
     full merge if no residue else hoist; otherwise ARM and defer.
-  STATUS: implemented (self-tested: 3-channel duplicate arms at pooled
-    t=15, full-merges at per-channel t=54; mixed pair hoists)
+  AMENDED (wave-1 REM-1, 2026-08-05): the "any DIVERGENT -> hoist"
+    clause is STRUCK. Wave 1 measured it as the largest single failure
+    driver (D-1): the FIRST divergent certificate -- including the
+    phase- and maturity-confounded ones of D-1b -- converted every
+    still-being-earned duplicate pair into a structure-ADDING hoist
+    (0 certified full merges across all six scored runs against
+    332-5884 nominated true-duplicate pairs each). The amended
+    selector decides the shape ONLY at FULL certification: every
+    exercised channel SHARED / DIVERGENT / DEAD. Any OPEN remainder
+    (whatever mixture of certificates it already holds) ARMs and
+    defers -- the pair keeps earning on the same frozen 27-event
+    per-channel clock (no clock re-derivation). At full
+    certification: full merge iff no DIVERGENT, at least one SHARED,
+    and no residue outside exercised support; else hoist (the
+    certified mixed signature SM-11's hoist exists for). GUARD
+    (FILL-20-consistent, smallest addition): a fully-certified ledger
+    with NO SHARED channel (all DEAD, or DIVERGENT+DEAD without a
+    challenge-death crossing) defers to decay retirement -- there is
+    no shared payload to lift and no certified identity to merge, so
+    executing any shape on it would be a zero-evidence structural
+    edit. Applies tier-symmetrically (REM-7): the context tier uses
+    the same _consolidation_fire.
+  STATUS: implemented (REM-1; self-tested: all-SHARED pair with
+    matching committed structure full-merges after deferral; mixed
+    pair hoists only at full certification; confirmation run
+    runs/rem124-mule-t2000-s1 -- see the REM entries below)
 
 FILL-22 effective-structure holder resolution -- INACTIVE own edges are
 non-edges for the inheritance walk (AMD 4.1 leaves "holds" undefined
@@ -1084,3 +1108,134 @@ honesty, charter 1.4 power remedy)
     sidecars all pass; confirmation run in the FILL entry's citing
     wave notes -- see waves/wall-model-r5.md and the REM-9
     confirmation probe)
+
+FILL-33 SM-22 starved-fire route -- starved pairs defer or retire,
+never birth a parent (wave-1 REM-2; amends the SM-22 reading inside
+the former FILL-21 selector)
+  MOTIVATION: wave-1 D-1 -- under "starved -> hoist", starved fires
+    (measured from tick 145 on in mule) materialized parents with NO
+    lifted payload: 22-164 vacuous levels per run (K10(iii)), T1
+    violations by construction, feeding K16 dissolution debt and the
+    D-4 structure mass. A starved pair by definition lacks the
+    two-stream evidence the hoist payload lift requires.
+  WHY IT SHOULD WORK: deferral leaves the decision to the evidence
+    schedule the design already owns -- an ARMED pair keeps earning
+    (FILL-21's own deferral device), un-starves the moment the silent
+    stream produces an event, and is retired by the FILL-16 decay
+    clock if traffic never returns. No structural edit happens on
+    one-sided evidence, so no vacuous parent can exist by
+    construction. BOTH READINGS OF SM-22 SURFACED (per the REM-2
+    text, an author item): (a) the implemented reading -- SM-22's
+    "one-sided evidence buys only invertible structure" is a CAP
+    (at most reversible structure), and the empty-payload hoist,
+    being contentless, falls below the cap's floor: defer instead;
+    (b) the alternative reading -- SM-22 REQUIRES the reversible
+    hoist shape on a starved fire, in which case this entry is a
+    tracked MOD for the author to adopt or reject. The wave-1
+    measurements (vacuous levels are pure debt; nothing downstream
+    consumed a starved parent productively) argue for (a).
+  HOW IT WORKS: PairMonitorPool._consolidation_fire starved branch ->
+    _arm_deferred(starved=True): state ARMED, ONE ConsolidationFired
+    (shape="deferred", starved=True) records the SM-22 cap; no
+    certificate, no executor call, no parent. FILL-16 decay
+    retirement closes the pair if it never un-starves. Tier-symmetric
+    (REM-7): same pool path for tier="context".
+  STATUS: implemented (self-tested: starved fire defers with the cap
+    recorded, stays ARMED, retires on the decay clock; confirmation
+    runs runs/rem124-mule-t2000-s1, runs/rem124-gridcreatures-t2000-s1)
+
+FILL-34 regime-visibility conditioning of pair-monitor transform
+scoring (wave-1 REM-4; the SM-16 / AMD DECISION-28 family applied to
+the cross-scoring feed)
+  MOTIVATION: wave-1 D-1b -- true duplicates whose two encounter
+    streams sample different regime phases genuinely differ on
+    regime-modulated channels when each member is scored through its
+    CONTEXT-MARGINAL transform statistics (the carried MM-6
+    strongest-across-contexts form): the phase difference, not the
+    identity, earns the DIVERGENT certificate and blocks every full
+    merge regardless of REM-1. The REM-4 probe (scratchpad
+    rem4_probe.py, wave-1 artifacts only) measured: on GC-s2 the
+    single largest SAME-OBJECT DIVERGENT channel is f:light, the one
+    sidecar-listed regime-modulated channel (1442 of 5741, more than
+    any other channel); on mule (no regime schedule) same-object
+    DIVERGENT concentrates on the rotation-phase channels and on
+    early newborn-vs-veteran comparisons.
+  WHY IT SHOULD WORK: transforms are (context, transform_type)-keyed
+    in the theory (AMD: "prediction looks up (child, context)"), so
+    the CURRENT committed context IS the theory-owned conditioning
+    variable -- no new mechanism. Scoring both members of a pair
+    through the transform they hold UNDER THE CURRENT CONTEXT
+    compares like with like: a duplicate pair phase-split across
+    regimes scores d ~ 0 within every condition both members support,
+    while a genuinely divergent pair (cw vs ccw curl) still shows
+    systematic within-condition divergence. A member holding no
+    transform of the type under the condition is NOT SCOREABLE for
+    that event: the comparison is omitted and the channel's
+    certificate defers to the regime-conditioned stream (the REM-4
+    parenthetical), instead of manufacturing DIVERGENT out of a
+    marginal-vs-background gap.
+  HOW IT WORKS: learner._transform_ratio_in_ctx(concept, kid, ttype,
+    delta): the monitors._transform_ratio scoring form with the MM-6
+    strongest-transform marginal taken WITHIN the condition (keys
+    (kid, ttype) after context alias resolution, plus the
+    context-free (-1, ttype) slot); returns None when the member
+    holds no transform of the type under the condition.
+    learner._feed_pool_transform conditions on kid =
+    resolve_context(active_context) (-1 when no committed context);
+    learner._feed_pool_concept omits None-scoring counterparts from
+    the score_event feed (PairMonitorPool already skips omitted
+    counterparts). Channel identity stays the FILL-11 record key
+    "t:<type>" -- the context is a CONDITION on the comparison, not a
+    channel. NOTE (deviation from the fixer work order recorded):
+    the scoring path lives in learner.py's feed, not
+    shadow_monitors.py -- the pool receives scores, it cannot
+    condition them; this is the smallest locus that implements the
+    REM.
+  AUTHOR-DECISION ITEMS (charter D2(b); surfaced, not silently
+    chosen): (i) FEATURE channels remain UNCONDITIONED -- the theory
+    keys no feature edge by context, so a regime-modulated FEATURE
+    (GC f:light) still certifies DIVERGENT honestly across
+    phase-split streams and such pairs resolve by hoist (parent +
+    regime children), never full merge; conditioning features would
+    need machinery the theory does not own (the DECISION-28 family's
+    scene/feature face). (ii) The CONTEXT TIER is unconditioned --
+    no conditioning tier exists above contexts in the theory; a
+    context-tier pair's members ARE the regime hypotheses
+    (tier-symmetry reading for REM-7). Both items limit which
+    true-duplicate species can reach full merge; neither blocks
+    hoist-consolidation.
+  STATUS: implemented (module self-tests pass; probe retained in the
+    scratchpad and summarized above; confirmation runs
+    runs/rem124-mule-t2000-s1, runs/rem124-gridcreatures-t2000-s1)
+
+FILL-35 no-residue enumeration on the FILL-11 channel-key conventions
+(wave-1 REM-1 completion; implementation-bug fix recorded because it
+changes which pairs can full-merge)
+  MOTIVATION: SM-11's full merge requires "nothing outside exercised
+    support". PairMonitorPool._channels_outside enumerated committed
+    transforms as "t:<ctx>:<type>" and context relation aggregations
+    as "agg:<python-tuple-repr>", while the cross-scoring feed
+    exercises "t:<type>" and "agg:<ca>|<cb>|<rt>" (the FILL-11
+    record-key conventions). The names could NEVER match, so every
+    structure-holding pair carried phantom residue and the SM-11 full
+    merge was unreachable BY CONSTRUCTION even for a perfect
+    all-SHARED ledger -- a silent wave-1 D-1 contributor alongside
+    the FILL-21 fire policy.
+  WHY IT SHOULD WORK: enumerating residue in the same key vocabulary
+    the feed uses makes "outside exercised support" mean what SM-11
+    says: structure whose CHANNEL was never compared. Genuinely
+    uncompared structure (a transform type, relation aggregation, or
+    successor edge the monitor never saw) still blocks full merge.
+  HOW IT WORKS: _channels_outside emits: concept transforms by
+    SEMANTIC type "t:<transform_type>" (IG-4-discriminated dict keys
+    resolve to their semantic type); context relation aggregations
+    "agg:<ca>|<cb>|<rt>"; successors "succ:<action>:<dest>"
+    (unchanged, honest residue -- the feed never compares them);
+    context member ladders count rungs >= 2 as residue
+    ("rung:<cid>:<j>") while rung 1 is excluded as multiplicity
+    BOOKKEEPING -- membership is derived from the relation
+    aggregation (ruling #11 / round-5 R1), which the agg channels
+    already cover.
+  STATUS: implemented (self-tested: matching-structure all-SHARED
+    pair full-merges; member holding an uncompared transform type is
+    residue -> hoist)

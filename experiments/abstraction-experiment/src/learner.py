@@ -65,6 +65,7 @@ from .interfaces import (
     TickOutput,
     TickSummary,
     Track,
+    Transform,
     Verdict,
 )
 
@@ -161,6 +162,11 @@ class Learner:
                 from . import hierarchy as hier_mod
                 from .hierarchy import Hierarchy, arbitrate_encounter
                 self.hierarchy = Hierarchy(self.ontology)
+                # REM-5(a): attach the Background so descent_bound
+                # returns the real B_P (wave-1 ran the FILL-23 +inf
+                # fallback for the whole campaign because this
+                # attachment was never made -- the scan never pruned).
+                self.hierarchy.background = self.background
                 self._arbitrate_encounter = arbitrate_encounter
                 self._hier = hier_mod
             except ImportError:
@@ -308,6 +314,12 @@ class Learner:
         # context argmax runs at step 6e), which is spec 2.3/3.1's
         # active context.
         self.matcher._set_active_context(self.active_context)
+        # REM-5(a): descent bounds are recomputed lazily each tick from
+        # live q_f / w_e state; that state is frozen for the scan phase
+        # (background sculpts ran in step 1; edge/structure sculpts run
+        # in steps 5+), so a per-tick cache is never stale.
+        if self.hierarchy is not None:
+            self.hierarchy.reset_descent_cache()
         fast_path = self._fast_path_concepts()
         live = list(self.tracks)
         anchored: list[tuple[int, Interpretation]] = []
@@ -429,13 +441,22 @@ class Learner:
             un_mispred: dict[str, Any] = {}
             tick_outcomes: dict[str, float] = {}
             if not new_track and tr.open_prediction is not None:
+                # W10 provenance of the open prediction's channels
+                # (FILL-32): the 4.5 attribution split below routes each
+                # resolved outcome by the SOURCE of its assertion.
+                prov_map = {c.type: (c.provenance, c.holder_id)
+                            for c in tr.open_prediction.channels}
+                pred_ctx = tr.open_prediction.context_id
                 # Transform presence decay on touch (spec 8.2 R1;
                 # round-2 BUG-3 fix): resolve() sculpts the asserted
                 # stored transforms' presence counts, so they decay
                 # here first, on the same lazy clock as every other
                 # presence. Synthetic transforms (pooled rungs, the
                 # persistence L6) are never sculpted and never decayed,
-                # mirroring resolve()'s own sculpt guard.
+                # mirroring resolve()'s own sculpt guard. Inherited
+                # non-synthetic transforms are the HOLDER's objects:
+                # they decay here and are sculpted at the holder by
+                # resolve() (AMD 4.3 sharing, FILL-32(c)).
                 for ttype in sorted(tr.asserted_transforms):
                     tf = tr.asserted_transforms[ttype]
                     if not getattr(tf, "synthetic", False):
@@ -444,6 +465,7 @@ class Learner:
                 events.append(res)
                 tr.open_prediction = None
                 for ch in res.channels:
+                    prov, holder = prov_map.get(ch.type, ("own", None))
                     if ch.observed_delta is not None:
                         # F1-A round 3: transform-outcome triples pipe to
                         # the context detector (f1-reference graft; the
@@ -451,16 +473,37 @@ class Learner:
                         self._tick_transform_outcomes.append(
                             (cid, ch.type, ch.observed_delta))
                         tick_outcomes[ch.type] = ch.observed_delta
-                        # BUG-14 fix (round 7): spec 7.3(b) -- the SAME
-                        # resolved outcome becomes the behavioral
-                        # increment of the chain's identity monitor,
-                        # R4(b)-deduplicated. Both configs: this is the
-                        # theory as written (spec 6.1/6.3/6.4).
-                        self._monitor_behavior_evidence(
-                            tr, frozen_view, ch.type, ch.observed_delta)
+                        if prov == "inherited" and holder is not None:
+                            # AMD 4.5 attribution (FILL-32(c)): the
+                            # outcome of an INHERITED assertion is
+                            # PLACEMENT evidence -- it feeds
+                            # W_over(child, "t:"+type), never the chain
+                            # identity monitor (inherited-channel
+                            # surprise must not masquerade as identity
+                            # evidence).
+                            self._dispatch_w_over_transform(
+                                tr, cid, ch.type, ch.observed_delta,
+                                holder, pred_ctx)
+                        else:
+                            # BUG-14 fix (round 7): spec 7.3(b) -- the
+                            # SAME resolved outcome becomes the
+                            # behavioral increment of the chain's
+                            # identity monitor, R4(b)-deduplicated.
+                            # Both configs: the theory as written
+                            # (spec 6.1/6.3/6.4).
+                            self._monitor_behavior_evidence(
+                                tr, frozen_view, ch.type,
+                                ch.observed_delta)
                         self._feed_pool_transform(tr, cid, ch.type,
                                                   ch.observed_delta)
                     if ch.status == "failed" and ch.observed_delta is not None:
+                        if prov == "inherited":
+                            # FILL-32(c) single-counting: an inherited
+                            # failure is already W_over evidence; the
+                            # child's own transform override is born by
+                            # the 4.4 band crossing, never by one-shot
+                            # escape acquisition.
+                            continue
                         un_deltas[ch.type] = ch.observed_delta
                         un_mispred[ch.type] = tr.asserted_transforms.get(
                             ch.type)
@@ -1256,6 +1299,131 @@ class Learner:
         elif crossing == "retired":
             self._retire_override(cid, ftype, acc)
 
+    def _dispatch_w_over_transform(self, tr: Track, child_id: int,
+                                   ftype: str, x: float, holder_id: int,
+                                   pred_ctx: int) -> None:
+        """AMD 4.4/4.5 attribution split, transform tier (FILL-32(c),
+        REM-3): one resolved outcome of an INHERITED transform
+        assertion advances W_over(child, "t:"+ftype) against the
+        leave-one-out inherited predictive, feeds M_i via negated
+        increments while inherited, and executes the 4.4 band
+        crossings (override transform birth by the pinned floored
+        replay; retirement + dissolution-monitor nomination). Deltas
+        price with sigma_d = sqrt(2)*sigma_f and the delta background
+        (spec 1.1/7.3). Mirror of _dispatch_w_over, which owns the
+        feature tier."""
+        if self._hier is None or self.b_flat:
+            return
+        cid = self.ontology.resolve(child_id)
+        key = (cid, "t:" + ftype)
+        st = self._w_over.get(key)
+        if st is None:
+            st = {"acc": self._hier.OverrideAccumulator(
+                      child_id=cid, channel="t:" + ftype),
+                  "ng": None, "n": 0.0, "mean": 0.0, "m2": 0.0,
+                  "keys": []}
+            self._w_over[key] = st
+        sigma_d = math.sqrt(2.0) * self.background.sigma_f(ftype)
+        log_p0 = self.background.log_p0_delta(ftype)
+        ng_loc = st["ng"]
+        lpl = log_p0 if ng_loc is None else ng_loc.logpdf(x, sigma_d)
+        # The inherited predictive IS the asserted holder transform's
+        # channel NG (the very structure that scored the child).
+        inh = tr.asserted_transforms.get(ftype)
+        ng_i = inh.channels.get(ftype) if inh is not None else None
+        loo = None
+        if ng_i is not None and ng_i.kappa and ng_i.kappa > 0:
+            if st["n"] > 0.0:
+                loo = self._hier.leave_one_out_ng(
+                    ng_i, st["n"], st["n"] * st["mean"], st["m2"],
+                    sigma_d)
+            else:
+                loo = ng_i
+        lpi = log_p0 if loo is None else loo.logpdf(x, sigma_d)
+        acc = st["acc"]
+        born_before = acc.born
+        crossing = acc.observe(lpl, lpi)
+        if not born_before:
+            m = self._m_adv.get(cid)
+            if m is None:
+                m = self._hier.MembershipAdvantage(child_id=cid)
+                self._m_adv[cid] = m
+            m.observe(lpi - lpl)
+        # Grow the local prequential stream AFTER scoring (previsible).
+        if ng_loc is None:
+            st["ng"] = self._edges.NGSummary.birth(x, sigma_d)
+        else:
+            ng_loc.update(x, sigma_d)
+        n1 = st["n"] + 1.0
+        delta = x - st["mean"]
+        st["mean"] += delta / n1
+        st["m2"] += delta * (x - st["mean"])
+        st["n"] = n1
+        if crossing == "born":
+            self._found_transform_override(tr.chain_id, cid, ftype,
+                                           pred_ctx, st, acc)
+        elif crossing == "retired":
+            self._retire_transform_override(cid, ftype, st, acc)
+
+    def _found_transform_override(self, chain_id: int, cid: int,
+                                  ftype: str, pred_ctx: int, st: dict,
+                                  acc: Any) -> None:
+        """AMD 4.4 override birth, transform tier (FILL-32(d)): the
+        child's own transform, founded by the pinned sequential
+        floored replay over the child's recorded outcomes on the
+        channel (delta prior row 4 via sigma_d), presence from the
+        record tally; keyed at the emission's committed context with
+        the IG-4 rival discriminator. Being (child, K) structure, L1
+        wins it automatically from the next emission (AMD 4.1)."""
+        child = self.ontology.concepts.get(cid)
+        if child is None or pred_ctx is None or pred_ctx < 0:
+            return  # no committed context to key the override under
+        values = [r.transform_outcomes[ftype] for r in child.instances
+                  if ftype in r.transform_outcomes]
+        if not values:
+            return  # record store holds no outcomes (FIFO-capped away)
+        sigma_d = math.sqrt(2.0) * self.background.sigma_f(ftype)
+        ng = self._acq.sequential_floored_value_replay(values, sigma_d)
+        t = Transform(transform_type=ftype,
+                      presence=self._edges.BetaCount(
+                          a=1.0 + len(values), b=1.0),
+                      channels={ftype: ng},
+                      last_used_tick=self._tick_no)
+        key = (pred_ctx, ftype)
+        n = 1
+        while key in child.transforms:
+            n += 1
+            key = (pred_ctx, "%s#%d" % (ftype, n))
+        child.transforms[key] = t
+        st["keys"].append(key)
+        self.journal.record_edge(chain_id, cid,
+                                 ("transform", key[0], key[1]),
+                                 None, {ftype: float(ng.mu)})
+        self._deferred_events.append(OverrideBorn(
+            tick=self._tick_no, child_id=cid, channel="t:" + ftype,
+            w_over=acc.w_over, eta_c=acc.eta_acc.eta()))
+
+    def _retire_transform_override(self, cid: int, ftype: str,
+                                   st: dict, acc: Any) -> None:
+        """AMD 4.4 retirement, transform tier (post-birth W_over <
+        -eta): exactly the keys the band founded are removed (the
+        child falls back to the inherited holder) and the child's
+        dissolution monitor is nominated (AMD 6), mirroring
+        _retire_override."""
+        child = self.ontology.concepts.get(cid)
+        if child is not None:
+            for key in st.get("keys", []):
+                child.transforms.pop(key, None)
+        st["keys"] = []
+        self._deferred_events.append(OverrideRetired(
+            tick=self._tick_no, child_id=cid, channel="t:" + ftype,
+            w_over=acc.w_over))
+        if (child is not None and child.parent_link is not None
+                and self.pair_pool is not None):
+            pid = self.ontology.resolve(child.parent_link.parent_id)
+            self.pair_pool.nominate(cid, pid, route="dissolution",
+                                    tier="concept", tick=self._tick_no)
+
     def _found_override(self, cid: int, ftype: str, hid: int,
                         acc: Any) -> None:
         """AMD 4.4 override birth: founded by the pinned sequential
@@ -1290,7 +1458,8 @@ class Learner:
                                  ("feature", ftype), None, None)
         self._deferred_events.append(OverrideBorn(
             tick=self._tick_no, child_id=cid, channel="f:" + ftype,
-            w_over=acc.w_over, eta_c=acc.eta_acc.eta()))
+            w_over=acc.w_over, eta_c=acc.eta_acc.eta(),
+            evidence_n=acc.eta_acc.n))   # W10 provenance (REM6-FILL-2)
 
     def _retire_override(self, cid: int, ftype: str, acc: Any) -> None:
         """AMD 4.4 retirement (post-birth W_over < -eta): the child's
@@ -1302,7 +1471,8 @@ class Learner:
             child.feature_edges.pop(ftype, None)
         self._deferred_events.append(OverrideRetired(
             tick=self._tick_no, child_id=cid, channel="f:" + ftype,
-            w_over=acc.w_over))
+            w_over=acc.w_over,
+            evidence_n=acc.eta_acc.n))   # W10 provenance (REM6-FILL-2)
         if (child is not None and child.parent_link is not None
                 and self.pair_pool is not None):
             pid = self.ontology.resolve(child.parent_link.parent_id)
@@ -1349,6 +1519,7 @@ class Learner:
             ev = self._merge.apply_devolve(
                 pid, channel, self.ontology, self.journal, t,
                 self.background)
+            ev.evidence_n = n_now       # W10 action provenance (REM6-FILL-2)
             self._deferred_events.append(ev)
             self._hier_invalidate(pid)
             self._placement_moves[key] = (action, n_now)
@@ -1364,6 +1535,7 @@ class Learner:
                     pid, channel, self.ontology, self.background,
                     self.journal, t, p_c=ps.p_c,
                     eta_c=ps.eta_acc.eta())
+                ev.evidence_n = n_now   # W10 action provenance (REM6-FILL-2)
                 self._deferred_events.append(ev)
                 self._hier_invalidate(pid)
                 self._placement_moves[key] = (action, n_now)
@@ -1454,10 +1626,13 @@ class Learner:
 
     def _feed_pool_concept(self, tr: Track, cid: int, channel: str,
                            bucket: str, l_committed: float,
-                           scorer: Callable[[int], float]) -> None:
+                           scorer: Callable[[int], Optional[float]]
+                           ) -> None:
         """One deduplicated evidence event of a committed instance,
         cross-scored to every live monitor holding cid (SM-6) and to
-        the FILL-5/FILL-19 post-closure drift screens."""
+        the FILL-5/FILL-19 post-closure drift screens. A scorer may
+        return None (REM-4 / FILL-34: no structure under the current
+        condition); that counterpart is omitted from the feed."""
         pool = self.pair_pool
         if pool is None:
             return
@@ -1474,11 +1649,21 @@ class Learner:
             return
         l_of: dict[int, float] = {}
         for oid in sorted(others | cert_partners):
-            l_of[oid] = scorer(oid)
+            s = scorer(oid)
+            if s is None:
+                # REM-4 / FILL-34: the counterpart holds no structure
+                # under the current condition -- the comparison is not
+                # scoreable; the channel's certificate defers to the
+                # regime-conditioned stream (omitted counterparts are
+                # skipped by PairMonitorPool.score_event).
+                continue
+            l_of[oid] = s
         if others:
             pool.score_event(cid, channel, bucket, l_committed, l_of,
                              0.0, self._enc_id(tr), self._tick_no)
         for oid in sorted(cert_partners):
+            if oid not in l_of:
+                continue
             a = min(cid, oid)
             d = (l_committed - l_of[oid] if cid == a
                  else l_of[oid] - l_committed)
@@ -1511,6 +1696,59 @@ class Learner:
                 lambda oid, f=ftype:
                 self._counterpart_feature_score(oid, f, False, None))
 
+    def _transform_ratio_in_ctx(self, concept: Any, kid: int,
+                                ttype: str, delta: float
+                                ) -> Optional[float]:
+        """REM-4 / FILL-34 regime-visibility conditioning: the pair
+        comparison scores a member's transform of `ttype` held under
+        the CURRENT committed context (or the context-free -1 slot) --
+        transforms are (context, transform_type)-keyed in the theory
+        (AMD 'prediction looks up (child, context)'), so the condition
+        is machinery the theory already owns, not a new mechanism.
+        Returns None when the member holds NO transform of the type
+        under the condition: the observation cannot be compared
+        like-for-like, and the channel's certificate defers to the
+        regime-conditioned stream -- a true duplicate whose two
+        streams sample different regime phases can no longer earn
+        DIVERGENT out of the phase difference (wave-1 D-1b). Same
+        smoothed-predictive scoring form as monitors._transform_ratio
+        (spec 6.1), with the MM-6 strongest-transform marginal taken
+        WITHIN the condition instead of across contexts."""
+        onto = self.ontology
+        best = None
+        for key, tr_ in (getattr(concept, "transforms", {})
+                         or {}).items():
+            if tr_.transform_type != ttype:
+                continue
+            ck = key[0] if isinstance(key, tuple) and len(key) == 2 \
+                else -1
+            if isinstance(ck, int) and ck >= 0:
+                try:
+                    ck = onto.resolve_context(ck)
+                except (AttributeError, KeyError):
+                    pass
+            if ck != kid and ck != -1:
+                continue
+            if best is None or (tr_.presence.a + tr_.presence.b) > (
+                    best.presence.a + best.presence.b):
+                best = tr_
+        if best is None:
+            return None
+        ng = best.channels.get(ttype)
+        if ng is None and len(best.channels) == 1:
+            ng = next(iter(best.channels.values()))
+        if ng is None:
+            return None
+        try:
+            log_bg = self.background.log_p0_delta(ttype)
+            sigma_d = math.sqrt(2.0) * self.background.sigma_f(ttype)
+        except KeyError:
+            return None
+        crit = best.presence.crit()
+        log_st = ng.logpdf(delta, sigma_d)
+        return (math.log(crit * math.exp(log_st)
+                         + (1.0 - crit) * math.exp(log_bg)) - log_bg)
+
     def _feed_pool_transform(self, tr: Track, cid: int, ttype: str,
                              delta: float) -> None:
         pool = self.pair_pool
@@ -1521,15 +1759,23 @@ class Learner:
             return
         width = self.background.bucket_width(ttype)
         bucket = str(int(round(delta / width))) if width > 0.0 else "0"
-        l_c = self._transform_ratio(concept, ttype, delta,
-                                    self.background)
+        # REM-4 / FILL-34: condition = the committed context (resolved);
+        # -1 = no committed context (the context-free transform slot).
+        kid = -1
+        if self.active_context is not None:
+            kid = self.ontology.resolve_context(self.active_context)
+        l_c = self._transform_ratio_in_ctx(concept, kid, ttype, delta)
+        if l_c is None:
+            # The committed member itself holds no transform of this
+            # type under the condition: nothing to compare yet.
+            return
 
-        def scorer(oid: int) -> float:
+        def scorer(oid: int) -> Optional[float]:
             node = self.ontology.concepts.get(oid)
             if node is None:
-                return 0.0
-            return self._transform_ratio(node, ttype, delta,
-                                         self.background)
+                return None
+            return self._transform_ratio_in_ctx(node, kid, ttype,
+                                                delta)
 
         self._feed_pool_concept(tr, cid, "t:" + ttype, bucket, l_c,
                                 scorer)
@@ -1602,6 +1848,10 @@ class Learner:
             ev = self._merge.apply_dissolution(
                 cid, onto, self.journal, tick,
                 certificate_pair=cert.pair, tier=tier)
+            # W10 (REM6-FILL-2): record store at fire -- K16(iv) T1 probe.
+            ev.evidence_n = len(getattr(
+                node, "instances", None)
+                or getattr(node, "tenure_records", None) or [])
             self._deferred_events.append(ev)
             self._pool_moves.append((tier, cid, ev.parent_id))
             self._m_adv.pop(cid, None)
@@ -1743,6 +1993,9 @@ class Learner:
                 if pid is not None:
                     ev = self._merge.apply_adoption(
                         rid, pid, res, onto, self.journal, t)
+                    # W10 (REM6-FILL-2): the adopted child's record basis.
+                    ev.evidence_n = len(self._hier.subtree_records(
+                        onto, rid, tier))
                     events.append(ev)
                     if tier == "concept":
                         self._hier_invalidate(pid)
@@ -1775,6 +2028,9 @@ class Learner:
         ev = self._merge.apply_eviction(
             cid, self.ontology, self.journal, t, self.background,
             m_i=m.m, eta_evict=m.eta_acc.eta())
+        # W10 (REM6-FILL-2): the evicted child's record basis.
+        ev.evidence_n = len(self._hier.subtree_records(
+            self.ontology, cid, "concept"))
         self._deferred_events.append(ev)
         self._hier_invalidate(pid)
         # Fresh-evidence rule: the accumulators that licensed the move

@@ -217,7 +217,8 @@ def _context_alias_resolver(events: list[dict]):
     return resolve
 
 
-def _alias_resolver_tiered(events: list[dict], tier: str):
+def _alias_resolver_tiered(events: list[dict], tier: str,
+                           ontology: Optional[dict] = None):
     """C7-EXTENDED alias resolution (KPI charter 2.4, Lens A C7):
     keyed by (tier, id), never bare id (the BUG-11 lesson). Alias
     sources per tier: concept tier = "merge" absorbed -> survivor plus
@@ -225,7 +226,17 @@ def _alias_resolver_tiered(events: list[dict], tier: str):
     "context_merge" plus "dissolution" (tier == context). Adoption and
     eviction preserve identity (no alias); a hoist mints a NEW parent
     id (no alias). Used by src/kpi.py before every clustering
-    statistic."""
+    statistic.
+
+    STATE-ALIAS FALLBACK (wave-1 D-5 forensics, FILL-33): the AMD
+    DECISION-10 devolve-to-last-child inside merge.apply_dissolution
+    aliases the under-two-children parent INTO its last child in
+    ontology state WITHOUT emitting any event, so an event-only
+    resolver treats the devolved parent and its successor as distinct
+    nodes (the measured K11 false-unlawful producer on gc-s2). When
+    the ontology dump is supplied, alias_of entries with no producing
+    event are merged in; their count is disclosed on the returned
+    resolver as resolve.state_only_aliases (never silent)."""
     parent: dict[int, int] = {}
     for ev in events:
         if tier == "concept" and ev["ev"] == "merge":
@@ -235,6 +246,15 @@ def _alias_resolver_tiered(events: list[dict], tier: str):
         elif ev["ev"] == "dissolution" \
                 and ev.get("tier", "concept") == tier:
             parent[ev["child_id"]] = ev["parent_id"]
+    state_only = 0
+    if ontology is not None:
+        table = ontology.get("concepts" if tier == "concept"
+                             else "contexts", {})
+        for nid_s, node in table.items():
+            target = node.get("alias_of")
+            if target is not None and int(nid_s) not in parent:
+                parent[int(nid_s)] = target
+                state_only += 1
 
     def resolve(nid: int) -> int:
         seen = set()
@@ -243,6 +263,7 @@ def _alias_resolver_tiered(events: list[dict], tier: str):
             nid = parent[nid]
         return nid
 
+    resolve.state_only_aliases = state_only
     return resolve
 
 

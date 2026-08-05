@@ -6,11 +6,23 @@ trigger = graph emptiness only, never a numeric threshold), and spec 7.3
 (outcome resolution: ONE likelihood computation per channel feeding two
 ledgers -- the sculpt journal and the monitors). The single confirm rule is
 IC-2: the used transform's Student-t predictive vs the delta background,
-LLR > 0, threshold-free. Instance-end expiry is IC-18. L4 is structurally
-empty until reification exists (IC-13). Spec 7.4's intention machinery is
-out of scope (IC-8); the habit transition term lives in contexts.py, so
-this module exposes no habit surface (Case D: with no active goal the
-machinery costs nothing and changes nothing).
+LLR > 0, threshold-free. Instance-end expiry is IC-18. Spec 7.4's
+intention machinery is out of scope (IC-8); the habit transition term
+lives in contexts.py, so this module exposes no habit surface (Case D:
+with no active goal the machinery costs nothing and changes nothing).
+
+Wave-1 remediation (REM-3 / D-2, FILL-32): the L4 parent-inheritance
+rung is IMPLEMENTED (abstraction draft lines 33/441: "prediction looks
+up (child, context), then (parent, context), and so on, before the
+generic fallback" -- the wave-1 build carried a stub "empty until
+reification, IC-13" from the previous campaign), and every emitted
+channel carries the W10 provenance tag own | inherited | fallback
+(+ holder_id for inherited). Wave-1 remediation (D-6, FILL-33):
+fallback-ladder totality is PER CHANNEL -- rungs below the primary each
+cover only the value-carrying channels no higher rung asserted, so a
+channel's emission cannot die merely because the concept acquired a
+transform on some OTHER channel (the spec's dog-chase passage: L1-L3
+empty FOR THE RELATION CHANNEL, falling through L4 to L6).
 
 Module-local spec-forced choices are recorded in implementation-choices.md
 under "prediction.py" as IC-P1..IC-P9.
@@ -41,6 +53,7 @@ from .interfaces import (
     Track,
     Transform,
 )
+from .matching import ancestors_of
 
 # Structural transform-type names (symbols, not thresholds).
 PERSISTENCE_TYPE = "PERSIST"       # spec 7.2 L6: the terminal zero-knowledge symbol
@@ -171,13 +184,29 @@ class Predictor:
         """Point-delta prediction (Student-t predictive means) with
         pred_scale per channel, carried solely to price the error at
         resolution (spec 7.1); becomes the track's open prediction
-        (spec 2 step 7). Prediction is TOTAL: the ladder always ends in
-        persistence (spec 7.2 L6)."""
+        (spec 2 step 7). Prediction is TOTAL, and totality is PER
+        CHANNEL (spec 7.2 L6; FILL-33 / wave-1 D-6): the assertion
+        list is built in ladder order -- the primary rung's winners,
+        then the L4 inherited winners (below own rungs), then the L5
+        world prior, then L6 persistence -- and every value-carrying
+        channel is asserted by the FIRST transform that covers it.
+        The event's rung stays the primary rung; per-channel W10
+        provenance (own | inherited | fallback, holder_id) carries the
+        source (FILL-32)."""
         concept = self._concept_of(track)
         winners, rung = self._select_full(concept, context_id)
         ranked = sorted(
             winners, key=lambda t: _rank_key(t, _crit(t.presence)),
             reverse=True)
+        # Per-channel completion in ladder order (FILL-33): each rung
+        # below the primary covers only channels no higher rung took.
+        if rung in ("L1", "L2", "L3"):
+            ranked.extend(self._inherited_winners(concept, context_id))
+        if rung != "L5":
+            stats = getattr(self.background, "world_delta_stats", None)
+            if stats:
+                ranked.append(self._world_prior_transform(stats))
+        ranked.append(self._persistence_transform(track))
 
         channels: list[PredictedChannel] = []
         used: dict[str, Transform] = {}
@@ -185,11 +214,14 @@ class Predictor:
             for ftype in sorted(t.channels):
                 if ftype in used:
                     # Types are disjoint channels (spec 7.1); on a
-                    # collision the higher-ranked winner keeps it.
+                    # collision the higher-ranked / higher-rung winner
+                    # keeps it.
                     continue
-                if rung == "L5" and not self._value_carrying(track, ftype):
-                    # The world prior spans all types; assert only the
-                    # channels this instance actually carries (IC-P5).
+                if (getattr(t, "fallback_rung", None)
+                        and not self._value_carrying(track, ftype)):
+                    # Generic fallbacks (L5/L6) span all types; assert
+                    # only the channels this instance actually carries
+                    # (IC-P5).
                     continue
                 ng = t.channels[ftype]
                 sigma_d = self._sigma_delta(ftype)
@@ -198,24 +230,12 @@ class Predictor:
                 channels.append(PredictedChannel(
                     type=ftype,
                     predicted_delta=float(ng.mu),
-                    pred_scale=math.sqrt(_predictive_scale2(ng, sigma_d))))
+                    pred_scale=math.sqrt(_predictive_scale2(ng, sigma_d)),
+                    provenance=getattr(t, "prov_tag", "own"),
+                    holder_id=getattr(t, "holder_id_tag", None)))
                 used[ftype] = t
                 if not getattr(t, "synthetic", False):
                     t.last_used_tick = tick
-
-        if not channels:
-            # Structurally empty (or nothing assertable): persistence.
-            rung = "L6"
-            used = {}
-            persist = self._persistence_transform(track)
-            for ftype in sorted(persist.channels):
-                ng = persist.channels[ftype]
-                sigma_d = self._sigma_delta(ftype)
-                channels.append(PredictedChannel(
-                    type=ftype,
-                    predicted_delta=0.0,
-                    pred_scale=math.sqrt(_predictive_scale2(ng, sigma_d))))
-                used[ftype] = persist
 
         track.asserted_transforms = used
         pred = PredictionEmitted(
@@ -272,10 +292,18 @@ class Predictor:
                 # the edge key so rollback is real (IC-F1-11 defect;
                 # descriptor heads unchanged -- IC-F1-8's frozen-view
                 # masking still matches on the 4-element head).
+                # FILL-32(c) / AMD 4.3: an INHERITED channel's sculpt
+                # lands on the HOLDER's transform and is journaled under
+                # the holder -- the update is thereby shared with every
+                # descendant.
+                node_id = pred.concept_id
+                if (ch.provenance == "inherited"
+                        and ch.holder_id is not None):
+                    node_id = ch.holder_id
                 pre_p = _sculpt_presence(t.presence, confirmed)
                 if self._journal is not None:
                     self._journal.record_edge(
-                        track.chain_id, pred.concept_id,
+                        track.chain_id, node_id,
                         ("transform_presence", pred.context_id,
                          t.transform_type, ch.type, t.presence),
                         pre_p, confirmed)
@@ -283,7 +311,7 @@ class Predictor:
                     pre_ng = _sculpt_ng(ng, delta, sigma_d)
                     if self._journal is not None:
                         self._journal.record_edge(
-                            track.chain_id, pred.concept_id,
+                            track.chain_id, node_id,
                             ("transform_ng", pred.context_id,
                              t.transform_type, ch.type, ng),
                             pre_ng, delta)
@@ -325,7 +353,8 @@ class Predictor:
             exact = [t for (ctx, _tt), t in transforms.items()
                      if ctx == context_id]
             if exact:
-                return self._per_type_winners(exact), "L1"
+                return self._tag(self._per_type_winners(exact),
+                                 "own"), "L1"
 
             # L2: context-marginalization over other contexts K',
             # weighted by the Section 4 context-match likelihoods; THE
@@ -342,7 +371,7 @@ class Predictor:
                         t, weights.get(ctx, 0.0) * _crit(t.presence))
                     if best is None or key > best_key:
                         best, best_key = t, key
-                return [best], "L2"
+                return self._tag([best], "own"), "L2"
         elif transforms:
             # L3: the concept-marginal transform pool (aggregate Beta
             # counts across all contexts). Reached when no context is
@@ -350,22 +379,23 @@ class Predictor:
             # exhausted every stored transform.
             pooled = self._pool_by_type(transforms)
             if pooled:
-                return pooled, "L3"
+                return self._tag(pooled, "own"), "L3"
 
-        # L4: parent inheritance -- structurally empty until reification
-        # builds abstraction (IC-13); the ladder falls through.
+        # L4: parent inheritance (FILL-32; abstraction draft lines
+        # 33/441 -- "(child, context), then (parent, context), and so
+        # on, before the generic fallback"). Was a stub in wave 1
+        # (D-2); child overrides win automatically because L1-L3 fire
+        # first.
+        inherited = self._inherited_winners(concept, context_id)
+        if inherited:
+            return inherited, "L4"
 
         # L5: sculpted type-level world prior (background delta
         # statistics; duck attribute, absent until background.py grows
         # it -- IC-P5).
         stats = getattr(self.background, "world_delta_stats", None)
         if stats:
-            t = Transform(
-                transform_type=WORLD_PRIOR_TYPE,
-                presence=BetaCount(1.0, 1.0),
-                channels={k: stats[k] for k in sorted(stats)})
-            t.synthetic = True
-            return [t], "L5"
+            return [self._world_prior_transform(stats)], "L5"
 
         # L6: the persistence transform (materialized per track by emit).
         return [], "L6"
@@ -382,6 +412,68 @@ class Predictor:
                                > _rank_key(cur, _crit(cur.presence))):
                 winners[t.transform_type] = t
         return [winners[k] for k in sorted(winners)]
+
+    @staticmethod
+    def _tag(ts: list[Transform], prov: str,
+             holder: Optional[int] = None) -> list[Transform]:
+        """Stamp the W10 per-channel provenance on selected transforms
+        AT SELECTION TIME (FILL-32(b)) -- every selection path stamps,
+        so a holder's transform later consulted through a different
+        rung can never carry a stale tag."""
+        for t in ts:
+            t.prov_tag = prov
+            t.holder_id_tag = holder
+        return ts
+
+    def _inherited_winners(self, concept: Any,
+                           context_id: Optional[int]
+                           ) -> list[Transform]:
+        """L4 (spec 7.2; abstraction draft 4.1: "prediction looks up
+        (child, context), then (parent, context), and so on, before
+        the generic fallback"): walk the alias-resolved ancestor chain
+        nearest-first; per ancestor consult the exact (A, K) per-type
+        winners first (the draft's "(parent, context)" lookup, spec
+        7.1 argmax and tie-breaks), then the ancestor's concept-
+        marginal per-type pool (REM-3 "pool per TransformType" -- the
+        child's own L1->L3 order applied at the ancestor). The NEAREST
+        ancestor holding a semantic type wins it: the most specific
+        transform the evidence supports. Transforms carry no
+        provenance weight, so FILL-22's active-holder (w_e >= 1/2)
+        test has no transform analog -- any stored transform counts as
+        held (the hierarchy.holds_own convention). Flat concepts (no
+        parent_link) return [] immediately: the carried behavior, and
+        the B-FLAT ablation's guarantee (FILL-32(a))."""
+        if concept is None or getattr(concept, "parent_link",
+                                      None) is None:
+            return []
+        concepts = getattr(self.ontology, "concepts", None) or {}
+        winners: dict[str, Transform] = {}
+        for aid in ancestors_of(self.ontology, concept.concept_id):
+            node = concepts.get(aid)
+            if node is None or not getattr(node, "transforms", None):
+                continue
+            ranked: list[Transform] = []
+            if context_id is not None:
+                exact = [t for (ctx, _tt), t in node.transforms.items()
+                         if ctx == context_id]
+                ranked.extend(self._per_type_winners(exact))
+            have = {t.transform_type for t in ranked}
+            ranked.extend(t for t in self._pool_by_type(node.transforms)
+                          if t.transform_type not in have)
+            for t in self._tag(ranked, "inherited", aid):
+                winners.setdefault(t.transform_type, t)
+        return [winners[k] for k in sorted(winners)]
+
+    def _world_prior_transform(self, stats: Any) -> Transform:
+        """spec 7.2 L5: the sculpted type-level world prior as one
+        synthetic transform (IC-P5); provenance = fallback."""
+        t = Transform(
+            transform_type=WORLD_PRIOR_TYPE,
+            presence=BetaCount(1.0, 1.0),
+            channels={k: stats[k] for k in sorted(stats)})
+        t.synthetic = True
+        t.fallback_rung = "L5"
+        return self._tag([t], "fallback")[0]
 
     def _context_weights(self, consulted: list[int]) -> dict[int, float]:
         """Normalized weights over the consulted contexts from the last
@@ -465,7 +557,8 @@ class Predictor:
                       presence=BetaCount(1.0, 1.0),
                       channels=channels)
         t.synthetic = True
-        return t
+        t.fallback_rung = "L6"
+        return self._tag([t], "fallback")[0]
 
     # -- small lookups ------------------------------------------------------
 

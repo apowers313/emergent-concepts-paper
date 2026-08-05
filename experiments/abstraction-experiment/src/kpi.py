@@ -44,6 +44,7 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 from . import analysis as an
+from . import sidecars as sc
 
 # Statistical conventions (charter 1.4 / 2.2): the ONLY bare constants.
 ALPHA = 0.05          # pre-registered one-sided significance convention
@@ -502,6 +503,13 @@ class RunBundle:
         self.ticks = int(self.config.get("ticks", 0))
         self.last_tick = an._observed_last_tick(self.events, self.truth)
         self.complete = self.last_tick >= self.ticks
+        # OBSERVED span (CV-3 / REM-8(c)): on a truncated run every
+        # windowed/quartered statistic derives from the span the run
+        # actually covered, never the configured length (the tt-s1
+        # vacuous-PASS defect). Equal to the configured length on
+        # complete runs, so complete-run scoring is unchanged.
+        self.span = (min(self.ticks, self.last_tick) if self.ticks
+                     else self.last_tick)
         self.n_windows = max((self.last_tick + WINDOW - 1) // WINDOW, 1)
         self.rng = np.random.default_rng(
             int(self.config.get("harness_seed", 0)) + 20260804)
@@ -521,8 +529,14 @@ class RunBundle:
             with open(onto_path) as f:
                 self.ontology = json.load(f)
         # --- joins ---
-        self.resolve = an._alias_resolver_tiered(self.events, "concept")
-        self.resolve_ctx = an._alias_resolver_tiered(self.events, "context")
+        # Resolvers take the ontology dump for the FILL-33 state-alias
+        # fallback (DECISION-10 devolve-to-last-child emits no event);
+        # state-only alias counts are disclosed by K11.
+        self.resolve = an._alias_resolver_tiered(self.events, "concept",
+                                                 self.ontology)
+        self.resolve_ctx = an._alias_resolver_tiered(self.events,
+                                                     "context",
+                                                     self.ontology)
         self.commits = self._join_commits()
         self.attendance = self._attendance()
         self.encounters = self._encounters()
@@ -775,9 +789,11 @@ class RunBundle:
         return "OTHER"
 
     def quarters(self) -> tuple[int, int]:
-        """(first_q_hi, final_lo) on the CONFIGURED span (carried)."""
-        return (max(self.ticks // 4, 1),
-                self.ticks - max(self.ticks // 4, 1))
+        """(first_q_hi, final_lo) on the OBSERVED span (CV-3: the
+        carried configured-span form made a truncated run's final
+        quarter empty or vacuous)."""
+        return (max(self.span // 4, 1),
+                self.span - max(self.span // 4, 1))
 
     def window_series(self, key: str) -> list[float]:
         return [w[key] for w in self.hier["windows"]]
@@ -789,7 +805,7 @@ class RunBundle:
     def count_by_quarter(self, evs: list[dict]) -> tuple[int, int, int, int]:
         q1, q4 = self.quarters()
         t_e = q1
-        t_l = max(self.ticks - q4, 1)
+        t_l = max(self.span - q4, 1)
         n_e = sum(1 for e in evs if e.get("tick", 0) <= q1)
         n_l = sum(1 for e in evs if e.get("tick", 0) > q4)
         return n_e, t_e, n_l, t_l
@@ -1413,9 +1429,9 @@ def k4_no_explosion(bundle: RunBundle, ctx: dict) -> dict:
     # individuals of familiar kinds keep arriving.
     late_arrivals = sum(
         1 for o, t in ind_first.items()
-        if t > bundle.ticks // 2
+        if t > bundle.span // 2
         and bundle.familiar["kind"].get(
-            bundle.attendance["kind_of"][o], bundle.ticks + 1) < t)
+            bundle.attendance["kind_of"][o], bundle.span + 1) < t)
     roots = bundle.window_series("n_roots")
     if late_arrivals == 0:
         clauses.append(_clause("iii", UNDERPOWERED,
@@ -1462,7 +1478,7 @@ def k5_individual_purity(bundle: RunBundle, ctx: dict) -> dict:
         if t and (ev["tick"], t["object_id"]) in re_first \
                 and t["object_id"] in fam:
             nov_re.append(ev)
-    halves_mid = bundle.ticks // 2
+    halves_mid = bundle.span // 2
     n_e = sum(1 for e in nov_re if e["tick"] <= halves_mid)
     n_l = len(nov_re) - n_e
     if n_e + n_l == 0:
@@ -1473,7 +1489,7 @@ def k5_individual_purity(bundle: RunBundle, ctx: dict) -> dict:
             "firsts".format(n_re)))
     else:
         r = poisson_rate_falls(n_e, halves_mid, n_l,
-                               bundle.ticks - halves_mid)
+                               max(bundle.span - halves_mid, 1))
         clauses.append(_clause("i", r["verdict"],
                                "re-encounter novelty wins: " + r["detail"]))
     # (ii) L-IND rate vs D-PERM chance + not declining.
@@ -1926,21 +1942,78 @@ def _node_object_map(bundle: RunBundle) -> dict[int, str]:
             for nid, g in bundle.grain.items()}
 
 
+class PairOracle:
+    """W8 pair oracle (charter Section 7; REM-6; ledger REM6-FILL-1):
+    thin wrapper over pair_oracle.json. Pair verdicts are the PURE
+    sidecars.py functions over the emitted per-object generative laws
+    (auditor-recomputable from the file alone; charter 2.4); results
+    memoized per bundle."""
+
+    def __init__(self, data: dict) -> None:
+        self.objects: dict = data.get("objects", {})
+        self.sigma_f: dict = data.get("sigma_f", {})
+        self.band: float = float(data.get("band_noise_units",
+                                          sc.BAND_NOISE_UNITS))
+        self.lineage_pairs: list = data.get("lineage_pairs", [])
+        self._cls: dict[tuple[str, str], str] = {}
+        self._div: dict[tuple[str, str], list[str]] = {}
+
+    def has(self, obj: Optional[str]) -> bool:
+        return obj is not None and obj in self.objects
+
+    def pair_class(self, oa: str, ob: str) -> str:
+        key = (oa, ob) if oa <= ob else (ob, oa)
+        if key not in self._cls:
+            self._cls[key] = sc.oracle_pair_class(
+                self.objects, self.sigma_f, oa, ob, self.band)
+        return self._cls[key]
+
+    def pair_divergent(self, oa: str, ob: str) -> list[str]:
+        key = (oa, ob) if oa <= ob else (ob, oa)
+        if key not in self._div:
+            self._div[key] = sc.pair_divergent_channels(
+                self.objects, self.sigma_f, oa, ob, self.band)
+        return self._div[key]
+
+    def object_divergent(self, obj: str) -> set[str]:
+        """Override ground truth (K12): channels where the object's
+        law separates >= band from its leave-one-out kind template."""
+        return set(self.objects.get(obj, {}).get(
+            "divergent_vs_kind", {}))
+
+    def onset(self, oa: str, ob: str) -> int:
+        return max(self.objects.get(oa, {}).get("first_tick", 0),
+                   self.objects.get(ob, {}).get("first_tick", 0))
+
+
+def _oracle(bundle: RunBundle) -> Optional[PairOracle]:
+    """The bundle's W8 oracle, built lazily; None when the sidecar is
+    absent (pre-REM-6 artifacts) -- clauses then report NOT-EXERCISED."""
+    cached = getattr(bundle, "_pair_oracle_cache", "unset")
+    if cached == "unset":
+        data = bundle.sidecars.get("pair_oracle")
+        cached = (PairOracle(data)
+                  if isinstance(data, dict) and data.get("objects")
+                  else None)
+        bundle._pair_oracle_cache = cached
+    return cached
+
+
 def _pair_class(bundle: RunBundle, a: int, b: int) -> str:
     """Ground-truth pair class (G5): SAME-OBJECT / SAME-KIND-above /
-    SAME-KIND-sub / UNRELATED, from the W8 pair oracle where present,
-    else derivable SAME-OBJECT vs kind identity from commits."""
+    SAME-KIND-sub / UNRELATED, from the W8 pair oracle where present
+    (SAME-OBJECT includes kind-preserving lineage equivalence: molt /
+    respawn successors are one generative law), else derivable
+    SAME-OBJECT vs kind identity from commits."""
     nom = _node_object_map(bundle)
     oa, ob = nom.get(a), nom.get(b)
     if oa is None or ob is None:
         return "UNKNOWN"
     if oa == ob:
         return "SAME-OBJECT"
-    oracle = bundle.sidecars["pair_oracle"]
-    if oracle:
-        for rec in oracle:
-            if {rec["a_object"], rec["b_object"]} == {oa, ob}:
-                return rec["pair_class"]
+    orc = _oracle(bundle)
+    if orc is not None and orc.has(oa) and orc.has(ob):
+        return orc.pair_class(oa, ob)
     ka = bundle.attendance["kind_of"].get(oa)
     kb = bundle.attendance["kind_of"].get(ob)
     if ka is not None and ka == kb:
@@ -1983,7 +2056,7 @@ def stationary_lo(bundle: RunBundle) -> Optional[int]:
     tc = _t_conv(bundle)
     if tc is None:
         return None
-    return max(tc, bundle.ticks // 2)
+    return max(tc, bundle.span // 2)
 
 
 # =========================================================================
@@ -2173,6 +2246,12 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
             ch = _bare(ev.get("channel", ""))
             for c in ev.get("overrides_founded", []):
                 sanctioned.add((bundle.resolve(c), ch))
+            # D-5 forensics fix (FILL-29 amendment): apply_channel_hoist
+            # FOUNDS the parent's own edge for the hoisted channel
+            # (merge.py, AMD 7.1 re-hoist) -- a journaled origin the
+            # enumeration omitted; the wave-1 tt-s2 "unlawful" states
+            # (27/27) were exactly these parents.
+            sanctioned.add((bundle.resolve(ev["parent_id"]), ch))
     unlawful = 0
     checked = 0
     prov_lawful = 0
@@ -2214,12 +2293,18 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
                         unlawful += 1
                     else:
                         prov_lawful += 1
+    n_state_alias = getattr(bundle.resolve, "state_only_aliases", 0)
     clauses = [_clause("i", PASS if unlawful == 0 else FAIL,
                        "T1 invariant: {} unlawful multi-holder states "
                        "({} multi-holder lineage-channels audited; {} "
                        "multi-top states provenance-lawful, every top "
                        "tracing to a FILL-29 sanctioned journaled "
-                       "origin)".format(unlawful, checked, prov_lawful))]
+                       "origin; alias resolution used {} STATE-ONLY "
+                       "aliases -- DECISION-10 devolve-to-last-child "
+                       "folds merge.apply_dissolution records in "
+                       "ontology state without an event, FILL-33)"
+                       .format(unlawful, checked, prov_lawful,
+                               n_state_alias))]
     probes = bundle.events_of("invariant_probe")
     if probes:
         bad = sum(1 for p in probes if not p.get("ok", True))
@@ -2232,6 +2317,11 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
     return _kpi_result("K11", clauses)
 
 
+def _bare_channel(chn: str) -> str:
+    """Event channel key ('f:<type>') -> registry channel name."""
+    return chn.split(":", 1)[1] if ":" in chn else chn
+
+
 def k12_override_fidelity(bundle: RunBundle, ctx: dict) -> dict:
     births = [e for e in bundle.events_of("override_born")
               if e.get("tier", "concept") == "concept"]
@@ -2240,45 +2330,52 @@ def k12_override_fidelity(bundle: RunBundle, ctx: dict) -> dict:
     if not births:
         return _kpi_result("K12", [_clause(
             "*", NOT_EXERCISED, "no override births logged")])
-    oracle = bundle.sidecars["pair_oracle"]
-    if not oracle:
+    orc = _oracle(bundle)
+    if orc is None:
         return _kpi_result("K12", [_ne(
-            "i", "W8 pair oracle (per-object divergent channels)")])
-    div_of: dict[str, set[str]] = {}
-    for rec in oracle:
-        for obj in (rec["a_object"], rec["b_object"]):
-            div_of.setdefault(obj, set()).update(
-                rec.get("divergent_channels", []))
+            "i", "W8 pair oracle (per-object divergent channels, "
+            "REM6-FILL-1)")])
     nom = _node_object_map(bundle)
-    live: dict[tuple[int, str], bool] = {}
-    for e in births:
-        live[(bundle.resolve(e["child_id"]), e["channel"])] = True
-    for e in retired:
-        live[(bundle.resolve(e["child_id"]), e["channel"])] = False
-    tp = fp = 0
-    fn = 0
-    per_child: dict[int, set[str]] = {}
-    for (cid, chn), alive in live.items():
-        if alive:
-            per_child.setdefault(cid, set()).add(chn)
-    all_channels = sorted(bundle.sigma)
-    for cid, chans in per_child.items():
-        obj = nom.get(cid)
-        gt = {c for c in div_of.get(obj, set())}
-        tp += len(chans & gt)
-        fp += len(chans - gt)
-        fn += len(gt - chans)
-    n_pred = tp + fp
-    n_true = tp + fn
+
+    def live_sets(up_to: Optional[int] = None) -> dict[int, set[str]]:
+        """Live override channel sets per child from the event stream
+        (bare channel names), optionally truncated at a tick."""
+        state: dict[tuple[int, str], bool] = {}
+        for e in births:
+            if up_to is None or e["tick"] <= up_to:
+                state[(bundle.resolve(e["child_id"]),
+                       _bare_channel(e["channel"]))] = True
+        for e in retired:
+            if up_to is None or e["tick"] <= up_to:
+                state[(bundle.resolve(e["child_id"]),
+                       _bare_channel(e["channel"]))] = False
+        out: dict[int, set[str]] = {}
+        for (cid, chn), alive in state.items():
+            if alive:
+                out.setdefault(cid, set()).add(chn)
+        return out
+
+    def pr(per_child: dict[int, set[str]]) -> tuple[int, int, int]:
+        tp = fp = fn = 0
+        for cid, chans in per_child.items():
+            gt = orc.object_divergent(nom.get(cid, ""))
+            tp += len(chans & gt)
+            fp += len(chans - gt)
+            fn += len(gt - chans)
+        return tp, fp, fn
+
+    per_child = live_sets()
+    tp, fp, fn = pr(per_child)
+    n_pred, n_true = tp + fp, tp + fn
     precision = tp / float(n_pred) if n_pred else None
     recall = tp / float(n_true) if n_true else None
     # cardinality-matched random-channel permutation baseline.
+    all_channels = sorted(bundle.sigma)
     draws = []
     for _ in range(N_DRAWS):
         htp = 0
         for cid, chans in per_child.items():
-            obj = nom.get(cid)
-            gt = div_of.get(obj, set())
+            gt = orc.object_divergent(nom.get(cid, ""))
             pick = bundle.rng.choice(len(all_channels),
                                      size=min(len(chans),
                                               len(all_channels)),
@@ -2293,13 +2390,28 @@ def k12_override_fidelity(bundle: RunBundle, ctx: dict) -> dict:
         clauses.append(_clause(
             "i", PASS if precision > p95 else FAIL,
             "override precision {:.3f} vs permutation 95th pct {:.3f} "
-            "(recall {} on resolvable channels)".format(
-                precision, p95, an._fmt(recall))))
-    # trends (ii)/(iii): windowed recall non-decreasing, precision no
-    # negative trend -- computed on cumulative birth sets per window.
-    clauses.append(_clause("ii", NOT_EXERCISED,
-                           "windowed override-set trend needs "
-                           "per-window dump grain (wave level)"))
+            "(recall {} on resolvable channels; {} live overrides / "
+            "{} GT channels)".format(precision, p95, an._fmt(recall),
+                                     n_pred, n_true)))
+    # (ii) trends: windowed recall non-declining, precision non-
+    # declining -- cumulative birth/retire replay per window boundary
+    # (REM6-FILL-1 realization: the event stream IS the window dump).
+    rec_series, prec_series = [], []
+    for w in range(bundle.n_windows):
+        pc_w = live_sets(up_to=(w + 1) * WINDOW)
+        tpw, fpw, fnw = pr(pc_w)
+        rec_series.append(tpw / float(tpw + fnw)
+                          if tpw + fnw else None)
+        prec_series.append(tpw / float(tpw + fpw)
+                           if tpw + fpw else None)
+    r_rec = mann_kendall(rec_series, "decreasing", mode="forbid")
+    r_prec = mann_kendall(prec_series, "decreasing", mode="forbid")
+    clauses.append(_clause(
+        "ii", r_rec["verdict"], "windowed recall must not decline: "
+        + r_rec["detail"]))
+    clauses.append(_clause(
+        "iii", r_prec["verdict"],
+        "windowed precision must not decline: " + r_prec["detail"]))
     return _kpi_result("K12", clauses)
 
 
@@ -2396,13 +2508,50 @@ def k14_consolidation(bundle: RunBundle, ctx: dict) -> dict:
             if n_ev:
                 latencies.append(n_ev / float(clock))
             ages.append(e["tick"])
-    # (i) completion for ALL nominated true-duplicate pairs.
+    # (i) completion for ALL nominated true-duplicate pairs, with the
+    # G7 evidence-supply audit on every exception (CV-2 / REM-8(d);
+    # charter F-7 + 2.5: an UN-AUDITED starvation excuse is a FAIL,
+    # an AUDITED one reports UNDERPOWERED -- never PASS). The audit is
+    # WORLD-side (learner-independent, so a build that starves its own
+    # monitors cannot buy the excuse): supply for a SAME-OBJECT pair =
+    # the shared object's ground-truth attended ticks after nomination
+    # (upper bound on deduplicated per-channel scoreable events,
+    # FILL-10(c) proxy family), judged against the frozen derived
+    # per-channel certification clock (F-8; FILL-25).
     n_done = sum(completed)
+    nom_obj = _node_object_map(bundle)
+    n_starved = n_unexcused = 0
+    min_unexcused_supply = None
+    for (e, a, b), done in zip(dup_pairs, completed):
+        if done:
+            continue
+        obj = nom_obj.get(a) or nom_obj.get(b)
+        ticks_of = bundle.attendance["ticks_of"].get(obj, [])
+        supply = sum(1 for t in ticks_of if t > e["tick"])
+        if supply < clock:
+            n_starved += 1
+        else:
+            n_unexcused += 1
+            if (min_unexcused_supply is None
+                    or supply < min_unexcused_supply):
+                min_unexcused_supply = supply
+    if n_done == len(completed):
+        v_i = PASS
+    elif n_unexcused > 0:
+        v_i = FAIL
+    else:
+        v_i = UNDERPOWERED
     clauses.append(_clause(
-        "i", PASS if all(completed) else FAIL,
+        "i", v_i,
         "completion {}/{} nominated true-duplicate pairs (SM-22 "
-        "reversible absorbs count; starvation exceptions need the G7 "
-        "audit at wave level)".format(n_done, len(completed))))
+        "reversible absorbs count); G7 audit of the {} exceptions: "
+        "{} starved (world supply since nomination < derived clock "
+        "{} events -- audited exception, extend run/world per F-7), "
+        "{} UNEXCUSED (supply >= clock{})".format(
+            n_done, len(completed), len(completed) - n_done,
+            n_starved, clock, n_unexcused,
+            "; min unexcused supply {}".format(min_unexcused_supply)
+            if min_unexcused_supply is not None else "")))
     # (ii) latency ratio to the frozen derived clock (T5).
     if latencies:
         n_over = sum(1 for r in latencies if r > 1.0)
@@ -2441,10 +2590,9 @@ def k15_no_subkind_merge(bundle: RunBundle, ctx: dict) -> dict:
     if not noms:
         return _kpi_result("K15", [_clause(
             "*", NOT_EXERCISED, "no pair nominations logged")])
-    oracle = bundle.sidecars["pair_oracle"]
-    if not oracle:
+    if _oracle(bundle) is None:
         return _kpi_result("K15", [_ne(
-            "i", "W8 pair oracle (above-band flags)")])
+            "i", "W8 pair oracle (above-band flags, REM6-FILL-1)")])
     spawn = _spawn_invariant(bundle)
     clauses = []
     above, destructive, closures_of = [], 0, {}
@@ -2797,7 +2945,7 @@ def k19_cost(bundle: RunBundle, ctx: dict) -> dict:
         if lo is None:
             clauses.append(_clause("iii", FAIL, "no stationary window"))
         else:
-            n_skip = max(int(len(secs) * (lo / float(bundle.ticks))), 0)
+            n_skip = max(int(len(secs) * (lo / float(bundle.span))), 0)
             r = slope_ci_contains_zero(secs[n_skip:])
             clauses.append(_clause(
                 "iii", r["verdict"],
@@ -2847,8 +2995,9 @@ def k20_convergence(bundle: RunBundle, ctx: dict) -> dict:
                                "no stationary structure regime found"))
     else:
         clauses.append(_clause(
-            "i", PASS if tc <= bundle.ticks // 2 else FAIL,
-            "T_conv = {} (T/2 = {})".format(tc, bundle.ticks // 2)))
+            "i", PASS if tc <= bundle.span // 2 else FAIL,
+            "T_conv = {} (T/2 = {}, observed span)".format(
+                tc, bundle.span // 2)))
     # (ii) stationary slopes world-explained; transform count IN SCOPE
     # (the T-1 closure test).
     lo = stationary_lo(bundle)
@@ -3140,7 +3289,7 @@ def k23_prediction(bundle: RunBundle, ctx: dict) -> dict:
     # emission coverage per channel per quarter (T-F guard).
     cov: dict[str, list[int]] = {}
     for ev in bundle.events_of("prediction_emitted"):
-        q = min(3, 4 * max(ev["tick"] - 1, 0) // max(bundle.ticks, 1))
+        q = min(3, 4 * max(ev["tick"] - 1, 0) // max(bundle.span, 1))
         for chn in ev.get("channels", []):
             cov.setdefault(chn["type"], [0, 0, 0, 0])[q] += 1
     dead = [c for c in moving
@@ -3221,10 +3370,22 @@ def k23_prediction(bundle: RunBundle, ctx: dict) -> dict:
             "iii-inherited-vs-bapp", PRECONDITION_EMPTY,
             "no inherited-provenance emissions (routed to K7)"))
     # (iv) length robustness: the clauses above ARE the final quarter;
-    # >= 100k runs carry the escalation flag at wave level.
-    if bundle.ticks >= 100000:
+    # >= 100k runs carry the escalation flag at wave level. CV-3 fix
+    # (REM-8(c)): judged on the OBSERVED span, never the configured
+    # length -- the wave-1 tt-s1 defect was a PASS here on a run
+    # truncated at 30429 of 100000. A run REGISTERED at >= 100k that
+    # did not observe >= 100k reports the clause UNOBSERVED (realized
+    # as UNDERPOWERED, charter 2.1 vocabulary: never PASS, never FAIL).
+    if bundle.span >= 100000:
         clauses.append(_clause("iv", PASS, "scored on the final "
-                               "quarter of a >= 100k run"))
+                               "quarter of a >= 100k OBSERVED span"))
+    elif bundle.ticks >= 100000:
+        clauses.append(_clause(
+            "iv", UNDERPOWERED,
+            "UNOBSERVED: configured for {} ticks but truncated at {} "
+            "-- the >= 100k length-robustness clause was not observed "
+            "(re-register per CV-5/REM-8(b))".format(
+                bundle.ticks, bundle.last_tick)))
     return _kpi_result("K23", clauses)
 
 
@@ -3706,7 +3867,7 @@ def k28_composite(bundle: RunBundle, ctx: dict,
     adequacy = []
     lo = stationary_lo(bundle)
     if lo is not None:
-        span = bundle.ticks - lo
+        span = bundle.span - lo
         regime = bundle.sidecars["regime"]
         if regime:
             per = {}
@@ -3732,7 +3893,7 @@ def k28_composite(bundle: RunBundle, ctx: dict,
                              span >= 20 * med))
     failed_adq = [n for n, ok in adequacy if not ok]
     all_stable = all(v == PASS for v in vs.values()) and len(vs) == 4
-    if tc is None or tc > bundle.ticks // 2:
+    if tc is None or tc > bundle.span // 2:
         clauses.append(_clause("stable", FAIL,
                                "T_conv {} (must exist and be <= T/2)"
                                .format(tc)))

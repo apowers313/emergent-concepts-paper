@@ -1130,9 +1130,12 @@ class Predictor:
         by larger a+b then recency (spec 7.1); returns (transform or
         None, rung in L1..L6): L1 exact (C,K) most-refined-first, L2
         context-marginal, L3 concept-marginal pool, L4 parent inheritance
-        (structurally empty until reification, IC-13), L5 sculpted
-        type-level world prior, L6 persistence (identity deltas)
-        (spec 7.2)."""
+        (nearest ancestor first, provenance-tagged; FILL-32 -- the
+        wave-1 stub "empty until reification" was the D-2 defect), L5
+        sculpted type-level world prior, L6 persistence (identity
+        deltas) (spec 7.2). Totality is PER CHANNEL (FILL-33): emit()
+        completes uncovered value-carrying channels from the rungs
+        below the primary."""
         ...
 
     def emit(self, track: Track, context_id: Optional[int],
@@ -2055,6 +2058,15 @@ class TenureBirthMonitor:
 # 22. New event records (KPI W10; arch 3.1 extension). Structural
 #     events carry tier ("concept" | "context") -- analysis keys alias
 #     maps by (tier, id), never by bare id (the BUG-11 lesson).
+#
+#     W10 ACTION PROVENANCE (REM-6 / ledger REM6-FILL-2; charter C3(a)):
+#     reversal-capable structural events additionally carry evidence_n
+#     -- the guarded boundary's OWN deduplicated evidence count at
+#     fire, the exact quantity the fresh-evidence rule consulted
+#     (placement: the record basis, INT-FILL-2; overrides: the
+#     accumulator's observed increments; membership: the child's
+#     record basis; dissolution: the child's record-store size, the
+#     K16(iv) zero-evidence T1 probe). Pure logging: nothing reads it.
 # =========================================================================
 
 
@@ -2086,6 +2098,7 @@ class DevolveEvent(EventRecord):
     parent_id: int = 0
     channel: str = ""
     receiving_children: list[int] = field(default_factory=list)
+    evidence_n: Optional[int] = None   # W10 action provenance (REM6-FILL-2)
 
 
 @dataclass
@@ -2101,6 +2114,7 @@ class ChannelHoisted(EventRecord):
     p_c: float = 0.0
     eta_c: float = 0.0
     overrides_founded: list[int] = field(default_factory=list)
+    evidence_n: Optional[int] = None   # W10 action provenance (REM6-FILL-2)
 
 
 @dataclass
@@ -2113,6 +2127,7 @@ class AdoptionEvent(EventRecord):
     child_id: int = 0
     s_adopt: float = 0.0
     s_sep: float = 0.0
+    evidence_n: Optional[int] = None   # W10 action provenance (REM6-FILL-2)
 
 
 @dataclass
@@ -2125,6 +2140,7 @@ class EvictionEvent(EventRecord):
     child_id: int = 0
     m_i: float = 0.0
     eta_evict: float = 0.0
+    evidence_n: Optional[int] = None   # W10 action provenance (REM6-FILL-2)
 
 
 @dataclass
@@ -2137,6 +2153,7 @@ class DissolutionEvent(EventRecord):
     parent_id: int = 0
     child_id: int = 0
     certificate_pair: tuple[int, int] = (0, 0)
+    evidence_n: Optional[int] = None   # W10: record store at fire (K16 iv)
 
 
 @dataclass
@@ -2149,6 +2166,7 @@ class OverrideBorn(EventRecord):
     channel: str = ""
     w_over: float = 0.0
     eta_c: float = 0.0
+    evidence_n: Optional[int] = None   # W10 action provenance (REM6-FILL-2)
 
 
 @dataclass
@@ -2161,6 +2179,7 @@ class OverrideRetired(EventRecord):
     child_id: int = 0
     channel: str = ""
     w_over: float = 0.0
+    evidence_n: Optional[int] = None   # W10 action provenance (REM6-FILL-2)
 
 
 @dataclass

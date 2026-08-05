@@ -109,6 +109,24 @@ class Journal:
         self._shadow_signs: dict[int, list[int]] = {}
         # Diagnostics (see module docstring).
         self.approx_ng_rollbacks: int = 0
+        # REM-5(b) committed-view index (wave-1 D-4 base-scan
+        # regression): committed_view was a linear scan over ALL
+        # journal entries per call, and it is called once per bound
+        # token per tick (monitor feeds) and once per live concept at
+        # every chain start (FrozenContextView) -- measured 56% of
+        # wall time on the OW b-flat profile (runs/rem5-profile-ow-
+        # bflat-t2000-s1). The index maintains exactly the quantities
+        # committed_view derives -- earliest pre-state per (structure,
+        # key) ("first pre wins", chronological) and the created-
+        # structure set -- incrementally on record_edge/record_created
+        # (setdefault = first wins). Entry REMOVAL (_drop_chain,
+        # rollback_chain_keys) can promote a later entry to earliest,
+        # so removals mark the index dirty and the next read rebuilds
+        # it from _entries in chronological order: value-identical to
+        # the scan by construction, pure performance.
+        self._pre_index: dict[int, dict[Any, Any]] = {}
+        self._created_set: set[int] = set()
+        self._index_dirty: bool = False
 
     # -- recording (dumb appends) ----------------------------------------
 
@@ -126,6 +144,9 @@ class Journal:
             "post": _snapshot(target, kind),
             "observed": observed,
         })
+        if not self._index_dirty:
+            self._pre_index.setdefault(structure_id, {}).setdefault(
+                key, pre_state)
 
     def record_ledger_event(self, chain_id: int, structure_id: int,
                             context_id: Optional[int]) -> None:
@@ -133,6 +154,18 @@ class Journal:
 
     def record_created(self, chain_id: int, structure_id: int) -> None:
         self._created.append((chain_id, structure_id))
+        if not self._index_dirty:
+            self._created_set.add(structure_id)
+
+    def _rebuild_index(self) -> None:
+        """Rebuild the committed-view index from _entries/_created in
+        chronological order (first pre wins) after entry removal."""
+        self._pre_index = {}
+        for entry in self._entries:
+            self._pre_index.setdefault(entry["structure"], {}).setdefault(
+                entry["key"], entry["pre"])
+        self._created_set = {sid for _, sid in self._created}
+        self._index_dirty = False
 
     def record_shadow_sign(self, chain_id: int, sign: int) -> None:
         """Per-event shadow-vs-null sign, consumed by terminal-wealth
@@ -151,14 +184,12 @@ class Journal:
         this episode and has NO committed state at all. Keys absent from
         "pre" were untouched this episode: their live state IS committed.
         """
-        pre: dict[Any, Any] = {}
-        for entry in self._entries:  # chronological: first pre wins
-            if entry["structure"] != structure_id:
-                continue
-            if entry["key"] not in pre:
-                pre[entry["key"]] = entry["pre"]
-        created = any(sid == structure_id for _, sid in self._created)
-        return {"created": created, "pre": pre}
+        if self._index_dirty:
+            self._rebuild_index()
+        # Copy: callers treat the mapping as their own snapshot; the
+        # index itself keeps accumulating entries after this call.
+        pre = dict(self._pre_index.get(structure_id, {}))
+        return {"created": structure_id in self._created_set, "pre": pre}
 
     def pending_ledger_events(
             self, chain_id: Optional[int] = None
@@ -259,6 +290,7 @@ class Journal:
             return structure_id is not None and e["structure"] != structure_id
 
         self._entries = [e for e in self._entries if keep_entry(e)]
+        self._index_dirty = True  # removal can promote a later pre
         self._ledger_events = [
             ev for ev in self._ledger_events
             if ev[0] != chain_id
@@ -305,6 +337,7 @@ class Journal:
             self._restore_entry(entry)
         drop = set(map(id, selected))
         self._entries = [e for e in self._entries if id(e) not in drop]
+        self._index_dirty = True  # removal can promote a later pre
 
     def commit_episode(self, gating: dict[int, bool]) -> None:
         """Commit all overlays under final interpretations (spec E7, 9).
@@ -325,3 +358,6 @@ class Journal:
         self._ledger_events = []
         self._created = []
         self._shadow_signs = {}
+        self._pre_index = {}
+        self._created_set = set()
+        self._index_dirty = False

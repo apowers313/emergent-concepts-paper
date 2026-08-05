@@ -1,6 +1,6 @@
 """sidecars: harness-side ground-truth sidecar writers (KPI charter
-Section 7 items W1, W2(a/b), W3, W4; interfaces.py Section 23; arch
-Section 1 IMPL-5).
+Section 7 items W1, W2(a/b), W3, W4, W8; interfaces.py Section 23; arch
+Section 1 IMPL-5; REM-6 instrument fix, audits/wave1-evaluation.md).
 
 PURE LOGGING, by construction: this module reads GymScene ground truth,
 the shuffled TokenTruth records, and the gyms' generative constant
@@ -323,6 +323,149 @@ def _kind_of_oid(base: str, oid: str) -> str:
 
 
 # =========================================================================
+# W8 PAIR ORACLE (charter Section 7 item W8; REM-6; ledger REM6-FILL-1).
+#
+# Ground truth for K12 / K15 / K16 / K17: per-object generative channel
+# LAWS (mean, per-tick jitter, n -- accumulated from the noiseless
+# true_state stream, so the derivation is uniform across all four
+# worlds and any variant), SAME-OBJECT lineage equivalence (union of
+# kind-preserving lineage successions -- the same rule the W1 novelty
+# log uses for duplicate-respawn), the true group chain (sublabel /
+# kind / super-kind from the generative id scheme and tables), and
+# per-object divergent-channel sets vs the object's kind template
+# (override ground truth + vacuousness flags).
+#
+# BAND CONVENTION (REM6-FILL-1): a channel separates a pair ABOVE BAND iff
+# its FILL-10(d) separation |mean_a - mean_b| /
+# sqrt(sigma_f^2 + jitter_a^2/2 + jitter_b^2/2) is >= 1.0 -- one
+# per-observation noise unit, the unit itself, not a tuned value; the
+# same shared/divergent split the W2 hierarchy templates already use.
+#
+# The classification is a PURE function of the emitted per-object laws
+# (kpi.py imports these functions), so every pair verdict is
+# recomputable by an independent auditor from pair_oracle.json alone
+# and no combinatorial pair enumeration is ever written.
+# =========================================================================
+
+
+BAND_NOISE_UNITS = 1.0     # REM6-FILL-1: the per-observation noise unit
+
+_ORACLE_CONVENTION = (
+    "REM6-FILL-1 (REM-6/W8): per-object laws from the noiseless true_state "
+    "stream (mean, per-tick jitter sd, n per registry channel); "
+    "SAME-OBJECT = same id or same kind-preserving lineage root; "
+    "same-group pairs (shared sublabel/kind/super-kind in group_chain) "
+    "are SAME-KIND-DISTINCT-above-band iff any common channel's "
+    "FILL-10(d) separation >= band_noise_units, else sub-band; "
+    "disjoint groups are UNRELATED. divergent_vs_kind = channels where "
+    "the object separates >= band from its leave-one-out kind template "
+    "(template mean = mean of the other members' means, template "
+    "jitter^2 = mean of their jitter^2 + variance of their means; "
+    "lineage-equivalent members excluded from 'others'); "
+    "vacuous_vs_kind = empty divergent_vs_kind. Pair onset tick = "
+    "max(first_tick); lineage_pairs carry succession onset ticks.")
+
+
+def law_separation(law_a: dict, law_b: dict, sigma_f: float) -> float:
+    """FILL-10(d) separation in noise units between two channel laws
+    {'mean': m, 'jitter': j}."""
+    return _sep(law_a["mean"], law_b["mean"], sigma_f,
+                law_a.get("jitter", 0.0), law_b.get("jitter", 0.0))
+
+
+def pair_separations(objects: dict, sigma_f: dict,
+                     oa: str, ob: str) -> dict[str, float]:
+    """Per-channel separations between two objects' laws (channels
+    both exercise and the registry prices)."""
+    ca = objects[oa].get("channels", {})
+    cb = objects[ob].get("channels", {})
+    out: dict[str, float] = {}
+    for ch in sorted(set(ca) & set(cb)):
+        sf = sigma_f.get(ch)
+        if sf is None or sf <= 0.0:
+            continue
+        out[ch] = law_separation(ca[ch], cb[ch], sf)
+    return out
+
+
+def _lineage_root_of(objects: dict, oid: str) -> str:
+    return objects.get(oid, {}).get("lineage_root", oid)
+
+
+def oracle_pair_class(objects: dict, sigma_f: dict, oa: str, ob: str,
+                      band: float = BAND_NOISE_UNITS) -> str:
+    """W8 pair classification: SAME-OBJECT /
+    SAME-KIND-DISTINCT-above-band / SAME-KIND-DISTINCT-sub-band /
+    UNRELATED (charter Section 7 W8 vocabulary)."""
+    if oa == ob or _lineage_root_of(objects, oa) \
+            == _lineage_root_of(objects, ob):
+        return "SAME-OBJECT"
+    ga = set(objects.get(oa, {}).get("group_chain", []))
+    gb = set(objects.get(ob, {}).get("group_chain", []))
+    if ga & gb:
+        seps = pair_separations(objects, sigma_f, oa, ob)
+        if any(s >= band for s in seps.values()):
+            return "SAME-KIND-DISTINCT-above-band"
+        return "SAME-KIND-DISTINCT-sub-band"
+    return "UNRELATED"
+
+
+def pair_divergent_channels(objects: dict, sigma_f: dict,
+                            oa: str, ob: str,
+                            band: float = BAND_NOISE_UNITS) -> list[str]:
+    """Channels separating the pair above band ([] for SAME-OBJECT
+    equivalents: one generative law)."""
+    if oa == ob or _lineage_root_of(objects, oa) \
+            == _lineage_root_of(objects, ob):
+        return []
+    seps = pair_separations(objects, sigma_f, oa, ob)
+    return sorted(ch for ch, s in seps.items() if s >= band)
+
+
+def kind_divergence(objects: dict, sigma_f: dict,
+                    band: float = BAND_NOISE_UNITS) -> None:
+    """Fill divergent_vs_kind + vacuous_vs_kind on every object record
+    (override ground truth for K12; vacuousness flags for K16): the
+    object's law vs the leave-one-out template of its kind's OTHER
+    members (lineage-equivalents excluded -- they share the object's
+    own law and would dilute the template toward it). Objects whose
+    kind has no other member carry an empty set (no individual-vs-kind
+    distinction exists to diverge from) and vacuous True."""
+    by_kind: dict[str, list[str]] = {}
+    for oid, rec in objects.items():
+        if rec.get("kind"):
+            by_kind.setdefault(rec["kind"], []).append(oid)
+    for oid, rec in objects.items():
+        div: dict[str, float] = {}
+        others = [o for o in by_kind.get(rec.get("kind") or "", [])
+                  if _lineage_root_of(objects, o)
+                  != _lineage_root_of(objects, oid)]
+        own = rec.get("channels", {})
+        for ch, law in sorted(own.items()):
+            sf = sigma_f.get(ch)
+            if sf is None or sf <= 0.0:
+                continue
+            means, jit2 = [], []
+            for o in others:
+                ol = objects[o].get("channels", {}).get(ch)
+                if ol is not None:
+                    means.append(ol["mean"])
+                    jit2.append(ol.get("jitter", 0.0) ** 2)
+            if not means:
+                continue
+            m_tpl = sum(means) / len(means)
+            var_tpl = (sum((m - m_tpl) ** 2 for m in means)
+                       / len(means))
+            tpl = {"mean": m_tpl,
+                   "jitter": math.sqrt(sum(jit2) / len(jit2) + var_tpl)}
+            s = law_separation(law, tpl, sf)
+            if s >= band:
+                div[ch] = round(s, 3)
+        rec["divergent_vs_kind"] = div
+        rec["vacuous_vs_kind"] = not div
+
+
+# =========================================================================
 # The per-run writer
 # =========================================================================
 
@@ -334,6 +477,7 @@ class SidecarWriter:
     def __init__(self, run_dir: str, gym_name: str, gym: Any) -> None:
         self._base = _base_gym(gym_name)
         self._gym = gym
+        self._run_dir = run_dir
         with open(os.path.join(run_dir, "hierarchy_truth.json"),
                   "w") as f:
             json.dump(dataclasses.asdict(hierarchy_truth(gym_name)),
@@ -350,6 +494,31 @@ class SidecarWriter:
         self._situation_prev: Optional[str] = None
         self._spell_counts: dict[str, int] = {}
         self._instance: str = ""
+        # W8 pair-oracle accumulation (REM6-FILL-1): per-object channel
+        # laws from the noiseless true_state stream; the registry
+        # prices the channels (pure constant tables, no RNG).
+        self._sigma_f: dict[str, float] = {
+            s.name: s.sigma_f for s in gym.extractor_registry()}
+        self._law: dict[str, dict[str, list]] = {}   # oid -> ch -> [n, mean, M2]
+        self._first_tick: dict[str, int] = {}
+        self._oid_kind: dict[str, Optional[str]] = {}
+        self._lineage_root: dict[str, str] = {}
+        self._lineage_pairs: list[dict] = []
+
+    # -- W8 oracle helpers -------------------------------------------------
+
+    def _true_kind(self, oid: str) -> Optional[str]:
+        """Ground-truth kind of a live object id (read-only). Prefix
+        worlds carry the kind in the id scheme; ObjectWorld ids are
+        opaque, so the kind is read from the gym's live object list
+        (harness-side ground truth, the same authority truth.jsonl
+        quotes)."""
+        if self._base != "objectworld":
+            return _kind_of_oid(self._base, oid)
+        for o in getattr(self._gym, "objects", []):
+            if o.oid == oid:
+                return o.kind
+        return None
 
     # -- per-gym situation / regime derivations ---------------------------
 
@@ -457,6 +626,33 @@ class SidecarWriter:
                 tick=learner_tick, object_id=oid, kind=kind,
                 novelty_class=cls, replaced_id=prior))
 
+        # W8 oracle: kind capture at first sight + lineage-root union
+        # (SAME-OBJECT equivalence, the duplicate-respawn rule) + law
+        # accumulation (Welford over the noiseless true values).
+        for oid in sorted(live_now - set(self._first_tick)):
+            self._first_tick[oid] = learner_tick
+            self._oid_kind[oid] = self._true_kind(oid)
+        for old, new in scene.lineage.items():
+            if _kind_of_oid(base, old) == _kind_of_oid(base, new):
+                root = self._lineage_root.get(old, old)
+                self._lineage_root[new] = root
+                self._lineage_pairs.append({
+                    "a": old, "b": new, "onset_tick": learner_tick,
+                    "lineage_root": root, "pair_class": "SAME-OBJECT"})
+        for oid, st in scene.true_state.items():
+            laws = self._law.setdefault(oid, {})
+            for ch, val in st.items():
+                if ch not in self._sigma_f:
+                    continue
+                acc = laws.get(ch)
+                if acc is None:
+                    laws[ch] = [1, float(val), 0.0]
+                    continue
+                acc[0] += 1
+                delta = float(val) - acc[1]
+                acc[1] += delta / acc[0]
+                acc[2] += delta * (float(val) - acc[1])
+
         # W3 duplicate events from lineage (kind-preserving = true
         # duplicate: GC catch-respawn; ThreeTier molt).
         for old, new in scene.lineage.items():
@@ -510,9 +706,43 @@ class SidecarWriter:
         self._attended_prev = attended_now
 
     def close(self) -> None:
+        self._write_pair_oracle()
         for f in (self._truth_f, self._regime_f, self._dup_f):
             f.flush()
             f.close()
+
+    def _write_pair_oracle(self) -> None:
+        """W8: pair_oracle.json (REM6-FILL-1). Written at close (SIGTERM-
+        clean dump path included): per-object laws + group chains +
+        lineage roots + divergent-vs-kind sets and vacuousness flags;
+        pair verdicts are the pure functions above over this file."""
+        objects: dict[str, dict] = {}
+        for oid, laws in self._law.items():
+            kind = self._oid_kind.get(oid)
+            chain = (_lineage_chain(self._base, oid, kind)[1:]
+                     if kind else [])
+            objects[oid] = {
+                "kind": kind,
+                "group_chain": chain,
+                "lineage_root": self._lineage_root.get(oid, oid),
+                "first_tick": self._first_tick.get(oid, 0),
+                "channels": {
+                    ch: {"mean": round(acc[1], 9),
+                         "jitter": round(
+                             math.sqrt(acc[2] / acc[0]), 9),
+                         "n": acc[0]}
+                    for ch, acc in sorted(laws.items())},
+            }
+        kind_divergence(objects, self._sigma_f)
+        with open(os.path.join(self._run_dir, "pair_oracle.json"),
+                  "w") as f:
+            json.dump({
+                "convention": _ORACLE_CONVENTION,
+                "band_noise_units": BAND_NOISE_UNITS,
+                "sigma_f": self._sigma_f,
+                "objects": objects,
+                "lineage_pairs": self._lineage_pairs,
+            }, f, indent=1)
 
 
 # -------------------------------------------------------------------------
@@ -587,6 +817,8 @@ if __name__ == "__main__":
             dlines = [json.loads(x) for x in f]
         with open(os.path.join(td, "regime.jsonl")) as f:
             rlines = [json.loads(x) for x in f]
+        with open(os.path.join(td, "pair_oracle.json")) as f:
+            oracle = json.load(f)
     assert len(tlines) == 900 and len(rlines) == 900
     novs = [n for ln in tlines for n in ln["novelty"]]
     classes = {n["novelty_class"] for n in novs}
@@ -613,6 +845,73 @@ if __name__ == "__main__":
     # Lineage chains are 3 deep everywhere in threetier.
     assert all(len(c) == 3 for ln in tlines
                for c in ln["token_kind_lineage"])
+
+    # W8 pair oracle (REM6-FILL-1) on the threetier stream: classes,
+    # lineage SAME-OBJECT, divergent-vs-kind, vacuousness flags.
+    objs = oracle["objects"]
+    sig = oracle["sigma_f"]
+    assert len(objs) == 12 + 2       # 12 founders + 2 molts (300/600)
+    # Molt successor: SAME-OBJECT by lineage root, onset recorded.
+    lp = oracle["lineage_pairs"]
+    assert len(lp) == 2 and lp[0]["onset_tick"] == 301
+    # (learner_tick leads the gym step by one in this harness-shaped
+    # loop; the same offset every W1/W3 line carries.)
+    a0, b0 = lp[0]["a"], lp[0]["b"]
+    assert oracle_pair_class(objs, sig, a0, b0) == "SAME-OBJECT"
+    assert pair_divergent_channels(objs, sig, a0, b0) == []
+    # Kind mates diverge above band on size (6 sigma_f by design).
+    pc = oracle_pair_class(objs, sig, "waltzer#0", "waltzer#1")
+    assert pc == "SAME-KIND-DISTINCT-above-band", pc
+    seps = pair_separations(objs, sig, "waltzer#0", "waltzer#1")
+    assert seps["size"] > 4.0, seps
+    # Sibling kinds under the orbiter super-kind: the flagship
+    # must-not-merge guard pair (curl ~3.5, hue >= 5) -- distinct,
+    # above band, never UNRELATED (they share the true super-kind).
+    pc = oracle_pair_class(objs, sig, "waltzer#0", "twirler#0")
+    assert pc == "SAME-KIND-DISTINCT-above-band", pc
+    div = pair_divergent_channels(objs, sig, "waltzer#0", "twirler#0")
+    assert "hue" in div and "curl" in div, div
+    # Cross-super pairs are UNRELATED.
+    assert oracle_pair_class(objs, sig, "waltzer#0", "stump#0") \
+        == "UNRELATED"
+    # Override ground truth (K12): size is individual-divergent for
+    # every threetier individual; walkers add the curl sign.
+    assert "size" in objs["waltzer#0"]["divergent_vs_kind"]
+    assert "curl" in objs["strider#0"]["divergent_vs_kind"]
+    assert "curl" not in objs["waltzer#0"]["divergent_vs_kind"]
+    assert not objs["waltzer#0"]["vacuous_vs_kind"]
+    print("pair oracle (threetier): {} objects, guard pair "
+          "above-band on {}, molt pair SAME-OBJECT".format(
+              len(objs), div))
+
+    # W8 oracle on a short mule stream (the confirmation world).
+    from .gyms.mule import MuleYardGym
+    mgym = MuleYardGym()
+    with tempfile.TemporaryDirectory() as td:
+        w = SidecarWriter(td, "mule", mgym)
+        scene = mgym.reset(3)
+        for t in range(400):
+            w.on_tick(scene, [
+                TokenTruth(idx=i, object_id=o.object_id, kind=o.kind,
+                           occlusion_level=0.0)
+                for i, o in enumerate(scene.objects)], t + 1)
+            scene = mgym.step(None)
+        w.close()
+        with open(os.path.join(td, "pair_oracle.json")) as f:
+            moracle = json.load(f)
+    mo, ms = moracle["objects"], moracle["sigma_f"]
+    assert len(mo) == 12
+    # Cross-half gliders: same kind, above band (lattice hue/size
+    # offsets >= 2.5 sigma; chain curl means +-~0.14 at jitter 0.08).
+    pc = oracle_pair_class(mo, ms, "glider-cw#0", "glider-ccw#0")
+    assert pc == "SAME-KIND-DISTINCT-above-band", pc
+    assert oracle_pair_class(mo, ms, "glider-cw#0", "pulser#0") \
+        == "UNRELATED"
+    curl_sep = pair_separations(mo, ms, "glider-cw#0",
+                                "glider-ccw#0").get("curl", 0.0)
+    assert 2.0 < curl_sep < 5.0, curl_sep   # ~3.5 (notes-math 4.4)
+    print("pair oracle (mule): cross-half curl separation "
+          "{:.2f} noise units (guard ~3.5)".format(curl_sep))
 
     # ObjectWorld: honestly flat.
     assert hierarchy_truth("objectworld").levels == []

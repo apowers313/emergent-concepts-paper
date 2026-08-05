@@ -404,58 +404,102 @@ class Hierarchy:
     # -- bound-and-verify descent (AMD 9.1 item 5) -----------------------
 
     def descent_bound(self, parent_id: int) -> float:
-        """B_P: cached admissible max override gain over children.
-        Per-override-channel caps are built from state-independent
-        bounds: Student-t peak density at the beta floor (<= 0.3989 /
-        sigma_f), the base measure 1/R_f, and q_f replaced by its
-        retention-cap lower bound 1/(1 + n_max) (n_max = 1/(1 -
-        rho_ret) = 100 at the carried rho_ret = 0.99). Recomputed only
-        on override birth/retirement (invalidate_descent_bound). With
-        no Background attached returns +inf (always descend)."""
-        pid = self.ontology.resolve(parent_id)
+        """B_P: cached admissible bound on the LLR gain of ANY
+        descendant over P (AMD 9.1 item 5: "Parent score + B_P >= every
+        descendant's score on ANY input"). REM-5(a) rewrite -- two
+        wave-1 gaps closed:
+
+        (1) SUBTREE, not direct children: LLR(descendant) - LLR(P)
+            telescopes over the path's per-level override deltas (AMD
+            4.1 factorization), so B_P = max over children c of
+            [gain_cap(P, c) + B_c], recursively; the wave-1 version
+            bounded only direct children, which is unsound for the
+            prune (skipping P's children skips ALL descendants).
+        (2) Both faces per override channel: the present-face cap
+            log[(crit/q_f)(St_peak/P0)] with crit <= 1, w_f(G) <= 1,
+            St peak <= 0.3989/sigma (beta floor), AND the absent-face
+            cap -log(1 - q_f) (O_e = log[1 - w_e(crit - q_f)/(1 -
+            q_f)] <= -log(1 - q_f) at crit = 0, w_e = 1); the wave-1
+            version ignored the absent face. q_f is read LIVE (this
+            build's background is the undecayed lazy-differencing
+            E1(i) form, so the AMD retention-floor constant 1/(1 +
+            n_max) does not bound it; ledgered under FILL-23's
+            amendment), as is the parent-holder displacement term
+            -log(1 - w_p). Live reads are sound because the cache is
+            valid only within one tick's scan phase: the learner calls
+            reset_descent_cache() at the top of every tick, and all
+            background sculpts / edge provenance updates happen in the
+            tick phases AFTER the scans (tick steps 1 and 5+ vs steps
+            3-4). invalidate_descent_bound stays as a belt for
+            structural edits.
+
+        With no Background attached returns +inf (always descend:
+        trivially admissible, never wrong, only slow)."""
+        return self._subtree_bound(self.ontology.resolve(parent_id),
+                                   set())
+
+    def _subtree_bound(self, pid: int, on_path: set) -> float:
         if pid in self._bound_cache:
             return self._bound_cache[pid]
         if self.background is None:
             return float("inf")
         parent = self.ontology.concepts.get(pid)
-        if parent is None or not parent.child_ids:
+        if parent is None or not parent.child_ids or pid in on_path:
             self._bound_cache[pid] = 0.0
             return 0.0
-        n_max = 100.0  # 1/(1 - rho_ret) at the carried rho_ret = 0.99
-        q_lb = 1.0 / (1.0 + n_max)
+        on_path = on_path | {pid}
         best = 0.0
         for cid in parent.child_ids:
-            child = self.ontology.concepts.get(self.ontology.resolve(cid))
-            if child is None:
+            rid = self.ontology.resolve(cid)
+            child = self.ontology.concepts.get(rid)
+            if child is None or rid == pid:
                 continue
             gain = 0.0
+            # Override channels = the child's own ACTIVE edges (the AMD
+            # 4.1 delta spans exactly these; w_e >= 1/2 per FILL-22 --
+            # an edge crossing the boundary mid-tick cannot stale the
+            # cache: provenance updates run after the scan phase).
             for ftype, edge in child.feature_edges.items():
+                if edge.w_e < 0.5:
+                    continue
                 try:
                     sigma = self.background.sigma_f(ftype)
                     log_p0 = self.background.log_p0(ftype)
                 except KeyError:
-                    continue
-                # present-term cap: log[(crit/q_lb)*(St_peak/P0)] with
-                # crit <= 1, w_e < 1, St peak <= 0.3989/sigma (floor).
-                cap = max(0.0, math.log(0.3989 / sigma) - log_p0
-                          - math.log(q_lb))
-                # parent-held channel: the child's gain additionally
-                # displaces the parent's term, bounded below by
-                # log(1 - w_e) of the parent's CURRENT edge (finite;
-                # exact only between provenance updates -- caveat
-                # documented, founding case has no parent edge).
+                    continue  # unregistered type: never scored either
+                q_f = self.background.q_f(ftype)
+                present_cap = (math.log(0.3989 / sigma) - log_p0
+                               - math.log(q_f))
+                absent_cap = -math.log(max(1.0 - q_f, 1e-12))
+                cap = max(0.0, present_cap, absent_cap)
+                # Parent-held channel: the child's override additionally
+                # displaces the holder's term, which is bounded below by
+                # log(1 - w_p) on both faces (present_gain >= log(1 -
+                # w_e); O_e >= log(1 - w_e) at crit = 1).
                 peff = self.effective_edge(pid, ftype)
                 if peff is not None and peff[0] != child.concept_id:
                     w_p = min(getattr(peff[1], "w_e", 0.5), 1.0 - 1e-9)
                     cap += -math.log(1.0 - w_p)
                 gain += cap
-            best = max(best, gain)
+            best = max(best, gain + self._subtree_bound(rid, on_path))
         self._bound_cache[pid] = best
         return best
 
+    def reset_descent_cache(self) -> None:
+        """Called by the learner at the top of every tick (before the
+        scan phase): bounds are recomputed lazily from live q_f / w_e
+        state, which is frozen for the duration of the scan phase (all
+        sculpts run in later tick phases)."""
+        self._bound_cache.clear()
+
     def invalidate_descent_bound(self, parent_id: int) -> None:
-        """Call on override birth/retirement under this parent."""
-        self._bound_cache.pop(self.ontology.resolve(parent_id), None)
+        """Call on override birth/retirement under this parent. The
+        subtree bound folds children's bounds into every ancestor, so
+        the ancestor chain is invalidated too."""
+        pid = self.ontology.resolve(parent_id)
+        self._bound_cache.pop(pid, None)
+        for aid in self.ancestors(pid):
+            self._bound_cache.pop(aid, None)
 
     # -- sculpt routing (AMD 4.3 / 8, exactly-once) ----------------------
 
@@ -840,6 +884,43 @@ def _selftest() -> int:
           hy.sculpt_target(b.concept_id, "size") == b.concept_id)
     check("descent bound is +inf without background",
           hy.descent_bound(p.concept_id) == float("inf"))
+
+    # REM-5(a): with a Background attached the bound is finite and
+    # ADMISSIBLE -- it dominates the child's actual LLR gain over the
+    # parent on a probe token (the AMD 9.1 item 5 soundness claim),
+    # and the subtree form dominates a grandchild's total path gain.
+    from .background import Background
+    from .interfaces import ExtractorSpec
+    bgx = Background([ExtractorSpec("hue", 0.0, 1.0, 0.1),
+                      ExtractorSpec("tex", 0.0, 1.0, 0.1)], [])
+    for _ in range(10):
+        bgx.sculpt_token(["hue", "tex"])
+    hy.reset_descent_cache()
+    hy.background = bgx
+    b_p = hy.descent_bound(p.concept_id)
+    check("descent bound finite with background", b_p < float("inf"))
+    feats = {"hue": (True, 0.9), "tex": (False, None)}
+    w1 = {"hue": 1.0, "tex": 1.0}
+    from .matching import Matcher
+    mx = Matcher(ont, bgx)
+    gain = (mx.effective_llr(a.concept_id, feats, w1)
+            - mx.effective_llr(p.concept_id, feats, w1))
+    check("descent bound dominates actual child gain",
+          b_p >= gain, "B_P=%.3f gain=%.3f" % (b_p, gain))
+    g = Concept(concept_id=ont.new_concept_id())
+    ont.concepts[g.concept_id] = g
+    a.child_ids = [g.concept_id]
+    g.parent_link = InheritanceLink(parent_id=a.concept_id)
+    g.feature_edges["tex"] = ed.ValueEdge(
+        presence=ed.BetaCount(6.0, 1.0),
+        ng=ed.NGSummary.birth(0.2, 0.1), w_e=0.9)
+    hy.reset_descent_cache()
+    b_p2 = hy.descent_bound(p.concept_id)
+    gain_g = (mx.effective_llr(g.concept_id, feats, w1)
+              - mx.effective_llr(p.concept_id, feats, w1))
+    check("subtree bound dominates grandchild path gain",
+          b_p2 >= gain_g and b_p2 >= b_p,
+          "B_P=%.3f grandchild gain=%.3f" % (b_p2, gain_g))
 
     # Transaction rollback liveness (AMD 7.3 item 5).
     txn = StructureTransaction("test", 0)

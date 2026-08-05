@@ -54,6 +54,7 @@ gym_api, harness, or analysis.
 
 from __future__ import annotations
 
+import heapq
 import math
 from typing import Any, Optional
 
@@ -197,6 +198,16 @@ class Matcher:
         self._v0: float = 1.0                          # M1 plumbing (IC-7)
         self._hierarchy: Optional[Any] = None          # Stage C plumbing
         self._hier_enabled: bool = True                # b-flat twin gate
+        # REM-5(b) per-tick derived-membership cache (wave-1 D-4):
+        # ContextNode.derived_member_crit iterates ALL of the active
+        # context's relation edges per candidate scored (measured 14% of
+        # OW b-flat wall time); the noisy-OR products for every member
+        # are computed once per tick here instead. Value-identical: the
+        # per-concept factor sequence is the same subsequence of the
+        # same dict-ordered edge iteration, and relation edges are only
+        # sculpted AFTER the scan phase (tick steps 5-6), never during
+        # it. None = no active context (priming term 0, carried).
+        self._prime_crit: Optional[dict[int, float]] = None
 
     # -- private plumbing (M1): learner-side per-tick state ------------
 
@@ -204,6 +215,23 @@ class Matcher:
         """Learner sets the committed context each tick; consumed by the
         priming term, count-ladder deltas, and relation terms."""
         self._active_context_id = context_id
+        self._prime_crit = None
+        if context_id is None:
+            return
+        ctx = self.ontology.contexts.get(context_id)
+        if ctx is None:
+            return
+        prod: dict[int, float] = {}
+        for (ca, cb, _rt), agg in ctx.relation_edges.items():
+            if agg.w_e < 0.5:
+                continue
+            f = max(1.0 - agg.presence.crit(), 1e-12)
+            endpoints = (ca,) if ca == cb else (ca, cb)
+            for cid in endpoints:
+                prod[cid] = prod.get(cid, 1.0) * f
+        self._prime_crit = {
+            cid: min(max(1.0 - p, 1e-12), 1.0 - 1e-12)
+            for cid, p in prod.items()}
 
     def _set_v0(self, v0: float) -> None:
         """Valence unit from LearnerConfig (IC-7)."""
@@ -483,17 +511,23 @@ class Matcher:
                                     via_fast_path=via_fast,
                                     components=comp)
             scored[rid] = interp
+            note_weight(weight)
             return interp
 
-        def top_two_weights() -> tuple[float, float]:
-            best = second = float("-inf")
-            for it in scored.values():
-                w = it.weight
-                if w > best:
-                    best, second = w, best
-                elif w > second:
-                    second = w
-            return best, second
+        # Running top-two over scored CONCEPT interpretations (distinct
+        # resolved ids by construction: scored is keyed by rid). The
+        # descent prune compares against best_two[1]: it only ever
+        # GROWS as more candidates are scored, so a prune decided
+        # against the running second is decided against a lower bound
+        # of the final second -- conservative, always sound.
+        best_two = [float("-inf"), float("-inf")]
+
+        def note_weight(w: float) -> None:
+            if w > best_two[0]:
+                best_two[1] = best_two[0]
+                best_two[0] = w
+            elif w > best_two[1]:
+                best_two[1] = w
 
         # Fast-path candidates first (spec 3.3: proposed, never
         # filtering; their exact scores are computed like any other) ...
@@ -507,33 +541,85 @@ class Matcher:
         else:
             # Hierarchy scan (arch Section 2 step 3; AMD 9.1 item 5):
             # roots + parents, DESCENDING into a parent's children only
-            # when parent score + descent bound could still place a
-            # child at winner or runner-up grain (runner-up fidelity is
+            # when the descent bound could still place a descendant at
+            # winner or runner-up grain (runner-up fidelity is
             # load-bearing: co-activation reads it, so the prune
             # compares against the SECOND-best, not the best). Track
             # concepts are scored on demand below regardless.
-            frontier: list[int] = []
+            #
+            # REM-5(a): a descendant's FULL weight is prior + priming +
+            # LLR + count + relations; B_P bounds only the LLR gain, so
+            # the prune adds a per-scan HEADROOM cap over the non-LLR
+            # components of any descent-reached candidate:
+            #   priming   = 0 exactly (descent candidates are scored
+            #               via_fast=False; fast-path candidates were
+            #               already scored exactly above);
+            #   prior    <= log(1 - p_new_scan): both prior forms are
+            #               log[(1-p_new)*share] with share <= 1 (the
+            #               z_g guard globally; a_loc <= n~_X and
+            #               pi <= 1 locally);
+            #   count    <= max ladder-rung delta of the ACTIVE
+            #               context (exact per-scan maximum; 0 with no
+            #               context or no ladders);
+            #   relations<= sum over this token's anchored-endpoint
+            #               relations of max(0, log(St_peak/P0)) (St
+            #               peak <= 0.3989/sigma by the beta floor).
+            # A pruned parent's FRESH-CHILD rung (log p_new_P +
+            # LLR(P) + valence term) is covered by the same bound via
+            # max(., val_term): log p_new_P <= 0. Everything the ranked
+            # list's consumers read deeper than rank 2 (runner-up with
+            # a distinct id, confusion pairs, best non-track binding
+            # option) is preserved because scored is keyed by resolved
+            # id: pruned candidates sit strictly below the second-best
+            # DISTINCT-id concept weight.
+            p_new_eff = min(p_new_x, 1.0 - 1e-12)
+            prior_cap = math.log(1.0 - p_new_eff)
+            count_ub = 0.0
+            if ctx is not None:
+                for ladder in ctx.member_ladders.values():
+                    if not ladder:
+                        continue
+                    for r in range(1, len(ladder) + 2):
+                        d = (self._w_count(ladder, r)
+                             - self._w_count(ladder, r - 1))
+                        if d > count_ub:
+                            count_ub = d
+            rel_ub = 0.0
+            bg = self.background
+            for rel in relations:
+                if rel.i in anchored_concept or rel.j in anchored_concept:
+                    try:
+                        lm = (math.log(0.3989 / bg.sigma_f(rel.name))
+                              - bg.log_p0(rel.name))
+                    except KeyError:
+                        continue
+                    if lm > 0.0:
+                        rel_ub += lm
+            val_term = math.log(1.0 + abs(valence) / self._v0)
+            headroom = max(prior_cap + count_ub + rel_ub, val_term)
+
+            frontier: list[tuple[float, int]] = []
             for concept in onto.live_concepts():
                 rid = concept.concept_id
                 if getattr(concept, "parent_link", None) is not None:
                     continue  # reached only by descent
                 it = score_concept(rid, False)
                 if it is not None and live_children_of(onto, rid):
-                    frontier.append(rid)
+                    heapq.heappush(frontier, (-it.weight, rid))
             while frontier:
-                frontier.sort(key=lambda pid: scored[pid].weight
-                              if pid in scored else float("-inf"))
-                pid = frontier.pop()  # highest-scoring parent first
-                _best, second = top_two_weights()
+                _negw, pid = heapq.heappop(frontier)
                 p_it = scored.get(pid)
                 if p_it is None:
                     continue
-                if p_it.weight + self._descent_bound(pid) < second:
-                    continue  # no descendant can reach the top two
+                bound = self._descent_bound(pid)
+                if (p_it.components["llr"] + bound + headroom
+                        < best_two[1]):
+                    continue  # no descendant (nor its fresh-child
+                    # rung) can reach the top two
                 for kid in live_children_of(onto, pid):
                     it = score_concept(kid, False)
                     if it is not None and live_children_of(onto, kid):
-                        frontier.append(kid)
+                        heapq.heappush(frontier, (-it.weight, kid))
 
         out: list[Interpretation] = [i for i in scored.values()]
 
@@ -610,7 +696,14 @@ class Matcher:
         -> no priming term."""
         if ctx is None:
             return 0.0
-        crit = ctx.derived_member_crit(concept_id)
+        # REM-5(b): per-tick cache of the noisy-OR (see __init__);
+        # falls back to the node method if the cache was not primed
+        # for this context (e.g. direct calls outside the tick loop).
+        if (self._prime_crit is not None
+                and ctx.context_id == self._active_context_id):
+            crit = self._prime_crit.get(concept_id)
+        else:
+            crit = ctx.derived_member_crit(concept_id)
         if crit is None:
             return 0.0
         return (math.log(crit)

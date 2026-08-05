@@ -22,9 +22,13 @@ pseudo-event weight), FILL-16 (retirement grain), FILL-17 (dissolution
 monitor verdict basis), FILL-18 (certificate band freeze = larger
 stream band; band 0 on uncertified channels), FILL-19 (reopen-screen
 accumulator), FILL-20 (challenge death requires a nonempty certified-
-DIVERGENT set), FILL-21 (execution-selector completion: hoist requires
-a certified DIVERGENT channel or a fully-certified ledger; SHARED+OPEN
-fires stay ARMED).
+DIVERGENT set), FILL-21 AS AMENDED BY THE WAVE-1 REMEDIATION (REM-1:
+the consolidation shape is decided only at FULL certification -- every
+exercised channel SHARED/DIVERGENT/DEAD -- full merge iff no DIVERGENT,
+some SHARED, and no residue, else hoist; ANY open remainder ARMs and
+defers), FILL-33 (REM-2: SM-22 starved fires defer or retire via the
+FILL-16 decay clock -- they never birth a parent), FILL-35 (no-residue
+enumeration on the FILL-11 channel-key conventions).
 
 Sibling learner modules (edges.py, founding.py) are imported LAZILY so
 `import src.shadow_monitors` succeeds during the parallel staged build
@@ -473,11 +477,13 @@ class PairMonitorPool:
     Ancestor pairs route to the dissolution monitor (AMD 3.1 / SMD
     3.3). ALPHA (SM-7): alpha_e per opened monitor per firing family
     (consolidation, distinctness), linear declared accounting --
-    alpha_budget() reports the bound. EXECUTION (SM-11/SM-23):
-    pair-level crossing TRIGGERS only; full merge iff ALL exercised
-    channels SHARED (DEAD excluded both directions) and nothing outside
-    exercised support; SHARED nonempty -> hoist with DIVERGENT/OPEN/
-    DEAD as overrides; all-OPEN fire arms and defers. Early-hoist is
+    alpha_budget() reports the bound. EXECUTION (SM-11/SM-23 under the
+    REM-1/REM-2 amendments): pair-level crossing TRIGGERS only; the
+    shape is decided only at FULL certification -- full merge iff ALL
+    exercised channels SHARED (DEAD excluded both directions) and
+    nothing outside exercised support; a fully-certified mixed ledger
+    -> hoist with DIVERGENT/DEAD as overrides; ANY open remainder (and
+    every starved fire, REM-2) arms and defers. Early-hoist is
     PENDING and NOT implemented (SM-11). Destructive executions go
     through founding.py (FILL-2) via the pluggable `executor`
     (learner-wired; the pool holds no Journal), certificate-bound
@@ -700,43 +706,63 @@ class PairMonitorPool:
         return out
 
     # ------------------------------------------------------------------
+    def _arm_deferred(self, mon: PairMonitor, tick: int,
+                      starved: bool) -> None:
+        """ARM the pair and record ONE deferred fire (the FILL-21
+        deferral device; for starved fires this event IS the recorded
+        SM-22 cap, REM-2)."""
+        if mon.state != "ARMED":
+            mon.state = "ARMED"
+            self._events.append(ConsolidationFired(
+                tick=tick, tier=mon.tier, a_id=mon.a_id,
+                b_id=mon.b_id, shape="deferred",
+                min_wealth_a=mon.stream_a.min_of_four(),
+                min_wealth_b=mon.stream_b.min_of_four(),
+                starved=starved))
+
     def _consolidation_fire(self, key: tuple[str, int, int],
                             mon: PairMonitor, tick: int,
                             starved: bool) -> None:
+        """FILL-21 AS AMENDED BY REM-1/REM-2 (wave-1 evaluation):
+        the executed shape is decided ONLY at FULL certification --
+        every exercised channel SHARED/DIVERGENT/DEAD -- and a starved
+        fire never decides a shape at all.
+
+        REM-2 (SM-22 amended route): a starved pair defers (ARMED,
+        the cap recorded on the deferred event) or is retired by the
+        FILL-16 decay clock; it NEVER births a parent -- one-sided
+        evidence cannot supply the hoist's lifted payload, and the
+        wave-1 measured 22-164 vacuous levels per run were exactly
+        these empty parents.
+
+        REM-1 (FILL-21 amended): an incompletely-certified ledger
+        (any OPEN channel) ARMs and defers, whatever mixture of
+        SHARED/DIVERGENT it already holds -- the first DIVERGENT
+        certificate no longer converts a still-being-earned duplicate
+        pair into a structure-adding hoist. At full certification:
+        full merge iff no DIVERGENT, at least one SHARED, and nothing
+        outside exercised support (SM-11's no-residue condition);
+        else hoist (the certified mixed signature). A fully-certified
+        ledger with NO SHARED channel (all DEAD, or DIVERGENT+DEAD
+        with the challenge-death route not yet crossed) defers: there
+        is no shared payload to lift and no certified identity to
+        merge (the FILL-20-consistent guard, ledgered)."""
         states = mon.ledger_states()
         shared, divergent = states["SHARED"], states["DIVERGENT"]
         dead = states["DEAD"]
         exercised = sorted(mon.channels)
         if starved:
-            # SM-22: one-sided evidence buys only invertible structure.
-            shape = "hoist"
-        else:
-            all_certified = all(s in ("SHARED", "DEAD")
-                                for s in (mon.channels[c].state
-                                          for c in exercised))
-            if not shared or (not divergent and not all_certified):
-                # SM-11 totality + FILL-21 selector completion: an
-                # all-OPEN fire, and a SHARED+OPEN-only ledger, ARM
-                # and defer. Hoist is the certified MIXED-signature
-                # outcome; executing it while the remainder is merely
-                # OPEN would make the per-channel-clocked full merge
-                # of SMD 2.8/3.1 unreachable (the first SHARED
-                # certificate always precedes all-SHARED). Not the
-                # keep-separate SM-23 excludes: nothing certified is
-                # vetoed, the verdict is still being earned.
-                if mon.state != "ARMED":
-                    mon.state = "ARMED"
-                    self._events.append(ConsolidationFired(
-                        tick=tick, tier=mon.tier, a_id=mon.a_id,
-                        b_id=mon.b_id, shape="deferred",
-                        min_wealth_a=mon.stream_a.min_of_four(),
-                        min_wealth_b=mon.stream_b.min_of_four(),
-                        starved=False))
-                return
-            no_residue = not self._channels_outside(mon, exercised)
-            shape = ("full_merge"
-                     if all_certified and not divergent and no_residue
-                     else "hoist")
+            self._arm_deferred(mon, tick, starved=True)
+            return
+        if states["OPEN"] or not exercised:
+            self._arm_deferred(mon, tick, starved=False)
+            return
+        if not shared:
+            self._arm_deferred(mon, tick, starved=False)
+            return
+        no_residue = not self._channels_outside(mon, exercised)
+        shape = ("full_merge" if not divergent and no_residue
+                 else "hoist")
         cert = ConsolidationCertificate(
             pair=(mon.a_id, mon.b_id), tier=mon.tier, shape=shape,
             terminal_channel_bands={
@@ -834,7 +860,22 @@ class PairMonitorPool:
     def _channels_outside(self, mon: PairMonitor,
                           exercised: list[str]) -> list[str]:
         """Committed structure outside the exercised support (SM-11's
-        no-residue condition), read from the ontology."""
+        no-residue condition), read from the ontology.
+
+        FILL-35 (REM-1 completion): the enumeration uses the FILL-11
+        channel-key conventions the cross-scoring feed itself uses --
+        concept transforms as "t:<type>" (InstanceRecord carries no
+        context key; the context key is a CONDITION, not a channel),
+        context relation aggregations as "agg:<ca>|<cb>|<rt>". The
+        prior enumeration emitted "t:<ctx>:<type>" / "agg:<tuple
+        repr>", which could NEVER match an exercised channel, so any
+        structure-holding pair carried phantom residue and the SM-11
+        full merge was unreachable by construction (a wave-1 D-1
+        contributor). Context member ladders: rung 1 is multiplicity
+        BOOKKEEPING, never scored as membership (ruling #11 / round-5
+        R1 -- membership is derived from the relation aggregation the
+        agg channels already cover); rungs >= 2 are genuine
+        multiplicity structure and count as residue."""
         outside: set[str] = set()
         ont = self.ontology
         if ont is None:
@@ -849,13 +890,26 @@ class PairMonitorPool:
                 continue
             for ftype in getattr(node, "feature_edges", {}) or {}:
                 outside.add("f:" + ftype)
-            for tkey in getattr(node, "transforms", {}) or {}:
-                if isinstance(tkey, tuple) and len(tkey) == 2:
-                    outside.add("t:%s:%s" % (tkey[0], tkey[1]))
+            for tkey, tval in (getattr(node, "transforms", {})
+                               or {}).items():
+                # semantic type, not the (possibly IG-4-discriminated)
+                # dict key -- the feed exercises the semantic type
+                ttype = getattr(tval, "transform_type", None)
+                if ttype is None:
+                    ttype = (tkey[1] if isinstance(tkey, tuple)
+                             and len(tkey) == 2 else tkey)
+                outside.add("t:%s" % (ttype,))
             for rkey in getattr(node, "relation_edges", {}) or {}:
-                outside.add("agg:%s" % (rkey,))
+                if isinstance(rkey, tuple) and len(rkey) == 3:
+                    outside.add("agg:%s|%s|%s" % rkey)
+                else:
+                    outside.add("agg:%s" % (rkey,))
             for skey in getattr(node, "successors", {}) or {}:
                 outside.add("succ:%s:%s" % (skey[0], skey[1]))
+            for mid, ladder in (getattr(node, "member_ladders", {})
+                                or {}).items():
+                for j in range(2, len(ladder) + 1):
+                    outside.add("rung:%s:%d" % (mid, j))
         return sorted(outside - set(exercised))
 
     # ------------------------------------------------------------------
@@ -1282,7 +1336,7 @@ def _selftest() -> int:  # noqa: C901
           and armed_at < merged_at,
           "trigger clocks pooled events; merge clocks per-channel")
 
-    # --- (5) SM-22 starved stream: reversible cap ---
+    # --- (5) SM-22 starved stream (REM-2): defer, never a parent ---
     p5 = pool()
     m5 = p5.nominate(11, 12, "coactivation", "concept", 0)
     starved_shape = None
@@ -1295,9 +1349,75 @@ def _selftest() -> int:  # noqa: C901
                 starved_shape = (e.shape, e.starved)
         if starved_shape:
             break
-    check("SM-22 starved stream licenses reversible hoist only",
-          starved_shape == ("hoist", True),
-          "one-sided evidence buys only invertible structure")
+    check("SM-22/REM-2 starved fire defers with the cap recorded",
+          starved_shape == ("deferred", True),
+          "a starved pair never births a parent (FILL-33)")
+    check("REM-2 starved pair stays ARMED (no execution, no close)",
+          ("concept", 11, 12) in p5.monitors
+          and p5.monitors[("concept", 11, 12)].state == "ARMED"
+          and not p5.pending_executions
+          and p5.certificate_for("concept", 11) is None, "")
+    p5.decay_all(steps=2000, tick=500)
+    evs5b = p5.verdicts(500)
+    check("REM-2 starved pair retires on the FILL-16 decay clock",
+          ("concept", 11, 12) not in p5.monitors
+          and any(isinstance(e, PairMonitorClosed)
+                  and e.reason == "retired" for e in evs5b), "")
+
+    # --- (5b) REM-1: no shape decision before FULL certification, and
+    # FILL-35 residue coherence -- exercised support enumerated on the
+    # FILL-11 channel keys, so an all-SHARED pair whose members hold
+    # ONLY the compared structure can actually full-merge, while a
+    # member holding an uncompared transform type is residue -> hoist.
+    class _Tr:
+        def __init__(self, ttype: str) -> None:
+            self.transform_type = ttype
+
+    class _Node:
+        def __init__(self, ftypes, ttypes) -> None:
+            self.feature_edges = {f: object() for f in ftypes}
+            self.transforms = {(0, tt): _Tr(tt) for tt in ttypes}
+
+    class _Ont:
+        def __init__(self) -> None:
+            self.concepts = {}
+            self.contexts = {}
+
+    ont5 = _Ont()
+    ont5.concepts[13] = _Node(["hue"], ["vx"])
+    ont5.concepts[14] = _Node(["hue"], ["vx"])
+    p5b = PairMonitorPool(ontology=ont5, hierarchy=None)
+    m5b = p5b.nominate(13, 14, "coactivation", "concept", 0)
+    fired5b = []
+    for t in range(1, 400):
+        feed(m5b, "f:hue", 0.30, 0.301, 0.08, 1, start=t)
+        feed(m5b, "t:vx", 0.30, 0.301, 0.08, 1, start=t)
+        for e in p5b.verdicts(t):
+            if isinstance(e, ConsolidationFired):
+                fired5b.append(e.shape)
+        if fired5b and fired5b[-1] != "deferred":
+            break
+    check("REM-1/FILL-35 all-SHARED pair with matching structure "
+          "full-merges (fired %s)" % fired5b,
+          bool(fired5b) and fired5b[-1] == "full_merge"
+          and all(s == "deferred" for s in fired5b[:-1]),
+          "transform residue keys now match exercised channels")
+    ont5.concepts[15] = _Node(["hue"], ["vx"])
+    ont5.concepts[16] = _Node(["hue"], ["vx", "vy"])  # vy uncompared
+    m5c = p5b.nominate(15, 16, "coactivation", "concept", 0)
+    fired5c = []
+    for t in range(1, 400):
+        feed(m5c, "f:hue", 0.30, 0.301, 0.08, 1, start=t)
+        feed(m5c, "t:vx", 0.30, 0.301, 0.08, 1, start=t)
+        for e in p5b.verdicts(t):
+            if isinstance(e, ConsolidationFired):
+                fired5c.append(e.shape)
+        if fired5c and fired5c[-1] != "deferred":
+            break
+    check("REM-1 uncompared member structure is residue -> hoist "
+          "(fired %s)" % fired5c,
+          bool(fired5c) and fired5c[-1] == "hoist",
+          "SM-11 no-residue condition still binds")
 
     # --- (6) SMD 4.4 Phase 1: birth at dusk (TenureBirthMonitor) ---
     class _Bg:
