@@ -172,3 +172,60 @@ OPEN FINDINGS FOR THE FIDELITY GATE / WAVES (not integration blocks):
    kpi-report.md (most tier-1 KPIs FAIL at this pre-gate stage; K3
    no-collapse and K18 pass on several worlds, K11 passes on
    mule/objectworld, K24 passes on objectworld).
+
+## GATE-R3 REPAIR pass (2026-08-04)
+
+All REMEDIATE items of audits/gate-r3-A.md and gate-r3-B.md fixed;
+ledger entries INT-FILL-9, FILL-28..31 plus the NUMBERING REPAIR note
+(KPI series FILL-10/11/12 -> FILL-25/26/27) record every change.
+
+- DEV-1 FIXED (wired, not ledger-narrowed): learner._record_route now
+  serves both tiers; AMD 10.3 call sites live -- co-activation pairs
+  (winner+runner-up beat context novelty) collect per episode and run
+  the context-tier record route at episode commit; acquisition
+  near-spawn tests the newborn against the founding-scene runner-up
+  once and nominates it (INT-FILL-9). apply_adoption gained the
+  context branch (INT-FILL-4 addendum). Measured
+  (runs/rep1-gridcreatures-t800-s1, seed 1): 21 context hoists, 4
+  context adoptions, 538 context-tier record tests, 45 context
+  parent links, 3 context consolidation fires; contexts 414 -> 347.
+  DECISION CHANGES EXPECTED AND OBSERVED (fidelity fix): concept-tier
+  counts also shift (87 hoists, 46 dissolutions vs 86/53).
+- DEV-2 FIXED: RelationshipNode.alias_of + Ontology.
+  alias_relationship/resolve_relationship; abstraction executors
+  alias pooled-away Relationship nodes instead of dropping (FILL-28);
+  125 aliased nodes exercised on the smoke. Carried context-merge
+  drops untouched (b-flat byte-equivalence).
+- B-1 / K11 RESOLVED per gate-A's root-cause: kpi K11(i) now audits
+  the AMD-lawful enumeration with STRICT provenance -- every
+  multi-top holder must trace to a journaled origin (devolve /
+  hoist-override and hoist-parent shared founding / fresh-child birth
+  override / channel-hoist / override_born / carried edge_acquired);
+  FILL-29 flags the charter amendment for the author. Recheck on the
+  int1 artifacts: 0 unlawful anywhere (GC s1 7/7 provenance-lawful,
+  threetier s1 27/27); the previous NOT-FIXED K11 entry is closed --
+  the flagged states were lawful AMD behavior, the FILL-22
+  inactive-holder hypothesis stays disconfirmed.
+- B-2 FIXED: K25(iv) implements C6(iv) -- veteran = same-kind
+  individuals attended before the case, phase window = the case's
+  first ground-truth encounter span, paired one-sided sign test on
+  per-case deficit differences; dead code removed (FILL-30).
+- B-3 FIXED: K25(iii) n-cap removed (data-owned depth); K6 population
+  checks A5's unfamiliar-individual/familiar-kind conditions
+  explicitly (L-KIND 187 / MISROUTE 7 unchanged, denominator 256 ->
+  254); K6(iv) is the per-individual resolution fraction with the
+  individual-pure-own-node arm (FILL-31). Verdicts changed where the
+  charter form differs (int1 GC s1: K11 FAIL -> PASS; K6(iv) and
+  K25(iii)/(iv) re-judged under the charter forms).
+- B-4/B-5/B-6/B-7 FIXED in the ledger: series renumbered with mapping
+  note and code citations updated (plus four pre-existing miscited
+  bare numbers corrected); FILL-1..9 statuses -> implemented;
+  B-APP truth-stream input declared in FILL-27; INT-FILL-3
+  reclassified INT-MOD-3. DEV-4 added to FILL-12 (first series).
+- HEALTH: all module self-tests pass (merge, hierarchy, acquisition,
+  matching, shadow_monitors 26/26, kpi --self-test 17); smokes
+  rep1-gridcreatures-t800-s1 (800 ticks) and rep1-threetier-t1500-s1
+  (1500 ticks, 33c/1x, no crash) complete with zero NaN/Infinity;
+  b-flat smoke (rep1-gc300-s1-bflat) runs the carried learner with
+  zero hierarchy/pair/context-tier events. MergeTestEvent gained an
+  additive default-valued `tier` field (documented in interfaces.py).
