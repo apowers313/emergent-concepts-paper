@@ -1807,19 +1807,38 @@ prefix follows the INT-FILL precedent for series separation.)
     (h) PURE LOGGING: the writer consumes no RNG and touches no
       learner state; pair_oracle.json is written on the close path
       (SIGTERM-clean dumps included).
-    CONFIRMATION (2000-tick mule run, runs/rem6-mule-t2000-s1,
+    CONFIRMATION (2000-tick mule run, runs/rem6-mule-t2000-s1 and
+    its fully-stamped twin runs/rem6-mule-t2000-s1-twin,
     PYTHONHASHSEED=0 seed 1): K15 (i) real numbers (0 destructive
-    merges vs budget 0.047; 10 deferrals reported), K16 PASS with
-    real numbers (0 vacuous of 4 attributable children; 0 false
-    dissolutions; 0 zero-evidence dissolutions of 4 stamped), K17
-    real rows (SAME-OBJECT modal consolidation_fired:dissolution
+    merges vs budget 0.047; 10 deferrals reported; (ii) UNDERPOWERED
+    honestly -- no true closures among above-band pairs yet), K16
+    PASS with real numbers (0 vacuous of 4 attributable children; 0
+    false dissolutions; 0 zero-evidence dissolutions of 4 stamped),
+    K17 real rows (SAME-OBJECT modal consolidation_fired:dissolution
     5/11, p=0.726 FAIL; 9 deferrals disclosed as non-verdict), K12
     scores (precision 0.286 vs permutation 95th pct 0.571, FAIL,
     7 live overrides / 8 GT channels) -- no W8-missing NOT-EXERCISED
-    anywhere. Self-tests: src.sidecars (threetier + mule oracle
-    checks: guard pair above-band on curl+hue, molt pair SAME-OBJECT,
-    cross-half curl separation 3.24 ~ the notes-math 4.4 case),
-    src.kpi --self-test, src.merge all pass.
+    anywhere. Richer supply on runs/rem6-gridcreatures-t2000-s1
+    (seed 1, fully stamped): K12(i) PASS (precision 0.142 vs perm
+    0.108, recall 0.446, 492 live overrides / 157 GT channels), K15
+    PASS (0 destructive of 612-closure above-band row; 463 deferrals
+    reported), K16 real FAILs the instrument now surfaces (recall
+    3/36 non-starved vacuous children dissolved; 57 false
+    dissolutions vs budget 3.83; (iv) 0 zero-evidence of 154
+    stamped), K17 four real rows (UNRELATED row PASS p=0.0000).
+    RECORDED DEVIATION from the REM-6 confirmation wording ("K12
+    scores on threetier"): under the merged REM-1/REM-2 selector
+    threetier forms NO hierarchy at small-run horizons -- this
+    round's runs/rem6-threetier-t2000-s1 (0 structural events),
+    runs/rem6-threetier-t6000-s1 (0 fires, 149 nominations), and
+    FILL-36's recorded 8000-tick run (58/58 deferred, 0 parents) --
+    so no override births exist there to score; K12's demonstration
+    moved to gridcreatures + mule (above), the same deviation route
+    FILL-36 recorded for its threetier half. Self-tests: src.sidecars
+    (threetier + mule oracle checks: guard pair above-band on
+    curl+hue, molt pair SAME-OBJECT, cross-half curl separation 3.24
+    ~ the notes-math 4.4 case), src.kpi --self-test, src.merge all
+    pass.
   STATUS: implemented
 
 REM6-FILL-2 W10 action provenance -- evidence_n stamps on
@@ -1849,20 +1868,48 @@ reversal-capable structural events and the K22(a) / K16(iv) audits
     adoption/eviction = the child's subtree record-basis size;
     dissolution = the monitor's scored deduplicated events on the
     child's stream (the FILL-17 verdict basis), read for K16(iv).
-    kpi.py K22(a): a reversal (per the existing _REVERSAL_PAIRS
-    boundary grammar) whose evidence_n did not advance past its
-    counterpart's is a violation; zero required; unstamped reversals
-    (pre-REM-6 artifacts) surface as NOT-EXERCISED, and zero
-    reversals is PASS by construction. K16(iv): zero dissolutions
-    with evidence_n == 0 (T1), NOT-EXERCISED only when no
-    dissolution fired or none is stamped.
+    kpi.py K22(a) per-family violation semantics: placement /
+    membership stamps are record-basis SIZES continuous across the
+    same raw node id -- a same-raw-id reversal whose basis did not
+    grow (delta <= 0) fired on zero fresh evidence; override stamps
+    are per-accumulator observation COUNTS that reset when the
+    accumulator is recreated -- the violation is a reversal fired
+    from an accumulator that observed nothing (count <= 0), while a
+    reset with observations is evidence arriving after the
+    counterpart. Reversals whose boundary history is SEVERED by
+    alias folding (different raw ids joined by resolution) are not
+    clause-(a)-adjudicable and are DISCLOSED with a count; clauses
+    (b)/(c) own their oscillation content. Zero violations required;
+    unstamped reversals (pre-REM-6 artifacts) surface as
+    NOT-EXERCISED; zero reversals is PASS by construction. K16(iv):
+    zero dissolutions with evidence_n == 0 (T1), NOT-EXERCISED only
+    when no dissolution fired or none is stamped. The FILL-36(d)
+    transform-tier override birth/retire emissions are stamped
+    identically (found unstamped in the first confirmation run).
     NOTE (defect found during confirmation): the first stamp read
     child.instances AFTER apply_dissolution had folded them into the
     parent's kind store, reading 0 for every fire; fixed to the
     monitor's scored-event count -- the mule confirmation then shows
     0 zero-evidence dissolutions of 4 stamped fires (the 4 "zero"
     readings were the instrument bug, not a T1 violation).
-    CONFIRMATION: runs/rem6-mule-t2000-s1 K22(a) PASS ("zero
+    PURE-LOGGING PROOF (cross-build byte identity): the pre-stamp
+    and post-stamp builds produce byte-identical truth.jsonl /
+    ontology.json / all sidecars on the same seed, and events.jsonl
+    differs ONLY in evidence_n values on 9 lines (cmp + field diff,
+    runs/rem6-mule-t2000-s1 vs runs/rem6-mule-t2000-s1-twin) --
+    decisions provably unchanged; no consumer of evidence_n exists
+    outside kpi.py (grep-verified).
+    CONFIRMATION: runs/rem6-mule-t2000-s1-twin K22(a) PASS ("zero
     reversals; fresh-evidence rule unviolated by construction") and
-    K16(iv) PASS (0 of 4); K12/K15/K16/K17 numbers in REM6-FILL-1.
+    K16(iv) PASS (0 of 4). runs/rem6-gridcreatures-t2000-s1 (fully
+    stamped, 2080/2080 events): K22(a) FAIL with real numbers -- 3
+    zero-fresh-evidence reversals of 208 audited, 88 alias-severed
+    histories disclosed, K16(iv) PASS (0 of 154). FINDING for the
+    next evaluation round (implementation attribution, NOT an
+    instrument defect): all 3 violations are membership-tier
+    evict->adopt reversals on the SAME raw child (id 43) with
+    IDENTICAL record bases ticks 281->287, 1256->1558, 1078->1234 --
+    the record-route adoption path has no fresh-evidence guard
+    against a prior eviction, though AMD 5.3 makes eviction
+    fresh-evidence-ruled; the audit now sees exactly this.
   STATUS: implemented

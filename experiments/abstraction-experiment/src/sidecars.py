@@ -22,6 +22,12 @@ Files written into the run dir (arch Section 1 layout):
                             units, visibility class (FILL-9 scoping),
                             control kinds, wall variant.
   duplicates.jsonl       -- W3: typed log of duplicate-creating events.
+  pair_oracle.json       -- W8 (REM-6; ledger REM6-FILL-1): per-object
+                            generative channel laws, group chains,
+                            lineage roots, divergent-vs-kind sets and
+                            vacuousness flags; pair verdicts are the
+                            pure functions in this module over the
+                            file (K12/K15/K16/K17 ground truth).
 
 DERIVATION CONVENTIONS (modification-ledger FILL-10; all derived from
 generative state, no tuned constants):
