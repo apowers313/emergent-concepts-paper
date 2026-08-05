@@ -1401,7 +1401,8 @@ class Learner:
                                  None, {ftype: float(ng.mu)})
         self._deferred_events.append(OverrideBorn(
             tick=self._tick_no, child_id=cid, channel="t:" + ftype,
-            w_over=acc.w_over, eta_c=acc.eta_acc.eta()))
+            w_over=acc.w_over, eta_c=acc.eta_acc.eta(),
+            evidence_n=acc.eta_acc.n))   # W10 provenance (REM6-FILL-2)
 
     def _retire_transform_override(self, cid: int, ftype: str,
                                    st: dict, acc: Any) -> None:
@@ -1417,7 +1418,8 @@ class Learner:
         st["keys"] = []
         self._deferred_events.append(OverrideRetired(
             tick=self._tick_no, child_id=cid, channel="t:" + ftype,
-            w_over=acc.w_over))
+            w_over=acc.w_over,
+            evidence_n=acc.eta_acc.n))   # W10 provenance (REM6-FILL-2)
         if (child is not None and child.parent_link is not None
                 and self.pair_pool is not None):
             pid = self.ontology.resolve(child.parent_link.parent_id)

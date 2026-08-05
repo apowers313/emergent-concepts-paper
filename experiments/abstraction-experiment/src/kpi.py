@@ -3283,43 +3283,65 @@ def k22_oscillation(bundle: RunBundle, ctx: dict) -> dict:
             continue
         seqs.setdefault(key, []).append(ev)
     reversals = []
-    reversal_pairs = []          # (prior event, reversing event)
+    reversal_pairs = []          # (family, prior event, reversing event)
     cycles = 0
     for key, seq in seqs.items():
         for i in range(1, len(seq)):
             if (seq[i - 1]["ev"], seq[i]["ev"]) in _REVERSAL_PAIRS:
                 reversals.append((key, seq[i]))
-                reversal_pairs.append((seq[i - 1], seq[i]))
+                reversal_pairs.append((key[0], seq[i - 1], seq[i]))
                 if i >= 2 and (seq[i - 2]["ev"], seq[i - 1]["ev"]) \
                         in _REVERSAL_PAIRS:
                     cycles += 1
     # (a) fresh-evidence-rule audit (C3(a)) from the W10 evidence_n
-    # action-provenance stamps (REM6-FILL-2): every reversal-capable
-    # structural event carries its boundary's OWN deduplicated
-    # evidence count at fire; a reversal whose count did not advance
-    # past its counterpart's fired on ZERO fresh evidence -- a direct
-    # rule violation. Zero violations required.
-    tagged = [(p, c) for p, c in reversal_pairs
-              if p.get("evidence_n") is not None
-              and c.get("evidence_n") is not None]
-    untagged = len(reversal_pairs) - len(tagged)
+    # action-provenance stamps (REM6-FILL-2). Per-family semantics:
+    # placement/membership stamps are the boundary's RECORD-BASIS SIZE
+    # (continuous across the same raw node id) -- a same-raw-id
+    # reversal whose basis did not grow fired on zero fresh evidence;
+    # override stamps are the W_over accumulator's own observation
+    # count (reset when the accumulator is recreated) -- a reversal
+    # fired from an accumulator that observed NOTHING is the
+    # violation, while a reset with observations is evidence that
+    # arrived after the counterpart. Reversals whose boundary history
+    # is SEVERED by alias folding (different raw ids joined by
+    # resolution) cannot be adjudicated by clause (a) and are
+    # disclosed; clauses (b)/(c) own their oscillation content.
+    def _raw_id(e: dict) -> Any:
+        return e.get("parent_id", e.get("child_id"))
+
+    tagged, untagged, severed, viols, gaps = [], 0, 0, 0, []
+    for fam, p, c in reversal_pairs:
+        ep, ec = p.get("evidence_n"), c.get("evidence_n")
+        if ep is None or ec is None:
+            untagged += 1
+            continue
+        if fam == "override":
+            tagged.append((p, c))
+            gaps.append(ec)
+            if ec <= 0:
+                viols += 1
+        elif _raw_id(p) != _raw_id(c):
+            severed += 1
+        else:
+            tagged.append((p, c))
+            gaps.append(ec - ep)
+            if ec - ep <= 0:
+                viols += 1
     if not reversal_pairs:
         clauses.append(_clause(
             "a", PASS, "zero reversals; fresh-evidence rule "
             "unviolated by construction"))
-    elif not tagged:
+    elif not tagged and untagged:
         clauses.append(_ne("a", "W10 evidence_n action-provenance "
                            "stamps (REM6-FILL-2; pre-REM-6 artifacts)"))
     else:
-        viols = sum(1 for p, c in tagged
-                    if c["evidence_n"] - p["evidence_n"] <= 0)
-        min_gap = min(c["evidence_n"] - p["evidence_n"]
-                      for p, c in tagged)
         clauses.append(_clause(
             "a", PASS if (viols == 0 and untagged == 0) else FAIL,
-            "{} zero-fresh-evidence reversals of {} audited "
-            "(min evidence gap {}; {} unstamped reversals)".format(
-                viols, len(tagged), min_gap, untagged)))
+            "{} zero-fresh-evidence reversals of {} audited (min "
+            "fresh-evidence margin {}; {} unstamped; {} alias-severed "
+            "histories disclosed, adjudicated by (b)/(c))".format(
+                viols, len(tagged), min(gaps) if gaps else "n/a",
+                untagged, severed)))
     # (b) gap growth on boundaries with >= 3 reversals, gaps in the
     # boundary's own commit-evidence units.
     flagged_b = 0
