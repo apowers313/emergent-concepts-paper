@@ -1,0 +1,274 @@
+{
+  "wave_id": "wave2",
+  "registered": "2026-08-05",
+  "registrar": "WAVE-2 REGISTRAR (pre-registration per charter W-1/F-8; BEFORE any launch; human twin waves/wave2-registration.md)",
+  "build": "gate-r5 PASS build (audits/gate-r5.md) + wave-2 prep closures R-1/R-2/R-3 (registry.md); self-tests merge 0 / kpi 17-17 / hierarchy 0 / shadow_monitors 30-30",
+  "alpha_e": 0.001,
+  "exercises": [],
+  "exercises_note": "Wave 2 exercises the base machinery. Dedicated-wave conditions NOT claimed: 'context' (K9/K27 need W5 situation instances), 'plant' (K13 needs W6), 'regime' (K26 needs the W4 wall-size variant wave; threetier_walldouble/wallhalf remain reserved), 'occlusion' (K8, Tier-2, needs W7). Per W-4 these accumulate toward UNTESTED and MUST be exercised by later waves. NEW THIS WAVE: K15/K16/K17 are exercised for the first time (W8 pair oracle + vacuousness flags live, REM6-FILL-1); K25(v)/K23(iii-inherited) are exercisable for the first time (FILL-36 L4 inheritance + W10 provenance).",
+  "wave2_questions": {
+    "Qa": "Organic certified full merges at scale: mule long horizon x2 seeds vs the measured ZERO-merge record (wave-1 all runs; rem124 0 at 2k); K14 latency vs the frozen 27-event clock, G7-audited (REM8-FILL-3).",
+    "Qb": "Hierarchy formation latency under full certification (FILL-21 AMENDED): threetier AND threetier-hard at wall-model horizons; baseline 58/58 deferred at 8k, 0 parents at 20k probe; K7 [H] precondition owner on adequate supply.",
+    "Qc": "Inheritance/transfer KPIs now testable (FILL-36/W10): K25 in full incl. provenance counterfactual, K23 inherited tier, on gridcreatures + objectworld + threetier-hard with same-seed B-FLAT twins.",
+    "Qd": "Context tier post-symmetry on gridcreatures: mid-spell residue (rem7 baseline 80-92 pct) must fall under tier-symmetric consolidation + re-election; world-adjacency excess above chance (positive control, p<0.0001 both seeds) must survive."
+  },
+  "runs": [
+    {
+      "run_dir": "runs/wave2-threetier-t100000-s1",
+      "gym": "threetier",
+      "seed": 1,
+      "ticks": 100000,
+      "config": "as-written",
+      "b_flat_dir": null,
+      "resampling": false,
+      "role": "PRIMARY ABSTRACTION INSTRUMENT at the charter long horizon; Qb formation latency; K23(iv) on OBSERVED span (REM8-FILL-2); fills the charter-2.3 >=100k row IFF observed. No twin: K25 NOT-EXERCISED here by design (D-8 ceiling world; threetier-family K25 rides threetier-hard)."
+    },
+    {
+      "run_dir": "runs/wave2-threetier-t60000-s2",
+      "gym": "threetier",
+      "seed": 2,
+      "ticks": 60000,
+      "config": "as-written",
+      "b_flat_dir": null,
+      "resampling": false,
+      "role": "Cross-seed formation latency; revisits the wave-1 W-4 length escalations (K1(i)/K5(iii)/K11(i) measured failing at 56k on seed 2) at 60k on the remediated build; with run 1 fills threetier >=2 seeds at >=50k (if observed). No twin: K25 NOT-EXERCISED by design."
+    },
+    {
+      "run_dir": "runs/wave2-threetier-hard-t60000-s1",
+      "gym": "threetier-hard",
+      "seed": 1,
+      "ticks": 60000,
+      "config": "as-written",
+      "b_flat_dir": "runs/wave2-threetier-hard-t60000-s1-bflat",
+      "resampling": false,
+      "role": "Prediction-power instrument (FILL-32; both arms off the D-8 confirm ceiling): K24/K25 with twin; Qb formation latency under jitter; K14 duplicate supply (molt_period 750 -> 80 molts)."
+    },
+    {
+      "run_dir": "runs/wave2-mule-t20000-s1",
+      "gym": "mule",
+      "seed": 1,
+      "ticks": 20000,
+      "config": "as-written",
+      "b_flat_dir": null,
+      "resampling": false,
+      "role": "Qa instrument seed 1: organic certified full merges at scale (10x rem124 horizon; scheduled re-encounter duplicate pressure; FILL-5 reopen supply first observable >2k); K15/K17 on glider-cw/ccw sub-kind pairs via the W8 oracle. No twin by design: K25 NOT-EXERCISED."
+    },
+    {
+      "run_dir": "runs/wave2-mule-t20000-s2",
+      "gym": "mule",
+      "seed": 2,
+      "ticks": 20000,
+      "config": "as-written",
+      "b_flat_dir": null,
+      "resampling": false,
+      "role": "Qa instrument seed 2 (charter D-1 reproduction grain: >=2 seeds). No twin by design: K25 NOT-EXERCISED."
+    },
+    {
+      "run_dir": "runs/wave2-gridcreatures-t16000-s1",
+      "gym": "gridcreatures",
+      "seed": 1,
+      "ticks": 16000,
+      "config": "as-written",
+      "b_flat_dir": "runs/wave2-gridcreatures-t16000-s1-bflat",
+      "resampling": false,
+      "role": "Verdict-matrix world seed 1: Qd context tier (mid-spell residue vs rem7 baseline; context population vs 13.7k/4-labels explosion); K7 HEADLINE reversal watch (wave-1 ARI 0.006 vs k-means 0.627, below own flat twin 0.363); K25/K24 with twin; K14 fuzzit-respawn duplicates."
+    },
+    {
+      "run_dir": "runs/wave2-gridcreatures-t16000-s2",
+      "gym": "gridcreatures",
+      "seed": 2,
+      "ticks": 16000,
+      "config": "as-written",
+      "b_flat_dir": "runs/wave2-gridcreatures-t16000-s2-bflat",
+      "resampling": false,
+      "role": "Verdict-matrix world seed 2: cross-seed Qd + headline watch + K25 twin pair."
+    },
+    {
+      "run_dir": "runs/wave2-objectworld-t10000-s1",
+      "gym": "objectworld",
+      "seed": 1,
+      "ticks": 10000,
+      "config": "as-written",
+      "b_flat_dir": "runs/wave2-objectworld-t10000-s1-bflat",
+      "resampling": true,
+      "role": "Resampling world: K19 sublinear-in-individuals-vs-B-FLAT; K25 richest first-encounter supply (wave-1 matching-side +139/-77 p=0.0000 WITHOUT L4; wave 2 measures WITH prediction-side inheritance live); MOD-5 base-cost verification on both arms."
+    }
+  ],
+  "launch_matrix": [
+    {
+      "run_id": "wave2-threetier-t100000-s1",
+      "gym": "threetier",
+      "seed": 1,
+      "ticks": 100000,
+      "config": "as-written",
+      "max_wall_seconds": 10800,
+      "expected_wall": "10213 s (2.84 h) from the post-fix 20k-series fit (a=0.00935, b=2.512e-05, R2=0.988, M fitted 163-1532, dM 72/1000t); M_end ~7.3k = 4.8x fitted range -> UNBOUNDED-RISK; R-3 checkpoint at 50k; cap is the contract."
+    },
+    {
+      "run_id": "wave2-threetier-t60000-s2",
+      "gym": "threetier",
+      "seed": 2,
+      "ticks": 60000,
+      "config": "as-written",
+      "max_wall_seconds": 10800,
+      "expected_wall": "3956 s (1.10 h), seed-1 fit basis; UNBOUNDED-RISK (seed variance unmeasured; wave-1 seed 2 ran slower than seed 1); R-3 checkpoint at 50k."
+    },
+    {
+      "run_id": "wave2-threetier-hard-t60000-s1",
+      "gym": "threetier-hard",
+      "seed": 1,
+      "ticks": 60000,
+      "config": "as-written",
+      "max_wall_seconds": 10800,
+      "expected_wall": "6059 s (1.68 h) = base-threetier fit x measured hard/base window-2 pace ratio 1.55 (planned wall). Alternative bases registered: base coefficients alone 3910 s (r5 2.2 carry rule); own 2-point fit 21862 s (6.07 h, pessimistic bound, EXCEEDS cap -> would cap-truncate at ~40-50k observed and score at observed span). R-3 checkpoint at 50k."
+    },
+    {
+      "run_id": "wave2-threetier-hard-t60000-s1-bflat",
+      "gym": "threetier-hard",
+      "seed": 1,
+      "ticks": 60000,
+      "config": "b-flat",
+      "max_wall_seconds": 10800,
+      "expected_wall": "3886 s (1.08 h) own-fit; bounded above by the pre-fix threetier b-flat 100k measurement (10342 s -> ~6.2 ks at 60k). Under cap on every basis."
+    },
+    {
+      "run_id": "wave2-mule-t20000-s1",
+      "gym": "mule",
+      "seed": 1,
+      "ticks": 20000,
+      "config": "as-written",
+      "max_wall_seconds": 10800,
+      "expected_wall": "7839 s (2.18 h) from the 5k-probe fit (a=-0.04886, b=7.670e-04, R2=0.961; transform-mass-driven cost, M_end 3.7x fitted range -> UNBOUNDED-RISK). 24k projects 3.17 h and 50k projects 14.2 h: 20000 is the longest feasible mule horizon under the 3 h plan."
+    },
+    {
+      "run_id": "wave2-mule-t20000-s2",
+      "gym": "mule",
+      "seed": 2,
+      "ticks": 20000,
+      "config": "as-written",
+      "max_wall_seconds": 10800,
+      "expected_wall": "7839 s (2.18 h), seed-1 basis; UNBOUNDED-RISK."
+    },
+    {
+      "run_id": "wave2-gridcreatures-t16000-s1",
+      "gym": "gridcreatures",
+      "seed": 1,
+      "ticks": 16000,
+      "config": "as-written",
+      "max_wall_seconds": 10800,
+      "expected_wall": "7465 s (2.07 h) from the post-fix 2-window fit (a=0.03180, b=3.727e-06, dM 14574/1000t -- pace UNCHANGED vs pre-fix: the context-tier mass leak is what Qd measures). 20k projects 3.20 h (over plan) and wave-1 measured dM ACCELERATING -> 16000 registered; UNBOUNDED-RISK."
+    },
+    {
+      "run_id": "wave2-gridcreatures-t16000-s1-bflat",
+      "gym": "gridcreatures",
+      "seed": 1,
+      "ticks": 16000,
+      "config": "b-flat",
+      "max_wall_seconds": 10800,
+      "expected_wall": "854 s (0.24 h) post-MOD-5 re-measure (R-5: b-flat coefficients re-measured, not carried)."
+    },
+    {
+      "run_id": "wave2-gridcreatures-t16000-s2",
+      "gym": "gridcreatures",
+      "seed": 2,
+      "ticks": 16000,
+      "config": "as-written",
+      "max_wall_seconds": 10800,
+      "expected_wall": "7465 s (2.07 h), seed-1 basis; UNBOUNDED-RISK."
+    },
+    {
+      "run_id": "wave2-gridcreatures-t16000-s2-bflat",
+      "gym": "gridcreatures",
+      "seed": 2,
+      "ticks": 16000,
+      "config": "b-flat",
+      "max_wall_seconds": 10800,
+      "expected_wall": "854 s (0.24 h), seed-1 basis."
+    },
+    {
+      "run_id": "wave2-objectworld-t10000-s1",
+      "gym": "objectworld",
+      "seed": 1,
+      "ticks": 10000,
+      "config": "as-written",
+      "max_wall_seconds": 10800,
+      "expected_wall": "5554 s (1.54 h) from the post-fix 2-window fit (a=-0.04809, b=8.330e-05; ~2x faster than pre-fix via MOD-5 but steepest as-written decay; convex precedent). 12k projects 2.25 h, 20k projects 6.44 h -> 10000 registered; UNBOUNDED-RISK."
+    },
+    {
+      "run_id": "wave2-objectworld-t10000-s1-bflat",
+      "gym": "objectworld",
+      "seed": 1,
+      "ticks": 10000,
+      "config": "b-flat",
+      "max_wall_seconds": 10800,
+      "expected_wall": "1415 s (0.39 h) post-MOD-5 re-measure; convex precedent (pre-fix OW b-flat fell to 0.29 t/s) -> capped; UNBOUNDED-RISK."
+    }
+  ],
+  "wall_model": {
+    "document": "waves/wall-model-r5.md",
+    "compliance": "R-1 model-not-point-pace (every slot states fit + M range + trajectory + risk marker); R-2 cap is the contract (--max-wall-seconds 10800 on every launch, in-harness SIGTERM-clean); R-3 50k checkpoint re-derivation on runs 1-3; R-4 re-measured on the re-gated build (runs/wave2prep-*: the five 2.2 probes + 20k threetier series + 5k mule + b-flat re-measures); R-5 twins budgeted with their own fits.",
+    "fit_script": "tmp/wave2-wallfit.py",
+    "fit_output": "tmp/wave2-wallfit-output.txt",
+    "probe_runs": [
+      "runs/wave2prep-threetier-t20000-s1",
+      "runs/wave2prep-threetier-t2000-s1",
+      "runs/wave2prep-threetier-hard-t2000-s1",
+      "runs/wave2prep-threetier-hard-t2000-s1-bflat",
+      "runs/wave2prep-gridcreatures-t2000-s1",
+      "runs/wave2prep-gridcreatures-t2000-s1-bflat",
+      "runs/wave2prep-objectworld-t2000-s1",
+      "runs/wave2prep-objectworld-t2000-s1-bflat",
+      "runs/wave2prep-mule-t5000-s1"
+    ],
+    "co_load_note": "Probes ran concurrently on the shared box; measured paces carry co-load and are conservative (planned walls err high)."
+  },
+  "pace_cap_contingency": "PRE-REGISTERED: the in-harness cap (MOD-6) is the sole enforcement mechanism (no external poller, CV-4 closed). Runs 1-3 (>=50k slots) re-derive their remaining wall at the 50000-tick checkpoint from their OWN timing.jsonl with the r5 model form; a run whose re-derived remainder exceeds its remaining cap budget is expected to cap-truncate and is SCORED AT ITS OBSERVED SPAN (REM8-FILL-2). Cap truncation changes no clock, target, or verdict rule; length-dependent clauses on truncated spans report UNDERPOWERED (with the UNOBSERVED marker where applicable), never PASS, never FAIL.",
+  "target_kpis": ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K10", "K11", "K12", "K14", "K15", "K16", "K17", "K18", "K19", "K20", "K21", "K22", "K23", "K24", "K25", "K28"],
+  "derived_clocks": {
+    "alpha_e": 0.001,
+    "boundary_nats": 6.907755278982137,
+    "band_coeff": 0.798,
+    "pair_trigger_events_per_stream": 27,
+    "per_channel_shared_events": 27,
+    "distinctness_events_at_rho_1p74": 19,
+    "guard_events_at_margin_2p5": 3,
+    "crossing_convention": "FILL-25: n*rate - 0.5*ln(n) >= boundary"
+  },
+  "derived_clocks_note": "Computed BEFORE launch by src/kpi.py derive_clock_register() from the CURRENT frozen ledger; the clock-owning fillings (FILL-25, FILL-3, alpha_e) were untouched by the remediation round, so every value is identical to wave 1 -- re-verified on this build. K14's latency verdict clock = per_channel_shared_events (27 deduplicated events of EACH exercised channel); the REM8-FILL-3 G7 audit and the FILL-21 AMENDED deferral use the SAME frozen clock with no re-derivation. Re-deriving any clock after seeing run data voids the KPI for the wave (charter F-8).",
+  "ledger_fillings": {
+    "frozen_at": "2026-08-05, before any wave-2 launch (charter 2.6)",
+    "ledger_file": "modification-ledger.md",
+    "sha256": "2c0ad7904ebb7cf809eaaee274d8db7cee896f1cd8f105e2981d4643e12f54c6",
+    "entries": ["FILL-1", "FILL-2", "FILL-3", "FILL-4", "FILL-5", "FILL-6", "FILL-7", "FILL-8", "FILL-9", "FILL-10", "FILL-11", "FILL-12", "FILL-13", "FILL-14", "FILL-15", "FILL-16", "FILL-17", "FILL-18", "FILL-19", "FILL-20", "FILL-21", "FILL-22", "FILL-23", "FILL-24", "FILL-25", "FILL-26", "FILL-27", "FILL-28", "FILL-29", "FILL-30", "FILL-31", "FILL-32", "FILL-33", "FILL-34", "FILL-35", "FILL-36", "FILL-37", "MOD-1", "MOD-2", "MOD-3", "MOD-4", "MOD-5", "MOD-6", "INT-FILL-1", "INT-FILL-2", "INT-FILL-4", "INT-FILL-5", "INT-FILL-6", "INT-FILL-7", "INT-FILL-8", "INT-FILL-9", "INT-MOD-1", "INT-MOD-2", "INT-MOD-3", "REM6-FILL-1", "REM6-FILL-2", "REM8-FILL-1", "REM8-FILL-2", "REM8-FILL-3"],
+    "note": "FILL-21 and FILL-23 in force AS AMENDED; FILL-12 includes its gate-R3 DEV-4 addition; FILL-29 includes its REM8 amendment; REM8-FILL-1 as amended at the R-2 closure. The four untried Q-1 in-rules routes recorded in FILL-21 AMENDED are deliberately NOT implemented: they belong to the post-wave evaluator round if organic full merges remain 0. Pending author items (registry queue 1-7) are OPEN; verdicts turning on them must cite the pending item. Any ledger change invalidates affected wave-2 verdicts and forces clock re-derivation and re-registration (charter 2.6)."
+  },
+  "statistics": {
+    "significance": "0.05 one-sided, pre-registered",
+    "draws": 10000,
+    "rng": "numpy default_rng(harness_seed + 20260804) per FILL-26",
+    "power_guard": "AN-2b everywhere (a clause is judged only if both PASS and FAIL are statistically reachable at the observed event mass, else UNDERPOWERED)",
+    "transfer_case_floor": ">= 20 transfer cases per K25-scored run (charter-owned design convention; shortfall remedied by supply, never relaxed clauses)",
+    "pythonhashseed": "0 for all probes and analysis passes",
+    "observed_span_rule": "All windowed quantities computed on min(configured, observed) span (REM8-FILL-2); K23(iv) requires OBSERVED >= 100k"
+  },
+  "pass_rule": {
+    "rule": "Charter Section 5 W-2 instantiated: wave 2 is PASS iff every KPI in target_kpis with tier 1 reports PASS on every POWERED scored run in 'runs' (all 8), and no Section-4 counterpart FAILs in the same run set. Anything else is wave FAIL, adjudicated per W-3 by the adversarial evaluator with attribution per charter 2.5 (only MECHANISM-attributed failures count toward disproof).",
+    "notes": [
+      "UNDERPOWERED and PRECONDITION-EMPTY never convert to PASS and accumulate toward UNTESTED (W-4); a clause passing at a short horizon and failing at a longer one escalates and the longer run governs; truncated runs score at observed span.",
+      "F-6 guard: any K19 spawn-invariant violation voids every alpha-budget-based PASS (K10, K17, K18) in that run.",
+      "K25 is NOT-EXERCISED on wave2-threetier-t100000-s1, wave2-threetier-t60000-s2, and both mule runs (no twins, by design); its verdict rests on the four twinned scored runs. K12 is Tier-2: reported, escalatable, never wave-blocking.",
+      "K24's pooled-transform counterfactual arm is NOT-EXERCISED (gate-r5 N-4, pending dump-replay tooling) and must be reported as such, never silently absent; the B-FLAT arm carries clause (i).",
+      "If no hierarchy forms on a world with G7-adequate supply, the failure routes to K7 exactly once as [H] precondition owner (charter 2.1) -- a negative Qb answer is a K7 verdict with attribution owed, not a silent PRECONDITION-EMPTY.",
+      "K28 STABLE+ACCURATE is required on the threetier long-horizon pair (runs 1-2) and computed on every scored run.",
+      "Every verdict re-derived by the adversarial evaluator from retained artifacts only (charter 2.4/W-5); judgment retained in audits/. Instruments remain pure-logging (byte-identity twin discipline)."
+    ]
+  },
+  "adequacy_conditions": "Lens C 0.5(i)-(iii) on the stationary window [max(T_conv, T/2), T_observed] of each scored run, reported per run: >= 3 cycles of the world's slowest ground-truth periodicity, >= 10 world-novelty events, >= 20x median encounter length. Unmet adequacy = UNDERPOWERED (extend T or the world in a later wave), never PASS, never FAIL.",
+  "seed_generality_accounting": "Charter 2.3 contribution and RECORDED SHORTFALLS (registration Section 2.6): threetier attempts the >= 100k row on run 1 (filled IFF observed; else UNFILLED with K23(iv) UNDERPOWERED+UNOBSERVED) and fills >= 2 seeds at >= 50k with runs 1-2 if observed; mule meets the 20k grain x2 seeds but its 50k row is infeasible on this build (projected 14.2 h); gridcreatures registers 16000 (20k projects 3.20 h, over the 3 h plan) and objectworld 10000 (20k projects 6.44 h) -- explicit shortfalls against the 20k grain; the resampling long-horizon clause remains UNFILLED (OW cost); 4-seeds-per-headline-world rows remain owed across waves. These W-4 accumulations block campaign VALID until filled; they do not block this wave's questions.",
+  "wave_watch": {
+    "W2-1": "Qa organic-full-merge census: certified full merges (record to beat: 0 everywhere), consolidation shape census (hoist/defer/dissolve/full-merge; rem124 baseline 9-11 deferrals + 5-11 dissolutions per 2k mule), K14 completion + latency ratio vs the frozen 27-event clock with the REM8-FILL-3 G7 audit. On 0-merge persistence with G7-adequate supply, the FILL-21 AMENDED route list (a)-(d) goes to the evaluator round.",
+    "W2-2": "Qb formation census: first concept-tier parent tick per world; deferred-consolidation census vs the 58/58-at-8k threetier baseline and the wave2prep 0-parents-at-20k probe; K10 depth <= true levels + 1 with journaled-transient audit; K7 parent-recall on trigger-eligible kinds.",
+    "W2-3": "Qd context census: rem7 probe re-run AS-IS on wave-2 GC artifacts (waves/rem7-context-attribution-probe.py); mid-spell residue must fall from the 80-92 pct baseline; world-adjacency excess above chance must survive (over-suppression detector); context populations vs the 13.7k/4-labels wave-1 baseline; K2(ii) coincidence vs the 0.006-vs-null-0.007 record.",
+    "W2-4": "Throughput telemetry: per-window timing.jsonl on every run; K19 within-run stationary slope CIs + same-seed twin comparisons (F-5 forms only); wave-2 series re-fit of the wall model for wave-3 registration."
+  }
+}

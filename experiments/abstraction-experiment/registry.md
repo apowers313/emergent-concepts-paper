@@ -105,6 +105,32 @@ filling, frozen per wave registration).
 - Self-tests on the current build: merge 0 failures, kpi 17/17,
   hierarchy 0 failures, shadow_monitors 30/30.
 
+### R6. Wave 2 REGISTERED (2026-08-05; waves/wave2-manifest.json +
+### wave2-registration.md) -- ACTIVE, registered BEFORE any launch
+- Run matrix: 12 launches (8 scored + 4 B-FLAT twins), every planned
+  wall <= 3 h with --max-wall-seconds 10800 as the contract:
+  threetier 100k s1 + 60k s2; threetier-hard 60k s1 + twin;
+  mule 20k s1/s2 (Q-1 full-merge instrument, longest feasible mule
+  horizon -- 50k projects 14.2 h); gridcreatures 16k s1/s2 + twins
+  (Q-3 context tier + K7 headline watch; 20k projects 3.20 h, over
+  plan); objectworld 10k + twin (resampling; 20k projects 6.44 h).
+- Wall basis: wall-model r5 rules R-1..R-5 applied; post-fix
+  re-measure probes runs/wave2prep-* (R-4), fits in
+  tmp/wave2-wallfit-output.txt. Post-fix shape: threetier ~4x faster
+  (no hoist storm; 0 parents at 20k -- the Q-2 question itself), GC
+  unchanged (context leak = Q-3), OW ~2x faster (MOD-5), mule
+  transform-mass-bound.
+- Targets: 23 KPIs (wave-1 set); K15/K16/K17 exercised for the FIRST
+  time (W8/W10 live); K25 fully scorable incl. provenance
+  counterfactual (FILL-36); K14 G7 audit live (REM8-FILL-3).
+  validate_manifest: ZERO violations. Clocks re-derived and identical
+  to wave 1 (clock-owning fillings untouched). Ledger frozen at
+  sha256 2c0ad790...e12f54c6 before launch.
+- Charter-2.3 shortfalls recorded explicitly (registration 2.6):
+  >= 100k row attempted only on threetier s1; GC at 16k and OW at
+  10k are 20k-grain shortfalls; mule 50k infeasible; resampling
+  long-horizon row unfilled; 4-seed rows owed across waves.
+
 --------------------------------------------------------------------------
 ## Open questions (wave-2 targets)
 --------------------------------------------------------------------------
