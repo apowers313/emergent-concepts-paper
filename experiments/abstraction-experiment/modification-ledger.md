@@ -528,10 +528,38 @@ FILL-21 execution-selector completion -- SHARED+OPEN-only fires defer
     executing any shape on it would be a zero-evidence structural
     edit. Applies tier-symmetrically (REM-7): the context tier uses
     the same _consolidation_fire.
-  STATUS: implemented (REM-1; self-tested: all-SHARED pair with
-    matching committed structure full-merges after deferral; mixed
-    pair hoists only at full certification; confirmation run
-    runs/rem124-mule-t2000-s1 -- see the REM entries below)
+  STATUS: implemented (REM-1). Self-tested with the real selector and
+    residue enumeration: an all-SHARED pair with matching committed
+    structure defers, then FULL-MERGES; a member holding an
+    uncompared transform type is residue -> hoist; mixed pair hoists
+    only at full certification. CONFIRMATION RUNS AND A RECORDED
+    DEVIATION (2026-08-05, runs/rem124-mule-t2000-s{1,2,3},
+    runs/rem124-gridcreatures-t2000-s1, all 2000 ticks, PYTHONHASHSEED
+    =0): the REM-1 selector operates as specified -- mule monitor
+    consolidations became 9/7/11 deferrals + 5/11/1 dissolutions with
+    ZERO premature hoists (wave-1 same-window baseline: 41 monitor
+    hoists, all starved), GC monitor hoists fell 366 -> 1 -- but the
+    work order's expected "certified FULL MERGES > 0 on mule
+    true-duplicate pairs" did NOT materialize organically (0 on all
+    three seeds). DRIVING QUANTITY IDENTIFIED from the run artifacts:
+    early terminal DIVERGENT certificates on (newborn, veteran)
+    pairs -- certified at n_a+n_b <= 12 events, ticks 9-44, in some
+    cases with ONE STREAM EMPTY (e.g. mule-s1 pair (5,8) f:hy at
+    n_a=0/n_b=7) -- a maturity/cold-start transient, NOT the REM-4
+    regime-phase confound (mule has no regime schedule) and NOT the
+    REM-1 fire policy (those certificates precede any fire and are
+    terminal per SMD 2.8). This is wave-1 D-1's flagged "residual
+    mechanism risk", now isolated with its driving quantity. UNTRIED
+    IN-RULES ROUTES for the next evaluator round, surfaced not
+    silently chosen: (a) realize SM-2's band-seed rule at nomination
+    (amending INT-FILL-7's seed-0 shortcut, whose "costs clock, not
+    validity" rationale these measurements contradict); (b) read AMD
+    3.1's familiarity floor onto SM-8 monitor nomination so a
+    newborn's un-matured window is not scored (author-decision
+    reading); (c) FILL-14 cold-start length; (d) FILL-5 reopen supply
+    at horizons > 2000 ticks (0 reopens measured at 2000). The
+    full-merge species itself is proven reachable end-to-end in the
+    module self-test (real pool, real selector, real residue scan).
 
 FILL-22 effective-structure holder resolution -- INACTIVE own edges are
 non-edges for the inheritance walk (AMD 4.1 leaves "holds" undefined
@@ -1214,8 +1242,16 @@ the former FILL-21 selector)
     retirement closes the pair if it never un-starves. Tier-symmetric
     (REM-7): same pool path for tier="context".
   STATUS: implemented (self-tested: starved fire defers with the cap
-    recorded, stays ARMED, retires on the decay clock; confirmation
-    runs runs/rem124-mule-t2000-s1, runs/rem124-gridcreatures-t2000-s1)
+    recorded, stays ARMED, retires on the decay clock). CONFIRMED
+    (2026-08-05, 2000-tick runs, PYTHONHASHSEED=0): starved hoists 0
+    everywhere by construction vs the wave-1 same-window baseline of
+    41 (mule-s1) / 341 (gc-s2) / 360 (gc-s1) starved hoists in the
+    first 2000 ticks; vacuous-at-birth hoists (executed hoist events
+    with EMPTY shared payload) collapsed 19 -> 0 on GC and 13 -> 0 on
+    mule in the same window, with record-route hoists (which lift
+    real payload) unimpeded (291 on GC). Starved deferrals recorded:
+    mule 5/6/8 per seed, GC 226; GC decay retirements 2795 (the
+    FILL-16 route absorbing what previously became empty parents).
 
 FILL-34 regime-visibility conditioning of pair-monitor transform
 scoring (wave-1 REM-4; the SM-16 / AMD DECISION-28 family applied to
@@ -1277,9 +1313,17 @@ the cross-scoring feed)
     (tier-symmetry reading for REM-7). Both items limit which
     true-duplicate species can reach full merge; neither blocks
     hoist-consolidation.
-  STATUS: implemented (module self-tests pass; probe retained in the
-    scratchpad and summarized above; confirmation runs
-    runs/rem124-mule-t2000-s1, runs/rem124-gridcreatures-t2000-s1)
+  STATUS: implemented (module self-tests pass; probe summarized in
+    MOTIVATION). CONFIRMATION (2026-08-05, 2000-tick runs): the
+    conditioned transform comparison certifies like-for-like -- e.g.
+    mule-s1 same-object pair (5,8) certifies t:hx SHARED while the
+    unconditioned FEATURE channel f:hx certifies DIVERGENT (the
+    rotation-phase signature landing exactly on the declared
+    unconditioned face, author item (i)); SHARED certificates 73-99
+    per mule seed. The remaining DIVERGENT concentration on
+    (newborn, veteran) pairs is the maturity transient recorded under
+    the FILL-21 AMENDED status -- not a regime-phase effect, so not
+    REM-4's to fix.
 
 FILL-35 no-residue enumeration on the FILL-11 channel-key conventions
 (wave-1 REM-1 completion; implementation-bug fix recorded because it
