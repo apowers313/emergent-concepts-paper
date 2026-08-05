@@ -227,5 +227,7 @@ ledger entries INT-FILL-9, FILL-28..31 plus the NUMBERING REPAIR note
   rep1-gridcreatures-t800-s1 (800 ticks) and rep1-threetier-t1500-s1
   (1500 ticks, 33c/1x, no crash) complete with zero NaN/Infinity;
   b-flat smoke (rep1-gc300-s1-bflat) runs the carried learner with
-  zero hierarchy/pair/context-tier events. MergeTestEvent gained an
-  additive default-valued `tier` field (documented in interfaces.py).
+  zero hierarchy/pair/context-tier events; determinism twin
+  rep1-gridcreatures-t800-s1-twin is byte-IDENTICAL on events.jsonl,
+  truth.jsonl, ontology.json. MergeTestEvent gained an additive
+  default-valued `tier` field (documented in interfaces.py).

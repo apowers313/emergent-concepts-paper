@@ -2217,9 +2217,9 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
     clauses = [_clause("i", PASS if unlawful == 0 else FAIL,
                        "T1 invariant: {} unlawful multi-holder states "
                        "({} multi-holder lineage-channels audited; {} "
-                       "multi-top states provenance-lawful per FILL-29 "
-                       "devolve/hoist-override/fresh-child origins)"
-                       .format(unlawful, checked, prov_lawful))]
+                       "multi-top states provenance-lawful, every top "
+                       "tracing to a FILL-29 sanctioned journaled "
+                       "origin)".format(unlawful, checked, prov_lawful))]
     probes = bundle.events_of("invariant_probe")
     if probes:
         bad = sum(1 for p in probes if not p.get("ok", True))
