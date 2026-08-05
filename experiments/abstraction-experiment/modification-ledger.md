@@ -646,3 +646,181 @@ without init, scaling, or scoring detail
     channel) outcomes retained for paired sign tests against the
     learner and B-FLAT twin on identical row sets.
   STATUS: implemented
+
+--------------------------------------------------------------------------
+Entries below appended by the INTEGRATOR (learner tick-loop wiring), R2
+integration, 2026-08-04. Numbered INT-FILL-n / INT-MOD-n because the two
+implementer series above already collide on FILL-10..12.
+
+INT-FILL-1 record-route evidence floor -- AMD 3.1 familiarity applied at
+the pair grain
+  MOTIVATION: the first integration smoke hoisted at tick 2 of a cold
+    start (single-glimpse record sets; price ~ 0 because p_new ~ 1),
+    violating the small-run gate "no hoist before evidence exists".
+  WHY IT SHOULD WORK: AMD 3.1 already defines the theory's own
+    evidence floor (a kind exists at >= 2 familiar individuals;
+    familiarity = a closed encounter); requiring each member's record
+    basis to span >= 2 encounters (>= 2 distinct chains in its subtree
+    records) is that floor read at the pair grain, and singleton
+    evidence has no adjudicable partition (the MM-12 convention).
+  HOW IT WORKS: learner._pair_evidence_floor; unmet comparisons log
+    MergeTestEvent verdict=deferred reason=pair_evidence_floor and
+    leave no state.
+  STATUS: implemented (first record hoist moved from tick 2 to tick 10
+    on gridcreatures; pairs are re-tested when the floor is met)
+
+INT-FILL-2 placement cadence + reversal licensing -- AMD 7.1 "event-
+driven on channel evidence events" bound to the ENCOUNTER boundary
+  MOTIVATION: per-tick P_c evaluation made the AMD 7.2 self-measured
+    eta a per-tick increment (near zero), producing a measured
+    devolve/re-hoist oscillator (11-16 flips per channel in 300
+    ticks).
+  WHY IT SHOULD WORK: AMD 7.2 defines eta as the mean absolute
+    PER-ENCOUNTER increment, so the encounter boundary is the
+    statistic's own grain; reversals additionally pay with fresh
+    evidence (spec 8.3 / AMD 7.2 provenance): a move opposite to the
+    last executed move for (parent, channel) is licensed only after
+    >= 2 fresh records entered the basis (the familiarity unit again;
+    no new constant).
+  HOW IT WORKS: learner._placement_sweep at encounter close (both
+    directions, at most one evaluation per (parent, channel) per
+    tick); learner._placement_moves holds (direction, record count).
+  STATUS: implemented
+
+INT-MOD-1 kind-side re-acquisition guard -- AMD 8 exactly-once extended
+DOWNWARD (child-held channels never re-enter the kind's escape locus)
+  MOTIVATION: after apply_devolve the kind no longer holds the
+    channel; tokens still commit at the kind (AMD 5.2 kinds win
+    glimpses), the present feature is "unexplained" there, and the
+    carried escape ladder re-acquires the edge at the kind -- an
+    acquisition/devolve war (measured: 16 devolves of one channel in
+    300 ticks) and double-counted evidence (record + fresh kind edge).
+  WHY IT SHOULD WORK: AMD 8's exactly-once discipline: the channel is
+    FAMILY-held (a live child holds it); the committed observation
+    already reaches the child through encounter-close record routing
+    (AMD 5.2), so a second home for the same evidence is exactly what
+    AMD 8 forbids. The carried behavior is preserved for flat
+    ontologies and under b-flat.
+  HOW IT WORKS: learner._sculpt_match: a present channel with no own
+    edge, no ancestor holder, and a live child holding it is neither
+    sculpted nor escape-locus food (learner._child_holds).
+  STATUS: implemented (devolve churn max 16 -> 3; concept count
+    45 -> 15 on the 300-tick smoke; population effects to be judged
+    at wave grain)
+
+INT-FILL-3 SM-15 virtual shadow realization at the context tier
+  MOTIVATION: shadow_monitors.VirtualShadowState scores value channels
+    (sigma_f/q_f keyed) and cannot score the context event species
+    (member arrivals, relation resolutions) the tenure stream is made
+    of.
+  WHY IT SHOULD WORK: the carried prequential ShadowContext (contexts.
+    py) IS "seeded empty at commit, grown prequentially from the
+    incumbent's own deduplicated stream" (SMD 4.1) for exactly these
+    event species, and it is the machinery the F1-A detector already
+    gate-validated; the TenureBirthMonitor's mixture arithmetic is
+    used verbatim (update(event_key, null_ll, alt_lls)).
+  HOW IT WORKS: learner._feed_tenure_birth: null = the chain's frozen
+    committed view (uncovered keys grow the shadow, score no wealth --
+    the 6.1 species rule); alternatives = background (0), the
+    ShadowContext score, rivals at the chain's frozen tempered masses.
+    Fire -> learner._tenure_birth_fire: the direction with the largest
+    accrued component wealth wins (shadow -> BIRTH by materialization,
+    rival -> reassign, background -> as-written reopen).
+  STATUS: implemented
+
+INT-FILL-4 adoption/eviction executor conventions -- interfaces Section
+19 signatures the IMPL-2 drop declared but did not implement
+  MOTIVATION: the four-way argmax (AMD 5.3) returns "adopt" verdicts
+    and M_i licenses evictions; without executors both were dead ends.
+  WHY IT SHOULD WORK: every convention is reused: adoption moves I's
+    pooling channels into P by the apply_hoist SHARED-channel pooling
+    (pool where P holds, move where it does not), divergent channels
+    stay as overrides; eviction refounds inherited channels from the
+    child's own records by the pinned sequential floored replay (the
+    apply_devolve receiving-child convention), destination root.
+    Ledger: adoption registers I in P's localized sub-ledger
+    (on_child_created, the fresh-child call); no global node change
+    either way.
+  HOW IT WORKS: merge.apply_adoption / merge.apply_eviction
+    (StructureTransaction-journaled, checklist-marked).
+  STATUS: implemented
+
+INT-FILL-5 pair-pool cross-scoring feed conventions (SM-4/SM-6 made
+concrete at the tick loop)
+  MOTIVATION: the pool's score_event needs per-event committed and
+    counterpart scores, buckets, and encounter keys no document fixes.
+  WHY IT SHOULD WORK: each choice is the smallest reuse: scores are
+    log-ratios vs background computed through EFFECTIVE structure
+    (AMD 4.1/FILL-22) on both sides, so l_fallback = 0 (the spec 0.1
+    zero-point); dedup bucket width = the IC-F1-4 bucket
+    (max(Delta_f, sigma_f)); the FILL-1 encounter key is (chain id,
+    encounter start tick); transform events score the SAME smoothed
+    predictive re-arbitration uses (7.3(b) one-computation rule).
+    Context tier: member events map to their rung:<cid>:1 channel,
+    relation resolutions to their agg key, tenure = encounter (FILL-1),
+    scored via LiveContextView on both sides.
+  HOW IT WORKS: learner._feed_pool_features / _feed_pool_transform /
+    _feed_pool_context; drift for the FILL-5 reopen screen is fed from
+    the same differentials signed by pair order.
+  STATUS: implemented
+
+INT-FILL-6 certified full merge executes via the carried apply_merge --
+apply_merge_certified realized as composition
+  MOTIVATION: interfaces declares apply_merge_certified; no
+    implementation was delivered.
+  WHY IT SHOULD WORK: the certificate gate lives at the caller
+    (FILL-2: only PairMonitorPool consolidation fires reach the
+    executor); the transaction itself is the carried, gate-validated
+    apply_merge / apply_context_merge with survivor = larger ledger
+    mass; SM-14 completion is the queued on_structure_moved; the
+    certificate is retained in the pool's registry (FILL-4 band-share
+    reads it).
+  HOW IT WORKS: learner._pair_executor shape "full_merge".
+  STATUS: implemented
+
+INT-FILL-7 nomination band seeds = 0 at the tick-loop call sites
+  MOTIVATION: SM-2 band seeds (0.798 x floor/scale) are per-channel
+    quantities; at nomination time the exercised channels are unknown.
+  WHY IT SHOULD WORK: seed 0 = pure measured MAD from the first
+    events, and the FILL-14 five-event cold start already withholds
+    bets until a variance estimate exists, so the missing seed costs
+    clock, not validity; channel seeds remain wired (channel_seeds)
+    for any later call site that knows its channels.
+  HOW IT WORKS: learner._nominate_pair and the context call sites pass
+    no seeds (pool default 0.0).
+  STATUS: implemented
+
+INT-FILL-8 tenure-record retention rules (AMD DECISION 23 at the tick
+loop)
+  MOTIVATION: nothing wrote TenureRecords; the context-tier record
+    basis (subtree_records) was empty.
+  WHY IT SHOULD WORK: R4 grain as the TenureRecord docstring states
+    it: first observation per channel per tenure (agg values,
+    tx outcomes), count rungs at the tenure's maximum observed
+    multiplicity, the successor channel stamped at tenure close;
+    retention capped at the carried retained_cap (IC-7), FIFO.
+  HOW IT WORKS: learner._tenure_accumulate per snapshot;
+    learner._close_tenure materializes and appends the record, folds
+    the SM-17 rollup, and re-arms the FILL-8 tenure nomination dedup.
+  STATUS: implemented
+
+INT-MOD-2 hoist-parent ledger accounting -- no singleton (N1~) hold for
+hoist-born parents (completing AMD 7.3 item 4 / MOD-1)
+  MOTIVATION: apply_hoist called on_created (full N1~ singleton mass)
+    but a hoist parent takes NO founding attendance (MOD-1 moves only
+    integer att halves, 0 for att-1 children), so every hoist added an
+    unpaired N1~ unit; in attendance-sparse worlds N1~ outgrew n~,
+    p_new = (N1~+1)/(n~+2) exceeded 1, and prior_weight crashed on
+    log of a negative number (threetier seed 1, deterministic at tick
+    1251).
+  WHY IT SHOULD WORK: the novelty ledger's N1~ counts first-sight
+    singleton spawns (spec E4); a parent founded FROM two established
+    structures is definitionally not one -- the same reclassification
+    merge_reaccount already applies to absorbed spawns. Removing the
+    hold with the ledger's own exact inverse at the creation stamp
+    restores the invariant N1~ <= n~ (every remaining N1~ unit is
+    paired with a founding attendance) while keeping Z membership and
+    the MOD-1 conserved apportionment untouched.
+  HOW IT WORKS: merge.apply_hoist: on_created(pid) then
+    _remove_n1_contribution(entry(pid)); both tiers.
+  STATUS: implemented (crash reproduced, fixed, battery re-run)

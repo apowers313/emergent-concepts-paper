@@ -2332,6 +2332,17 @@ def apply_hoist(result: ThreeWayResult, ontology: Ontology,
     # Ledger: ONE creation increment from ONE call site (item 4), then
     # the MOD-1 conserved apportionment (DECISION 22 remedy (ii)).
     ledger.on_created(pid)
+    # INT-MOD-2 (integration fix): a hoist parent is founded from the
+    # children's ESTABLISHED evidence, never a first-sight spawn -- it
+    # takes no founding attendance, so holding full singleton (N1~)
+    # mass breaks the ledger invariant N1~ <= n~ (measured: p_new grew
+    # past 1 and prior_weight took log of a negative number, threetier
+    # tick 1251). The hold is removed at birth by the ledger's own
+    # exact-inverse (_remove_n1_contribution at the creation stamp);
+    # Z-membership and the MOD-1 apportioned mass are unchanged.
+    ent = ledger._structures.get(pid)
+    if ent is not None:
+        ledger._remove_n1_contribution(ent)
     ledger.apportion_to_parent(pid, [ra, rb])
 
     txn.mark_na("1:retrieval_index",
