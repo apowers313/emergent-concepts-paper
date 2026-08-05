@@ -1558,6 +1558,153 @@ see exactly what moved the cost numbers)
     (REM-8(b)).
   STATUS: implemented (validated on the runs above)
 
+--------------------------------------------------------------------------
+Entries below appended by the REM-8 KPI-HARNESS + FORENSICS fixer
+(2026-08-05; wave-1 CV-2 / CV-3 / D-5, REM-8's non-author parts).
+Namespaced REM8-FILL-n after the REM6-FILL-n precedent: three parallel
+fixers claimed FILL-33..37 during this fixer's session, so plain-number
+claims kept colliding.
+
+REM8-FILL-1 alias-vocabulary completion for the DECISION-10
+devolve-to-last-child -- analysis-side state-alias fallback (wave-1
+D-5 forensics; AMENDS FILL-29's audit basis and touches the charter
+2.4 C7-extended alias vocabulary, so it is flagged for the author)
+  MOTIVATION: wave-1 D-5 -- K11 reported unlawful multi-holder states
+    GROWING with run length (gc-s2: 9 of 619 audited at 18.8k; tt-s2:
+    27 of 261 at 56k; zero at gate scale and on gc-s1/tt-s1).
+    audits/d5-k11-forensics.py root-caused ALL 36 unsanctioned tops
+    to two producers, neither a mechanism violation:
+    (a) gc-s2's 9 (8 solely, 1 jointly): a dissolution cascade leaves
+    a parent with one live child, AMD DECISION 10 fires, and
+    merge._devolve_parent_to_last_child moves the parent's edges onto
+    the last child and sets parent.alias_of = child in ONTOLOGY STATE
+    ONLY -- no event of any species is emitted (state-only aliases
+    counted from artifacts: gc-s2 480, gc-s1 461, tt-s1 20, tt-s2
+    30). The event-built alias resolver (charter 2.4 C7-extended:
+    merge absorbed -> survivor, dissolution child -> parent ONLY)
+    cannot follow the transfer, so the successor child appears as a
+    provenance-less holder of its lineage channels. Producing
+    sequence (gc-s2 top 366): fresh_child_born t1500 with
+    overrides_at_birth = [] -> ancestors 372/365 devolve f:light to
+    it t1546-1684 -> 365 devolves-to-last-child into 366 (state-only
+    alias 365 -> 366), handing it 8 lineage-channel edges with no
+    journaled origin. (b) tt-s2's 27: the FILL-29 enumeration gap of
+    the REM8 FILL-29 AMENDMENT below. "Growing with run length" is
+    the dissolution-cascade and re-hoist supply growing. Gate OBS-2's
+    prime suspect (the edge_acquired sanction gap) is REFUTED: no
+    unlawful top rested on edge_acquired provenance and the
+    INT-MOD-1 guard shows no regression; OBS-2 stays open as hygiene
+    only.
+  WHY IT SHOULD WORK: the transfer is the ontology's own alias idiom
+    (the parent becomes an alias of the child; every reference
+    resolves through it), so resolving through the state-recorded
+    entry restores the single-identity reading the audit needs; the
+    fallback is DISCLOSED (count on the resolver and in the K11
+    clause detail), keeping charter 2.4 honest -- nothing silently
+    trusted. Verified on the wave-1 artifacts: with this and the
+    FILL-29 amendment, gc-s2 re-audits 0 unlawful / 619 and tt-s2
+    0 / 261, while the clean runs are UNCHANGED (gc-s1 0/627 with
+    127 lawful, tt-s1 0/273 with 189 lawful -- identical counts), so
+    the fallback flips no previously-lawful verdict.
+  HOW IT WORKS: analysis._alias_resolver_tiered(events, tier,
+    ontology=None) merges ontology alias_of entries that have no
+    producing event and counts them on resolve.state_only_aliases;
+    kpi.RunBundle passes its loaded ontology.json for both tiers;
+    kpi.k11_exactly_once discloses the count in clause (i). EMIT-SIDE
+    GAP (owed to the re-gate build; NOT fixed here to keep the
+    parallel fixer surfaces disjoint): merge.apply_dissolution's
+    DECISION-10 branch emits no record of the fold -- it should log
+    additive default-valued fields (devolved_parent_id /
+    devolved_into_id / devolved_channels) on the dissolution event or
+    a dedicated species, after which the fallback becomes a pure
+    cross-check. AUTHOR ITEMS: (a) charter 2.4's C7-extended alias
+    list needs the parent -> last-child species; (b) FILL-29's B4
+    amendment inherits this entry's basis.
+  STATUS: implemented (kpi --self-test 17/17; forensic evidence
+    audits/d5-k11-forensics.py -> d5-k11-forensics-out.txt)
+
+FILL-29 AMENDMENT (REM8, D-5 forensics): the sanctioned-origin
+enumeration omitted a JOURNALED origin -- merge.apply_channel_hoist
+FOUNDS the parent's own edge for the hoisted channel (AMD 7.1
+re-hoist), logged by every channel_hoisted event (parent_id +
+channel), but only the event's overrides_founded children were
+sanctioned. All 27 tt-s2 "unlawful" states were exactly such parents
+(one node, 512: born as a starved all-override hoist at t55680, then
+7 channels channel-hoisted up to it at t56376 -- producing sequence
+in audits/d5-k11-forensics-out.txt). kpi.k11_exactly_once now
+sanctions (parent, channel) at every channel_hoisted event. D-5
+disposition: IMPLEMENTATION BUG in the analysis-side audit (two
+lawful origins unenumerated -- one un-journaled (REM8-FILL-1), one
+journaled-but-unsanctioned (this amendment)), NOT an exactly-once
+mechanism violation.
+
+REM8-FILL-2 observed-span scoring -- CV-3 / REM-8(c): windowed,
+quartered, and run-length-conditioned KPI statistics derive from the
+OBSERVED span, never the configured length (KPI-harness correctness;
+no derived clock touched -- the F-8 freeze is event-count arithmetic
+and is intact)
+  MOTIVATION: wave-1 CV-3 -- K23(iv) on tt-s1 reported "PASS: scored
+    on the final quarter of a >= 100k run" on a run truncated at
+    30429 of 100000 (the clause read configured ticks); worse,
+    quarters() placed the "final quarter" of every truncated run
+    entirely beyond the observed data (final_lo = 75000 on tt-s1),
+    so final-quarter clauses scored an EMPTY window and quarter
+    denominators charged unobserved exposure.
+  WHY IT SHOULD WORK: span = min(configured, observed last tick)
+    equals the configured length on complete runs (complete-run
+    scoring unchanged) and on truncated runs makes every quarter/
+    half/window statistic describe data that exists. The one clause
+    whose CONTENT is the configured length (K23(iv) length
+    robustness) cannot be span-scored honestly on a truncated run,
+    so it reports UNOBSERVED -- realized as the charter-2.1 verdict
+    UNDERPOWERED carrying an "UNOBSERVED:" detail marker, because
+    2.1 fixes the five-verdict vocabulary and UNDERPOWERED already
+    has the required never-PASS / never-FAIL semantics; admitting
+    UNOBSERVED as a sixth verdict is left to the author (REM-8(e))
+    -- the fixer work order's "mark UNOBSERVED" is thus implemented
+    without a unilateral charter amendment (recorded deviation).
+  HOW IT WORKS: kpi.RunBundle.span; quarters(), count_by_quarter(),
+    K4(iii) late-arrival boundary, K5(i) halves, stationary_lo(),
+    K19(iii) skip fraction, K20(i) T/2, K23 coverage quarters,
+    K23(iv), K28 adequacy span and T/2 all read span. K23(iv):
+    PASS only on span >= 100k; UNOBSERVED/UNDERPOWERED when
+    configured >= 100k but observed below it; absent otherwise.
+    K19(v) still reports configured-vs-observed coverage and FAILs
+    truncation (unchanged, the OW precedent).
+  STATUS: implemented (kpi --self-test 17/17; wave-1 tt-s1 re-score
+    retained as
+    runs/wave1-threetier-t100000-s1/kpi-report-rem8-fix.md)
+
+REM8-FILL-3 K14(i) G7 starvation audit realization -- CV-2 /
+REM-8(d): starvation exceptions on the duplicate-completion clause
+are AUDITED against world-side supply, never asserted
+  MOTIVATION: wave-1 CV-2 -- K14(i)'s detail said "starvation
+    exceptions need the G7 audit at wave level" but no audit
+    existed; per charter 2.5 an un-audited starvation excuse is a
+    FAIL, so the clause could only FAIL on incomplete pairs and a
+    genuinely starved world was indistinguishable from a broken
+    consolidation face.
+  WHY IT SHOULD WORK: the audit basis is WORLD-side and learner-
+    independent, so a build that starves its own monitors cannot buy
+    the excuse (the asserted-starvation trap charter F-7 exists to
+    close): for a SAME-OBJECT pair the deduplicated per-channel
+    event supply is upper-bounded by the shared object's
+    ground-truth attended ticks after the nomination tick
+    (FILL-10(c)'s world-side supply-proxy family, computed from
+    truth.jsonl attendance); judging that upper bound against the
+    frozen per-channel certification clock (FILL-25 register,
+    per_channel_shared_events = 27) gives: supply < clock -- the
+    world genuinely could not feed the monitor to certification, an
+    AUDITED exception (F-7: UNDERPOWERED, never PASS); supply >=
+    clock -- the excuse is void, FAIL.
+  HOW IT WORKS: kpi.k14_consolidation clause (i): PASS iff all
+    nominated true-duplicate pairs complete; FAIL if any incomplete
+    pair has world supply >= clock (unexcused count and minimum
+    unexcused supply reported); UNDERPOWERED only when every
+    incomplete pair is audited-starved. Clauses (ii)-(iv) unchanged.
+  STATUS: implemented (kpi --self-test 17/17; wave-1 tt-s1 re-score
+    cited in REM8-FILL-2's STATUS)
+
 MOD-6 in-harness wall cap (wave-1 REM-5(c) / CV-4; instrument only,
 no learner surface touched)
   MOTIVATION: wave-1's pace cap was enforced by an EXTERNAL poller;
@@ -1583,3 +1730,139 @@ no learner surface touched)
     present) and runs/rem5-wallcap-demo-gc-s4 (cap 8 s: exit code
     143 verified, all dumps including sidecars present).
   STATUS: implemented (demonstrated on the runs above)
+
+REM6-FILL-1 W8 pair oracle -- derivation conventions, band unit, and
+the K12/K15/K16/K17 clause realizations (REM-6 / wave-1 CV-1;
+charter Section 7 item W8. Named REM6-* rather than the next bare
+FILL number: three remediation fixers appended concurrently this
+round and the ledger has already had one NUMBERING REPAIR; the
+prefix follows the INT-FILL precedent for series separation.)
+  MOTIVATION: wave-1 CV-1 -- K12, K15, K16, K17 (and K22(a)) were
+    targeted but uninstrumented: NOT-EXERCISED on every run,
+    accumulating toward UNTESTED, which blocks the campaign VALID
+    verdict (W-4) regardless of every other fix. The charter defines
+    W8 (pair classification SAME-OBJECT / SAME-KIND-DISTINCT
+    above-band / sub-band / UNRELATED, per-object divergent-channel
+    existence, vacuousness flags) but no source fixes the derivation.
+  WHY IT SHOULD WORK: every rule is derived from generative state the
+    gyms already hold (charter Section 7 calls W8 "cheap derivations"),
+    is uniform across all four worlds and their variants (no per-gym
+    special cases beyond the id scheme), and is recomputable by an
+    independent auditor from pair_oracle.json alone (charter 2.4):
+    the pair verdict is a pure function of the emitted per-object
+    laws, so no combinatorial pair enumeration is written.
+  HOW IT WORKS (sidecars.py SidecarWriter + pure functions; kpi.py
+    wiring):
+    (a) PER-OBJECT LAWS: per registry channel, Welford mean /
+      per-tick jitter sd / n over the object's NOISELESS true_state
+      stream (the same authority truth.jsonl quotes); first_tick
+      recorded (pair onset = max of first_ticks).
+    (b) SAME-OBJECT = same id OR same kind-preserving lineage root
+      (union over lineage successions -- exactly the FILL-10
+      duplicate-respawn rule; ObjectWorld HATCH is kind-changing and
+      never unions). lineage_pairs records each succession with its
+      onset tick.
+    (c) GROUP CHAIN = the W1 kind-lineage labels above the individual
+      (sublabel / kind / super-kind). Pairs whose chains intersect are
+      SAME-KIND-DISTINCT (sub-kind mates AND sibling kinds under a
+      true super-kind -- the waltzer/twirler guard pair is above-band
+      distinct, never UNRELATED); disjoint chains are UNRELATED.
+    (d) BAND: above-band iff any common channel's FILL-10(d)
+      separation >= 1.0 noise unit -- the per-observation unit itself,
+      the same shared/divergent split the W2 templates already use
+      (no tuned constant; the SM-2 seed coefficient 0.798 was
+      considered and the 1.0 unit kept for consistency with the
+      already-frozen W2 convention; boundary-sensitive pairs between
+      0.798 and 1.0 do not exist in any current world's templates).
+    (e) OVERRIDE GROUND TRUTH (K12): divergent_vs_kind = channels
+      where the object separates >= band from its leave-one-out kind
+      template (template mean = mean of the OTHER members' means;
+      template jitter^2 = mean of their jitter^2 + variance of their
+      means; lineage-equivalents excluded from "others" so duplicate
+      generations cannot dilute the template toward the object).
+      vacuous_vs_kind = empty set. Single-member kinds carry the
+      empty set (no individual-vs-kind distinction exists).
+    (f) K16 VACUOUSNESS (B10 "no resolvable divergent channel from
+      the parent's pooled population"): child divergence = union of
+      above-band separations against the OTHER objects the parent's
+      family represents (parent's majority object + other children's;
+      SAME-OBJECT members contribute nothing -- the D-1 duplicate
+      stack is vacuous by construction); no attributable family
+      member -> fall back to divergent_vs_kind; child without
+      committed grain -> unattributable, excluded and disclosed.
+      Zero vacuous children = clause (i) PASS with the real count
+      (nothing accumulates) and clause (ii) NOT-EXERCISED (recall
+      target empty) -- never a silent skip.
+    (g) CLAUSE REALIZATIONS: K12(ii)/(iii) windowed recall/precision
+      trends replayed cumulatively from the birth/retire event stream
+      per window (MK forbid-declining; the event stream IS the dump
+      grain). K17: FILL-21 "deferred" fires are B11(iv) NON-VERDICT
+      states -- reported with counts per ground-truth class, never
+      judged as wrong verdicts (same exclusion in K15(ii) modal
+      closure and K18(i) false-consolidation counting); the
+      SAME-OBJECT correct set includes consolidation_fired:dissolution
+      (SMD 3.3 / FILL-17: dissolution IS the consolidation shape for
+      ancestor pairs -- flagged here because it makes the frozen B11
+      map concrete; critic review invited).
+    (h) PURE LOGGING: the writer consumes no RNG and touches no
+      learner state; pair_oracle.json is written on the close path
+      (SIGTERM-clean dumps included).
+    CONFIRMATION (2000-tick mule run, runs/rem6-mule-t2000-s1,
+    PYTHONHASHSEED=0 seed 1): K15 (i) real numbers (0 destructive
+    merges vs budget 0.047; 10 deferrals reported), K16 PASS with
+    real numbers (0 vacuous of 4 attributable children; 0 false
+    dissolutions; 0 zero-evidence dissolutions of 4 stamped), K17
+    real rows (SAME-OBJECT modal consolidation_fired:dissolution
+    5/11, p=0.726 FAIL; 9 deferrals disclosed as non-verdict), K12
+    scores (precision 0.286 vs permutation 95th pct 0.571, FAIL,
+    7 live overrides / 8 GT channels) -- no W8-missing NOT-EXERCISED
+    anywhere. Self-tests: src.sidecars (threetier + mule oracle
+    checks: guard pair above-band on curl+hue, molt pair SAME-OBJECT,
+    cross-half curl separation 3.24 ~ the notes-math 4.4 case),
+    src.kpi --self-test, src.merge all pass.
+  STATUS: implemented
+
+REM6-FILL-2 W10 action provenance -- evidence_n stamps on
+reversal-capable structural events and the K22(a) / K16(iv) audits
+(REM-6 / wave-1 CV-1; charter C3(a) and B10's T1 pin)
+  MOTIVATION: K22(a) (fresh-evidence-rule violations) and K16(iv)
+    (zero-evidence dissolutions, T1) were NOT-EXERCISED for want of
+    the W10 action-provenance tags: no structural event carried the
+    evidence count its licensing rule consulted.
+  WHY IT SHOULD WORK: C3(a) defines the violation as "a reversal
+    fired with zero deduplicated evidence events on that boundary
+    since its counterpart action ... implementation-visible from
+    provenance tags"; stamping each reversal-capable event with its
+    boundary's OWN evidence count at fire makes the audit an exact
+    difference of two logged integers -- no reconstruction, no new
+    statistics. Pure logging: the fields are assigned after the
+    decision from read-only state; nothing reads them back (verified
+    by grep: evidence_n has no consumer outside kpi.py), so decision
+    paths are unchanged and the determinism-twin discipline is
+    undisturbed.
+  HOW IT WORKS: interfaces.py adds default-None evidence_n to
+    DevolveEvent, ChannelHoisted, AdoptionEvent, EvictionEvent,
+    OverrideBorn, OverrideRetired, DissolutionEvent; learner.py
+    stamps: placement moves = the record-basis size n_now the
+    INT-FILL-2 licensing itself consulted; override birth/retire =
+    the W_over accumulator's observed increments (eta_acc.n);
+    adoption/eviction = the child's subtree record-basis size;
+    dissolution = the monitor's scored deduplicated events on the
+    child's stream (the FILL-17 verdict basis), read for K16(iv).
+    kpi.py K22(a): a reversal (per the existing _REVERSAL_PAIRS
+    boundary grammar) whose evidence_n did not advance past its
+    counterpart's is a violation; zero required; unstamped reversals
+    (pre-REM-6 artifacts) surface as NOT-EXERCISED, and zero
+    reversals is PASS by construction. K16(iv): zero dissolutions
+    with evidence_n == 0 (T1), NOT-EXERCISED only when no
+    dissolution fired or none is stamped.
+    NOTE (defect found during confirmation): the first stamp read
+    child.instances AFTER apply_dissolution had folded them into the
+    parent's kind store, reading 0 for every fire; fixed to the
+    monitor's scored-event count -- the mule confirmation then shows
+    0 zero-evidence dissolutions of 4 stamped fires (the 4 "zero"
+    readings were the instrument bug, not a T1 violation).
+    CONFIRMATION: runs/rem6-mule-t2000-s1 K22(a) PASS ("zero
+    reversals; fresh-evidence rule unviolated by construction") and
+    K16(iv) PASS (0 of 4); K12/K15/K16/K17 numbers in REM6-FILL-1.
+  STATUS: implemented
