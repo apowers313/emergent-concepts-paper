@@ -1744,7 +1744,8 @@ class Learner:
             l_of[oid] = s
         if others:
             pool.score_event(cid, channel, bucket, l_committed, l_of,
-                             0.0, self._enc_id(tr), self._tick_no)
+                             0.0, self._enc_id(tr), self._tick_no,
+                             tier="concept")  # W3R-FIX-1 tier filter
         for oid in sorted(cert_partners):
             if oid not in l_of:
                 continue
@@ -1954,7 +1955,8 @@ class Learner:
         enc = (self.ctx_monitor.chain_tag
                if self.ctx_monitor is not None else -1)
         pool.score_event(kid, channel, bucket, l_c, l_of, 0.0, enc,
-                         self._tick_no)
+                         self._tick_no,
+                         tier="context")  # W3R-FIX-1 tier filter
 
     # -- FILL-2 execution routing --------------------------------------
 

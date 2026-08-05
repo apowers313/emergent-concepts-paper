@@ -2135,3 +2135,28 @@ route (d)] -- gym + instrument work, no mechanism content
     sub-band lattice on every run.
   STATUS: implemented (validated: first organic certified full merges
     of the campaign, K15-clean -- wave-3 cure round census)
+
+W3R-FIX-1 cross-tier monitor-feed contamination -- score_event tier
+filter (implementation defect, NOT a reading; always on)
+  MOTIVATION: replay probe on the first wave-3 supplyproven census
+    (seed 2): pair (2,3) fully SHARED on all three real channels by
+    tick 55 yet deferred at 4000 with ledger channels rung:1:1,
+    rung:2:1, rung:3:1, rung:4:1 stuck OPEN -- context-tier channels
+    inside a CONCEPT-tier monitor. PairMonitorPool.score_event
+    matched monitors by numeric member id with NO tier filter, and
+    concept and context ids collide numerically (the BUG-11 lesson
+    the pair registries already learned); every id-colliding pair
+    accumulated foreign-tier forever-OPEN channels, an
+    unreachable-by-construction FILL-21 defer that silently blocked
+    the SM-11 full merge. A live contributor to the wave-2 zero
+    census on low-id pairs in ALL worlds.
+  WHY IT SHOULD WORK: monitors consume their own tier's deduplicated
+    stream by construction in the theory (SMD Section 5 tier
+    symmetry: the context tier runs the SAME instrument on ITS
+    stream); the numeric join was never a sanctioned identification.
+  HOW IT WORKS: score_event(..., tier=) skips monitors of a different
+    tier; learner._feed_pool_concept passes "concept",
+    learner._feed_pool_context passes "context". Certificates,
+    closures, and note_pair_drift were already tier-keyed.
+  STATUS: implemented (wave-3 cure round; the headline census re-run
+    on the fixed build)

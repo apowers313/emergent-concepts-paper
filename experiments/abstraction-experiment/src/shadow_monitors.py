@@ -758,12 +758,27 @@ class PairMonitorPool:
                     l_committed: float,
                     l_counterpart_of: dict[int, float],
                     l_fallback: float, encounter_id: int,
-                    tick: int) -> None:
+                    tick: int, tier: str = "concept") -> None:
         """Feed one deduplicated evidence event of a committed instance
-        to every live monitor holding committed_id as a member
-        (READ-ONLY cross-scoring, SM-6)."""
+        to every live monitor OF THE EVENT'S TIER holding committed_id
+        as a member (READ-ONLY cross-scoring, SM-6).
+
+        W3R-FIX-1 (wave-3 cure round, defect found by replay probe):
+        the feed previously matched monitors by NUMERIC id alone, and
+        concept and context ids collide numerically (the BUG-11
+        lesson). A context-tier evidence event whose committed context
+        id equals a concept-monitor member id fed that CONCEPT monitor
+        context-tier channels (rung:/agg:), leaving permanently-OPEN
+        foreign channels in its ledger -- an unreachable-by-
+        construction FILL-21 defer that silently blocked the SM-11
+        full merge for every id-colliding pair (measured: supplyproven
+        s2 pair (2,3) fully SHARED on all real channels by tick 55,
+        blocked at 4000 by OPEN rung:* channels). Monitors now consume
+        only their own tier's stream (SMD tier symmetry)."""
         for mon in self.monitors.values():
             if mon.state not in ("LIVE", "ARMED"):
+                continue
+            if mon.tier != tier:
                 continue
             if committed_id == mon.a_id:
                 stream, other = "a", mon.b_id
