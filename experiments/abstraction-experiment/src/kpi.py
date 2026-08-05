@@ -2841,9 +2841,9 @@ def k18_false_fire(bundle: RunBundle, ctx: dict) -> dict:
     clauses = []
     spawn = _spawn_invariant(bundle)
     alpha_e = ctx.get("alpha_e", ALPHA_E)
-    oracle = bundle.sidecars["pair_oracle"]
+    oracle = _oracle(bundle)
     # (i)-(ii) per-family false-fire budgets (F-6 guard binding).
-    if oracle:
+    if oracle is not None:
         false_consol = 0
         n_consol_family = 0
         for c in _monitor_closures(bundle):
