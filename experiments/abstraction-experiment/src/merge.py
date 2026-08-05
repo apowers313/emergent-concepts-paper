@@ -1504,7 +1504,7 @@ def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
 # fire ONLY on a Section-21 monitor certificate -- the caller enforces
 # the gate, and a record dissolution verdict is logged pressure.
 #
-# Record-tier channel keys (FILL-10): "f:<type>" and "t:<type>" at the
+# Record-tier channel keys (FILL-11): "f:<type>" and "t:<type>" at the
 # concept tier (InstanceRecord carries no context key); TenureRecord
 # keys verbatim at the context tier ("agg:<ca>|<cb>|<rt>",
 # "tx:<cid>:<type>", "rung:<cid>:<j>", "succ:<action>:<dest>").
@@ -2124,7 +2124,7 @@ def apply_hoist(result: ThreeWayResult, ontology: Ontology,
       pooled values in record order; the children's edges REMOVED
       (journaled moves with exercised inverse -- the evidence lives
       once, on P). Provenance weight w_e = max over the children's
-      moved edges (the codebase's pooling convention; FILL-11).
+      moved edges (the codebase's pooling convention; FILL-12).
     - SHARED transform channels: re-keyed to P (concept tier) / to
       (X, SK) (context tier, item 11), pooled per context group; the
       store-summarized stream IS the replay (spec 5.2 note).
@@ -2236,10 +2236,16 @@ def apply_hoist(result: ThreeWayResult, ontology: Ontology,
                 _pool_value_edge_into(ea, eb)
                 ea.rel.m_meas += eb.rel.m_meas
                 ea.rel.birth_S = min(ea.rel.birth_S, eb.rel.birth_S)
-                dropped = eb.rel
-                ontology.drop_relationship(eb.rel.rel_id)
-                txn.add_undo(lambda r=dropped: ontology.relationships.
-                             __setitem__(r.rel_id, r))
+                # AMD 10.2 species pin (FILL-28): the retired
+                # Relationship node becomes an ALIAS of the pool
+                # survivor, so concept-side rel_id references follow
+                # (7.3 item 3 at the correct tier); exact inverse
+                # journaled (un-pool, un-alias).
+                pooled_rel = eb.rel
+                ontology.alias_relationship(pooled_rel.rel_id,
+                                            ea.rel.rel_id)
+                txn.add_undo(lambda r=pooled_rel:
+                             setattr(r, "alias_of", None))
             parent.relation_edges[key] = keep
             txn.add_undo(lambda k=key: parent.relation_edges.pop(k, None))
         elif chan.startswith("tx:"):
@@ -2564,21 +2570,25 @@ def apply_adoption(root_id: int, parent_id: int, result: ThreeWayResult,
     channel convention); divergent channels stay as I's overrides,
     untouched. No node created or destroyed, no price. Ledger: no
     global change; I registers in P's localized-novelty sub-ledger
-    (on_child_created -- the fresh-child call, reused). Concept tier
-    (the record route runs concept pairs; context adoption arrives only
-    via monitor hoists)."""
-    tier = "concept"
+    (on_child_created -- the fresh-child call, reused). Both tiers
+    (AMD 10.3: root-kind context pairs run the 5.3 four-way in which
+    adoption dominates); the context branch reuses the apply_hoist
+    channel conventions verbatim (agg pooling with the FILL-28
+    relationship alias, tx re-keying, succ pooling, whole-ladder rung
+    moves per FILL-13) with sources = [I], target = P."""
+    tier = result.tier
     rid = _hier_resolve(ontology, root_id, tier)
     pid = _hier_resolve(ontology, parent_id, tier)
-    root = ontology.concepts[rid]
-    parent = ontology.concepts[pid]
+    root = _hier_node(ontology, rid, tier)
+    parent = _hier_node(ontology, pid, tier)
     txn = StructureTransaction("adoption", tick)
     _LAST_TXN.append(txn)
-    ledger = ontology.concept_ledger
+    ledger = (ontology.concept_ledger if tier == "concept"
+              else ontology.context_ledger)
     txn.snapshot_ledger(ledger)
 
     for channel in sorted(result.shared):
-        if channel.startswith("f:"):
+        if tier == "concept" and channel.startswith("f:"):
             ftype = channel[2:]
             edge = root.feature_edges.pop(ftype, None)
             if edge is None:
@@ -2595,8 +2605,94 @@ def apply_adoption(root_id: int, parent_id: int, result: ThreeWayResult,
                 _pool_value_edge_into(pe, edge)
                 txn.add_undo(lambda e=pe, s=snap:
                              _restore_value_edge(e, s))
-        elif channel.startswith("t:"):
+        elif tier == "concept" and channel.startswith("t:"):
             _move_transforms_of_type(txn, parent, [root], channel[2:])
+        elif channel.startswith("agg:"):
+            from .hierarchy import _agg_key
+            key = _agg_key(channel)
+            edge = root.relation_edges.pop(key, None)
+            if edge is None:
+                continue
+            txn.add_undo(lambda k=key, e=edge, s=_snap_value_edge(edge):
+                         (_restore_value_edge(e, s),
+                          root.relation_edges.__setitem__(k, e)))
+            pe = parent.relation_edges.get(key)
+            if pe is None:
+                parent.relation_edges[key] = edge
+                txn.add_undo(lambda k=key:
+                             parent.relation_edges.pop(k, None))
+            else:
+                snap = _snap_value_edge(pe)
+                pre_m, pre_b = pe.rel.m_meas, pe.rel.birth_S
+                _pool_value_edge_into(pe, edge)
+                pe.rel.m_meas += edge.rel.m_meas
+                pe.rel.birth_S = min(pe.rel.birth_S, edge.rel.birth_S)
+                # AMD 10.2 pin (FILL-28): retired node -> alias.
+                pooled_rel = edge.rel
+                ontology.alias_relationship(pooled_rel.rel_id,
+                                            pe.rel.rel_id)
+                txn.add_undo(lambda e=pe, s=snap, r=pooled_rel,
+                             m=pre_m, b=pre_b:
+                             (_restore_value_edge(e, s),
+                              setattr(e.rel, "m_meas", m),
+                              setattr(e.rel, "birth_S", b),
+                              setattr(r, "alias_of", None)))
+        elif channel.startswith("tx:"):
+            _tag, cid_s, ttype = channel.split(":", 2)
+            concept = ontology.concepts.get(ontology.resolve(int(cid_s)))
+            if concept is not None:
+                _move_transforms_of_type(
+                    txn, concept, [concept], ttype, target_ctx=pid,
+                    source_ctxs={rid})
+        elif channel.startswith("succ:"):
+            from .hierarchy import _succ_key
+            key = _succ_key(channel)
+            bc = root.successors.pop(key, None)
+            if bc is None:
+                continue
+            txn.add_undo(lambda k=key, b=bc:
+                         root.successors.__setitem__(k, b))
+            pb = parent.successors.get(key)
+            if pb is None:
+                parent.successors[key] = bc
+                txn.add_undo(lambda k=key:
+                             parent.successors.pop(k, None))
+            else:
+                pre = (pb.a, pb.b)
+                _pool_beta_into(pb, bc)
+                txn.add_undo(lambda b=pb, s=pre:
+                             (setattr(b, "a", s[0]),
+                              setattr(b, "b", s[1])))
+        elif channel.startswith("rung:"):
+            # Store grain (FILL-13): whole-ladder atomic move, pooled
+            # rung-wise into the parent's ladder where one exists.
+            base = channel.rsplit(":", 1)[0]
+            try:
+                mcid = int(base.split(":", 1)[1])
+            except ValueError:
+                continue
+            ladder = root.member_ladders.pop(mcid, None)
+            if ladder is None:
+                continue
+            txn.add_undo(lambda c=mcid, l=ladder:
+                         root.member_ladders.__setitem__(c, l))
+            pl = parent.member_ladders.get(mcid)
+            if pl is None:
+                parent.member_ladders[mcid] = ladder
+                txn.add_undo(lambda c=mcid:
+                             parent.member_ladders.pop(c, None))
+            else:
+                pre_l = [(r.a, r.b) for r in pl]
+                for j, rung in enumerate(ladder):
+                    if j < len(pl):
+                        _pool_beta_into(pl[j], rung)
+                    else:
+                        pl.append(rung)
+                txn.add_undo(lambda l=pl, s=pre_l:
+                             (l.__delitem__(slice(len(s), None)),
+                              [(setattr(r, "a", ab[0]),
+                                setattr(r, "b", ab[1]))
+                               for r, ab in zip(l, s)]))
 
     old_link = root.parent_link
     root.parent_link = InheritanceLink(
@@ -2902,7 +2998,9 @@ def apply_dissolution(child_id: int, ontology: Ontology,
                 _pool_value_edge_into(pe, edge)
                 pe.rel.m_meas += edge.rel.m_meas
                 pe.rel.birth_S = min(pe.rel.birth_S, edge.rel.birth_S)
-                ontology.drop_relationship(edge.rel.rel_id)
+                # AMD 10.2 pin (FILL-28): retired node -> alias.
+                ontology.alias_relationship(edge.rel.rel_id,
+                                            pe.rel.rel_id)
         for cid2, ladder in sorted(child.member_ladders.items()):
             pl = parent.member_ladders.get(cid2)
             if pl is None:
@@ -3035,7 +3133,9 @@ def _devolve_parent_to_last_child(ontology: Ontology, pid: int,
                 _pool_value_edge_into(le, edge)
                 le.rel.m_meas += edge.rel.m_meas
                 le.rel.birth_S = min(le.rel.birth_S, edge.rel.birth_S)
-                ontology.drop_relationship(edge.rel.rel_id)
+                # AMD 10.2 pin (FILL-28): retired node -> alias.
+                ontology.alias_relationship(edge.rel.rel_id,
+                                            le.rel.rel_id)
         for cid2, ladder in sorted(parent.member_ladders.items()):
             pl = last.member_ladders.get(cid2)
             if pl is None:

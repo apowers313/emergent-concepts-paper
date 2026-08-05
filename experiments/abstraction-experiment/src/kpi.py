@@ -21,7 +21,7 @@ NOT-EXERCISED marks clauses whose required artifact/sidecar is absent
 from the run (named on the clause) -- never silently skipped (W-4).
 
 Derived clocks (charter F-8): computed from the frozen ledger fillings
-(FILL-3 reading (i), alpha_e = 1e-3, FILL-10 crossing arithmetic) and
+(FILL-3 reading (i), alpha_e = 1e-3, FILL-25 crossing arithmetic) and
 checked against the wave manifest's pre-registered values; a mismatch
 is a charter violation reported on the wave.
 
@@ -353,7 +353,7 @@ def bootstrap_ari_gap(pairs_a: list[tuple[Any, Any]],
 
 # =========================================================================
 # 2. Derived clocks (charter F-8; SMD 2.5-2.6 arithmetic under the
-#    frozen fillings FILL-3 reading (i) + FILL-10 crossing convention)
+#    frozen fillings FILL-3 reading (i) + FILL-25 crossing convention)
 #    and worked-number helpers (self-test; SMD 3.1/3.2, AMD 2.3/2.4)
 # =========================================================================
 
@@ -367,7 +367,8 @@ def betting_rate_nats(rho_std: float, band: float = BAND_COEFF) -> float:
 
 def derived_clock_events(rate_nats: float,
                          boundary: float = LOG_BOUNDARY) -> Optional[int]:
-    """FILL-10 crossing arithmetic: smallest n with
+    """FILL-25 crossing arithmetic (formerly KPI-series FILL-10):
+    smallest n with
     n * rate - 0.5 * ln(n) >= boundary (Robbins normal-mixture cost
     0.5 ln n; reproduces SMD's quoted clocks: ~27 at rho=0, ~215 at
     rho=0.5, ~3-6 guard, ~20-25 distinctness at rho~1.74)."""
@@ -403,7 +404,7 @@ def derive_clock_register(alpha_e: float = ALPHA_E) -> dict:
         # SMD 2.6: guard clock at the worked standardized margin ~2.5.
         "guard_events_at_margin_2p5": derived_clock_events(
             2.5 ** 2 / 2.0, boundary),
-        "crossing_convention": "FILL-10: n*rate - 0.5*ln(n) >= boundary",
+        "crossing_convention": "FILL-25: n*rate - 0.5*ln(n) >= boundary",
     }
 
 
@@ -557,7 +558,7 @@ class RunBundle:
         return out
 
     # --- ground-truth attendance / encounters / familiarity (D-FAM;
-    # segmentation grain per FILL-11) ---
+    # segmentation grain per FILL-26) ---
     def _attendance(self) -> dict:
         ticks_of: dict[str, list[int]] = {}
         kind_of: dict[str, str] = {}
@@ -570,7 +571,7 @@ class RunBundle:
     def _encounters(self) -> dict[str, list[tuple[int, int]]]:
         """Ground-truth encounter segmentation (D-FAM): attended spans
         separated by absence of MORE THAN G=1 ticks (aligned with the
-        FILL-1 concept-tier boundary; FILL-11)."""
+        FILL-1 concept-tier boundary; FILL-26)."""
         out: dict[str, list[tuple[int, int]]] = {}
         for obj, ticks in self.attendance["ticks_of"].items():
             spans: list[tuple[int, int]] = []
@@ -805,7 +806,7 @@ def b_app_prediction(bundle: RunBundle) -> dict:
     vectors (sigma_f-scaled, k = true kind count -- baseline-favoring
     carried convention); per (cluster, channel) running mean per-tick
     delta; predicts current + mean delta, scored on the residual under
-    the carried IC-2 confirm form (FILL-12 determinism details).
+    the carried IC-2 confirm form (FILL-27 determinism details).
     Returns per-channel and per-(tick, object, channel) outcomes for
     channel-matched pairing."""
     channels = sorted({c for line in bundle.truth for t in line["tokens"]
@@ -840,7 +841,12 @@ def b_app_prediction(bundle: RunBundle) -> dict:
             if t.get("true_next") is None:
                 continue
             for cname in channels:
-                if cname not in t["true_next"]:
+                # A channel must exist at BOTH ticks: ObjectWorld's
+                # kind-changing HATCH re-shapes the channel set between
+                # t and t+1 (integration fix, 2026-08-04; B-APP scores
+                # only channels present both sides, like the learner's
+                # own resolution).
+                if cname not in t["true_next"] or cname not in t["true"]:
                     continue
                 delta = t["true_next"][cname] - t["true"][cname]
                 pred = (delta_sum[ci].get(cname, 0.0)
@@ -1534,7 +1540,12 @@ def k6_kind_landing(bundle: RunBundle, ctx: dict) -> dict:
             "no kind-grain parent ever formed (routed to K7)")])
     modal = bundle.modal_node_of()
     # population: first-glimpse commits of unfamiliar individuals of
-    # familiar kinds, after hierarchy formation.
+    # familiar kinds, after hierarchy formation. FILL-31 (gate-R3
+    # B-3): the A5 population conditions are checked EXPLICITLY at the
+    # commit tick -- the individual UNFAMILIAR (D-FAM: no closed first
+    # encounter yet) and its kind FAMILIAR -- so first-glimpse commits
+    # of already-familiar individuals never leak into the denominator
+    # as OTHER.
     seen: set[str] = set()
     pop: list[tuple[dict, str]] = []
     for m in sorted(bundle.commits, key=lambda x: (x["tick"],
@@ -1544,6 +1555,12 @@ def k6_kind_landing(bundle: RunBundle, ctx: dict) -> dict:
         seen.add(m["object_id"])
         if m["tick"] < h0:
             continue
+        ift = bundle.familiar["individual"].get(m["object_id"])
+        kft = bundle.familiar["kind"].get(m["kind"])
+        if ift is not None and m["tick"] >= ift:
+            continue  # already-familiar individual: outside A5
+        if kft is None or m["tick"] < kft:
+            continue  # kind not yet familiar: outside A5
         cls = bundle.level_class(m, modal)
         if cls in ("L-KIND", "MISROUTE", "WRONG-KIND", "OTHER"):
             pop.append((m, cls))
@@ -1597,24 +1614,44 @@ def k6_kind_landing(bundle: RunBundle, ctx: dict) -> dict:
     r = poisson_rate_falls(*bundle.count_by_quarter(wk))
     clauses.append(_clause("iii", r["verdict"],
                            "wrong-kind landings: " + r["detail"]))
-    # (iv) encounter-close resolution improves or holds (A5(d)).
-    fc = bundle.events_of("fresh_child_born")
+    # (iv) encounter-close resolution improves or holds (A5(d),
+    # FILL-31 realization): PER INDIVIDUAL in the judged population,
+    # resolution = a fresh child was born from one of the individual's
+    # own chains (chain-attributed fresh_child_born, A3), OR its
+    # end-of-run modal committed node is individual-pure for it (the
+    # own-node arm). Fraction resolved, first vs last quarter of
+    # first-glimpse ticks; decline forbidden (one-sided exact test).
+    chains_of: dict[str, set[int]] = {}
+    for m in bundle.commits:
+        chains_of.setdefault(m["object_id"], set()).add(m["chain_id"])
+    fc_chains = {e["chain_id"] for e in bundle.events_of(
+        "fresh_child_born") if e.get("tier", "concept") == "concept"}
+
+    def _resolved(obj: str) -> bool:
+        if chains_of.get(obj, set()) & fc_chains:
+            return True
+        own = modal.get(obj)
+        g = bundle.grain.get(own, {}) if own is not None else {}
+        return (g.get("grain") == "INDIVIDUAL"
+                and g.get("majority_individual") == obj)
+
     q1, q4 = bundle.quarters()
-    n_e = sum(1 for e in fc if e["tick"] <= q1)
-    n_l = sum(1 for e in fc if e["tick"] > q4)
-    pop_e = sum(1 for m, _c in pop if m["tick"] <= q1)
-    pop_l = sum(1 for m, _c in pop if m["tick"] > q4)
-    if pop_e == 0 or pop_l == 0:
+    e_objs = [m["object_id"] for m, _c in pop if m["tick"] <= q1]
+    l_objs = [m["object_id"] for m, _c in pop if m["tick"] > q4]
+    if not e_objs or not l_objs:
         clauses.append(_clause("iv", UNDERPOWERED,
                                "empty quarter in judged population"))
     else:
-        r = fisher_one_sided(min(n_e, pop_e), pop_e, min(n_l, pop_l),
-                             pop_l)
+        k_e = sum(1 for o in e_objs if _resolved(o))
+        k_l = sum(1 for o in l_objs if _resolved(o))
+        r = fisher_one_sided(k_e, len(e_objs), k_l, len(l_objs))
         v = FAIL if r["verdict"] == PASS else (
             PASS if r["verdict"] == FAIL else r["verdict"])
         clauses.append(_clause(
-            "iv", v, "fresh-child resolution decline forbidden: "
-            + r["detail"]))
+            "iv", v, "per-individual resolution (fresh child or "
+            "individual-pure own node) {}/{} early vs {}/{} late; "
+            "decline forbidden: {}".format(
+                k_e, len(e_objs), k_l, len(l_objs), r["detail"])))
     return _kpi_result("K6", clauses)
 
 
@@ -2079,6 +2116,18 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
             "i", "W2 hierarchy sidecar (level-shared channel "
             "templates)")])
     # holder audit per realized lineage x level-shared channel (T1).
+    # FILL-29 (gate-R3 DEV-3): B4's lawful-state enumeration ("one
+    # holder, or one holder plus descendant overrides") omits the
+    # zero-parent-holder sibling/cousin configurations the AMD itself
+    # produces -- devolve to the carriers (7.1), override-set channels
+    # left untouched at hoist founding (2.4), fresh-child override
+    # birth (5.2), channel-hoist override founding (7.1), and override
+    # birth (4.4). A multi-top state is therefore LAWFUL iff at most
+    # one top lacks a SANCTIONED JOURNALED ORIGIN for its edge (the
+    # original holder); two or more provenance-less tops in one
+    # lineage-channel remain the exactly-once violation this KPI is
+    # absolute about. Provenance is recomputed from events.jsonl, never
+    # trusted from state.
     parent_of = {int(cid): (c.get("parent_link") or {}).get("parent_id")
                  for cid, c in concepts.items()}
     holders_of: dict[str, set[int]] = {}
@@ -2087,8 +2136,38 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
             continue
         for ch in c.get("feature_edges", {}):
             holders_of.setdefault(ch, set()).add(int(cid))
+
+    def _bare(ch: str) -> str:
+        return ch.split(":", 1)[1] if ch.startswith(("f:", "t:")) else ch
+
+    sanctioned: set[tuple[int, str]] = set()
+    for ev in bundle.events:
+        if ev.get("tier", "concept") != "concept":
+            continue
+        name = ev["ev"]
+        if name == "devolve":
+            ch = _bare(ev.get("channel", ""))
+            for c in ev.get("receiving_children", []):
+                sanctioned.add((bundle.resolve(c), ch))
+        elif name == "hoist":
+            for ch in ev.get("override_channels", []):
+                b = _bare(ch)
+                sanctioned.add((bundle.resolve(ev["child_a"]), b))
+                sanctioned.add((bundle.resolve(ev["child_b"]), b))
+        elif name == "fresh_child_born":
+            for ch in ev.get("overrides_at_birth", []):
+                sanctioned.add((bundle.resolve(ev["child_id"]),
+                                _bare(ch)))
+        elif name == "override_born":
+            sanctioned.add((bundle.resolve(ev["child_id"]),
+                            _bare(ev.get("channel", ""))))
+        elif name == "channel_hoisted":
+            ch = _bare(ev.get("channel", ""))
+            for c in ev.get("overrides_founded", []):
+                sanctioned.add((bundle.resolve(c), ch))
     unlawful = 0
     checked = 0
+    prov_lawful = 0
     for lvl in ht.get("levels", []):
         for ch in lvl.get("shared_channels", {}):
             hs = holders_of.get(ch, set())
@@ -2105,7 +2184,7 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
                     continue
                 checked += 1
                 # lawful iff every extra holder is a descendant
-                # (override) of the top holder.
+                # (override) of the top holder ...
                 def is_anc(a: int, b: int) -> bool:
                     cur, seen = b, set()
                     while parent_of.get(cur) is not None \
@@ -2119,11 +2198,20 @@ def k11_exactly_once(bundle: RunBundle, ctx: dict) -> dict:
                         if not any(is_anc(m, n) for m in nodes
                                    if m != n)]
                 if len(tops) > 1:
-                    unlawful += 1
+                    # ... or every top but at most one traces to a
+                    # sanctioned journaled origin (FILL-29).
+                    unsanc = [n for n in tops
+                              if (n, ch) not in sanctioned]
+                    if len(unsanc) > 1:
+                        unlawful += 1
+                    else:
+                        prov_lawful += 1
     clauses = [_clause("i", PASS if unlawful == 0 else FAIL,
                        "T1 invariant: {} unlawful multi-holder states "
-                       "({} multi-holder lineage-channels audited)"
-                       .format(unlawful, checked))]
+                       "({} multi-holder lineage-channels audited; {} "
+                       "multi-top states provenance-lawful per FILL-29 "
+                       "devolve/hoist-override/fresh-child origins)"
+                       .format(unlawful, checked, prov_lawful))]
     probes = bundle.events_of("invariant_probe")
     if probes:
         bad = sum(1 for p in probes if not p.get("ok", True))
@@ -3313,8 +3401,13 @@ def k25_transfer(bundle: RunBundle, ctx: dict) -> dict:
         clauses.append(_clause("ii-" + base_name, v,
                                "n=1 below {} forbidden: {}".format(
                                    base_name, s["detail"])))
-    # (iii) no crossover penalty at any n.
-    max_n = 5
+    # (iii) no crossover penalty at ANY n (charter: "at no n" -- the
+    # depth is data-owned, every n at which any case still pairs both
+    # curves; gate-R3 B-3 removed the unledgered n<=5 cap).
+    max_n = 0
+    for obj in cases:
+        max_n = max(max_n, min(len(l_cases.get(obj, [])),
+                               len(t_cases.get(obj, []))))
     cross = []
     for n_i in range(1, max_n + 1):
         n01 = n10 = 0
@@ -3331,37 +3424,72 @@ def k25_transfer(bundle: RunBundle, ctx: dict) -> dict:
     clauses.append(_clause("iii", PASS if not cross else FAIL,
                            "significantly below B-FLAT at n in {} "
                            "(none allowed)".format(cross or "{}")))
-    # (iv) veteran-gap comparison.
-    def veteran_gap(per_out: dict, case_objs: dict) -> Optional[float]:
-        vet_ok, vet_n, new_ok, new_n = 0, 0, 0, 0
-        for (tick, obj, chn), v in per_out.items():
-            ok = v["ok"] if isinstance(v, dict) else v
+    # (iv) veteran-gap comparison (C6(iv), FILL-30 realization):
+    # deficit = veteran SAME-KIND success at the SAME run phase --
+    # moving-channel outcomes of same-kind individuals first attended
+    # BEFORE the case, restricted to the case's first ground-truth
+    # encounter span (a data-owned phase window, no constant) -- minus
+    # the case's n=1 success. "Significantly smaller than B-FLAT's
+    # same deficit" = one-sided sign test over per-case paired deficit
+    # differences.
+    kind_of = bundle.attendance["kind_of"]
+    first_tick = {obj: spans[0][0]
+                  for obj, spans in bundle.encounters.items()}
+
+    def _by_kind(outcomes: dict) -> dict[str, list]:
+        grouped: dict[str, list] = {}
+        for (tick, vobj, chn), v in outcomes.items():
             if chn not in moving:
                 continue
-            if obj in case_objs:
-                rows = case_objs
-                first = rows[obj]
-                if tick >= first:
-                    lr = None
-                    new_ok += int(ok)
-                    new_n += 1
-                    _ = lr, first
-            else:
-                vet_ok += int(ok)
-                vet_n += 1
-        if not vet_n or not new_n:
+            grouped.setdefault(kind_of.get(vobj, ""), []).append(
+                (tick, vobj, v["ok"] if isinstance(v, dict) else v))
+        return grouped
+
+    def _case_deficit(per_case: dict, grouped: dict,
+                      obj: str) -> Optional[float]:
+        rows = per_case.get(obj, [])
+        spans = bundle.encounters.get(obj)
+        if not rows or not spans:
             return None
-        return vet_ok / float(vet_n) - new_ok / float(new_n)
-    g_l = veteran_gap(learner, cases)
-    g_t = veteran_gap(t_out, cases)
-    if g_l is None or g_t is None:
-        clauses.append(_clause("iv", UNDERPOWERED,
-                               "empty veteran or transfer set"))
-    else:
+        n1_ok = 1.0 if rows[0][2] else 0.0
+        lo, hi = spans[0]
+        vok = vn = 0
+        for (tick, vobj, ok) in grouped.get(kind_of.get(obj, ""), []):
+            if vobj == obj:
+                continue
+            ft = first_tick.get(vobj)
+            if ft is None or ft >= cases[obj]:
+                continue  # not a veteran of this kind for this case
+            if lo <= tick <= hi:
+                vok += int(ok)
+                vn += 1
+        if vn == 0:
+            return None
+        return vok / float(vn) - n1_ok
+
+    l_grouped = _by_kind(learner)
+    t_grouped = _by_kind(t_out)
+    n01 = n10 = n_pairs = 0
+    for obj in cases:
+        dl = _case_deficit(l_cases, l_grouped, obj)
+        dt = _case_deficit(t_cases, t_grouped, obj)
+        if dl is None or dt is None:
+            continue
+        n_pairs += 1
+        n01 += int(dl < dt)
+        n10 += int(dt < dl)
+    if n_pairs == 0:
         clauses.append(_clause(
-            "iv", PASS if g_l < g_t else FAIL,
-            "first-encounter deficit {:.3f} vs B-FLAT {:.3f} "
-            "(smaller is the pass)".format(g_l, g_t)))
+            "iv", UNDERPOWERED,
+            "no transfer case with same-kind veteran outcomes inside "
+            "its first-encounter window"))
+    else:
+        s = sign_test(n01, n10)
+        clauses.append(_clause(
+            "iv", s["verdict"],
+            "per-case veteran-gap deficits (learner smaller than "
+            "B-FLAT) over {} paired cases: {}".format(n_pairs,
+                                                      s["detail"])))
     # (v) provenance counterfactual: advantage must vanish without
     # inherited emissions (T-H: inheritance load-bearing).
     n01 = n10 = 0

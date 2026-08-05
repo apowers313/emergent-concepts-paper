@@ -1057,7 +1057,7 @@ if __name__ == "__main__":
     ok &= check("no override on the convergent shared channel",
                 "f_shared" not in child.feature_edges)
 
-    # 3. DECISION 22(ii) conserved apportionment (FILL-10) closes the
+    # 3. DECISION 22(ii) conserved apportionment (MOD-1) closes the
     # AMD 4.2 worked counterexample: Fido and Rex at a~ = 100 each,
     # newborn Dogs at a~ ~ 1 -> prior gap log(101/2) ~ 3.92 nats.
     led = Ontology().concept_ledger

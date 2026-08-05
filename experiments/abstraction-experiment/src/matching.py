@@ -840,7 +840,7 @@ if __name__ == "__main__":
     # 4. AMD 4.2 worked counterexample arithmetic (DECISION 22): the
     # tempered-prior gap of mature children (a~ = 100) over a newborn
     # parent (a~ ~ 1) is Delta_max = log(101/2) ~ 3.9 nats -- the
-    # bootstrap trap the FILL-10 apportionment (acquisition.py) closes.
+    # bootstrap trap the MOD-1 apportionment (acquisition.py) closes.
     ok &= check("Delta_max = log(101/2) ~ 3.92 nats (AMD 4.2)",
                 abs(math.log(101.0 / 2.0) - 3.9220) < 5e-4)
 

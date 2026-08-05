@@ -164,6 +164,11 @@ class RelationshipNode:
     ng: Optional[NGSummary] = None
     m_meas: float = 1.0
     birth_S: int = 0
+    # AMD 10.2 species pin (FILL-28): a Relationship node pooled away
+    # by an abstraction founding move becomes an ALIAS of the pool
+    # survivor -- concept-side rel_id references follow the alias
+    # (7.3 item 3 at the correct tier) instead of dangling.
+    alias_of: Optional[int] = None
 
     def q_r(self, snapshots_now: int) -> float:
         """Base measurement rate (1 + m)/(2 + opportunities); the
@@ -1112,8 +1117,32 @@ class Ontology:
 
     def drop_relationship(self, rel_id: int) -> None:
         """Remove a RelationshipNode pooled away by a merge (its
-        surviving pool partner keeps the pooled value law)."""
+        surviving pool partner keeps the pooled value law). Carried
+        context-merge convention; abstraction founding moves use
+        alias_relationship instead (AMD 10.2 pin, FILL-28)."""
         self.relationships.pop(rel_id, None)
+
+    def alias_relationship(self, rel_id: int, survivor_id: int) -> None:
+        """AMD 10.2 species pin (FILL-28): mark a Relationship node
+        pooled away by an abstraction founding move as an alias of the
+        pool survivor; the node stays registered so retained rel_id
+        references resolve instead of dangling."""
+        node = self.relationships.get(rel_id)
+        if node is not None and rel_id != survivor_id:
+            node.alias_of = survivor_id
+
+    def resolve_relationship(self, rel_id: int) -> int:
+        """Follow RELATIONSHIP alias pointers to the surviving pooled
+        node (AMD 10.2: concept-side references follow the alias)."""
+        seen: set[int] = set()
+        while True:
+            node = self.relationships.get(rel_id)
+            if node is None or node.alias_of is None:
+                return rel_id
+            if rel_id in seen:  # defensive: aliasing never cycles
+                return rel_id
+            seen.add(rel_id)
+            rel_id = node.alias_of
 
     def dump(self) -> dict:
         """Plain-dict JSON-able snapshot for ontology.json (arch 3.2)."""

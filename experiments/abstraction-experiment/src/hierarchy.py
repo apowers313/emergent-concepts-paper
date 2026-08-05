@@ -15,7 +15,7 @@ executors run through (AMD 7.3 items 1-8 + 10.7 items 9-13, DECISION
 13: the checklist is part of the mechanism, and rollback is exercised,
 not assumed).
 
-CHANNEL-KEY CONVENTION at the record tier (FILL-10): "f:<type>"
+CHANNEL-KEY CONVENTION at the record tier (FILL-11): "f:<type>"
 feature channels and "t:<type>" transform-outcome channels --
 InstanceRecord carries no context key, so the record-tier comparison
 cannot key transforms per context; Section 21's "t:<ctx>:<type>"

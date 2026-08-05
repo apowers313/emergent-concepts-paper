@@ -1396,19 +1396,24 @@ class Learner:
             for ftype in sorted(channels):
                 self._placement_check(pid, ftype, t)
 
-    def _pair_evidence_floor(self, ra: int, rb: int) -> bool:
+    def _pair_evidence_floor(self, ra: int, rb: int,
+                             tier: str = "concept") -> bool:
         """AMD 3.1 familiarity floor at the pair grain (integration
         filling): a sameness comparison adjudicates only FAMILIAR
         structures -- each member's record basis must span at least
-        two encounters (>= 2 distinct chains). Singleton evidence has
-        no adjudicable partition (the MM-12 convention)."""
+        two encounters (>= 2 distinct chains; context tier: >= 2
+        distinct closed tenures, the FILL-1 encounter analog,
+        INT-FILL-9). Singleton evidence has no adjudicable partition
+        (the MM-12 convention)."""
         if self._hier is None:
             return False
         for nid in (ra, rb):
-            recs = self._hier.subtree_records(self.ontology, nid,
-                                              "concept")
-            chains = {r.chain_id for r in recs}
-            if len(chains) < 2:
+            recs = self._hier.subtree_records(self.ontology, nid, tier)
+            if tier == "concept":
+                units = {r.chain_id for r in recs}
+            else:
+                units = {(r.start_tick, r.context_id) for r in recs}
+            if len(units) < 2:
                 return False
         return True
 
@@ -1678,49 +1683,56 @@ class Learner:
 
     def _record_route(self, a_id: int, b_id: int, valence: float,
                       t: int, events: list[EventRecord],
-                      route: str) -> None:
+                      route: str, tier: str = "concept") -> None:
         """Three-way/four-way record comparison at the carried call
-        sites (near-spawn, confusion; Stage B): reversible verdicts
-        execute (part -> hoist, adopt -> adoption); the destructive
-        pool verdict is logged as pressure, executed=False (FILL-2)."""
+        sites (near-spawn, confusion; Stage B), BOTH TIERS (AMD 10
+        binds Sections 2-8 verbatim one tier up; the context tier's
+        call sites are the AMD 10.3 co-activation/near-spawn stream,
+        INT-FILL-9): reversible verdicts execute (part -> hoist,
+        adopt -> adoption); the destructive pool verdict is logged as
+        pressure, executed=False (FILL-2)."""
         onto = self.ontology
-        ra, rb = onto.resolve(a_id), onto.resolve(b_id)
+        res_fn = (onto.resolve if tier == "concept"
+                  else onto.resolve_context)
+        ra, rb = res_fn(a_id), res_fn(b_id)
         if ra == rb or self._hier is None:
             return
-        klass = self._merge.pair_admissibility(onto, ra, rb, "concept")
+        klass = self._merge.pair_admissibility(onto, ra, rb, tier)
         if klass == "ancestor":
             # Placement question: route to the dissolution monitor
             # (AMD 3.1); child = the descendant.
             child, anc = (ra, rb) if self.hierarchy.is_ancestor(
-                rb, ra, "concept") else (rb, ra)
+                rb, ra, tier) else (rb, ra)
             if self.pair_pool is not None:
                 self.pair_pool.nominate(child, anc, route="dissolution",
-                                        tier="concept", tick=t)
+                                        tier=tier, tick=t)
             return
-        if not self._pair_evidence_floor(ra, rb):
+        if not self._pair_evidence_floor(ra, rb, tier):
             events.append(MergeTestEvent(
-                tick=t, route=route, a_id=ra, b_id=rb,
+                tick=t, route=route, tier=tier, a_id=ra, b_id=rb,
                 verdict="deferred", reason="pair_evidence_floor"))
             return
-        state = self.pair_states.pair("concept", ra, rb)
+        state = self.pair_states.pair(tier, ra, rb)
         res = self._merge.three_way_comparison(
             ra, rb, onto, self.background, state, valence,
-            self.config.v0)
+            self.config.v0, tier=tier)
         executed = False
         if res.verdict == "part":
             ev = self._merge.apply_hoist(res, onto, self.background,
                                          self.journal, t,
                                          fired_by="record")
             events.append(ev)
-            self._hier_invalidate(ev.parent_id, ra, rb)
+            if tier == "concept":
+                self._hier_invalidate(ev.parent_id, ra, rb)
             state.provenance_tick = t
             res.executed = True
             executed = True
         elif res.verdict == "adopt":
             # Root-parent four-way (AMD 5.3): the parent is the member
             # with children.
-            ga = onto.concepts.get(ra)
-            gb = onto.concepts.get(rb)
+            nodes = onto.concepts if tier == "concept" else onto.contexts
+            ga = nodes.get(ra)
+            gb = nodes.get(rb)
             if ga is not None and gb is not None:
                 if ga.child_ids and not gb.child_ids:
                     pid, rid = ra, rb
@@ -1732,7 +1744,8 @@ class Learner:
                     ev = self._merge.apply_adoption(
                         rid, pid, res, onto, self.journal, t)
                     events.append(ev)
-                    self._hier_invalidate(pid)
+                    if tier == "concept":
+                        self._hier_invalidate(pid)
                     state.provenance_tick = t
                     res.executed = True
                     executed = True
@@ -1740,7 +1753,7 @@ class Learner:
                          else ("deferred" if res.verdict == "pool"
                                else "refused"))
         events.append(MergeTestEvent(
-            tick=t, route=route, a_id=ra, b_id=rb,
+            tick=t, route=route, tier=tier, a_id=ra, b_id=rb,
             lam=(res.s_pool - res.price) - res.s_sep,
             theta_m=res.price, eta=state.eta_sep_pool.eta(),
             verdict=verdict_label,
@@ -2081,11 +2094,17 @@ class Learner:
                 self._tenure_nominated.add(pkey)
                 self.pair_pool.nominate(pa, pb, route="tenure_runner_up",
                                         tier="context", tick=t)
-        # PROTOTYPE (R6-C-4): context-tier confusion event (round 4,
-        # spec 8.3 one level up): two contexts both individually beat
-        # nu_K on this snapshot; the merge test runs at episode commit.
-        # Never recorded in as-written config: contexts never merge.
-        if (not self.as_written
+        # Context-tier CO-ACTIVATION event (AMD 10.3: winner and
+        # runner-up both individually outscore the reserved context-
+        # novelty hypothesis; spec 8.3 one level up): recorded per
+        # snapshot, deduplicated per episode; the RECORD ROUTE runs at
+        # episode commit (INT-FILL-9 -- the concept tier's confusion
+        # cadence, one tier up). Under --config prototype the carried
+        # two-way context merge test consumes the same set (R6-C-4);
+        # under b-flat nothing is recorded (contexts never merge,
+        # spec 4.2).
+        if ((not self.as_written
+                or (self._hier is not None and not self.b_flat))
                 and best_kid is not None and second_kid is not None
                 and best_kscore is not None and second_kscore is not None
                 and best_kscore > nov and second_kscore > nov):
@@ -2127,6 +2146,24 @@ class Learner:
                 if mev is not None:
                     events.append(mev)
                     ctx_id = self.ontology.resolve_context(ctx_id)
+            elif (self._hier is not None and not self.b_flat
+                    and best_kid is not None):
+                # AMD 10.3 near-spawn, as-written hierarchy build
+                # (INT-FILL-9): "immediately after any context
+                # acquisition, the newborn and the argmax runner-up on
+                # its founding scene are tested once" -- the context-
+                # tier record route (reversible verdicts only, FILL-2;
+                # the INT-FILL-1 evidence floor defers recordless
+                # newborns), plus the SM-8 near-spawn nomination.
+                self._record_route(ctx_id, best_kid, valence, t,
+                                   events, "near_spawn",
+                                   tier="context")
+                rk = self.ontology.resolve_context(best_kid)
+                if (self.pair_pool is not None
+                        and rk != self.ontology.resolve_context(ctx_id)):
+                    self.pair_pool.nominate(
+                        self.ontology.resolve_context(ctx_id), rk,
+                        route="near_spawn", tier="context", tick=t)
         else:
             # BUG-11 fix (round 4): context ids resolve through the
             # CONTEXT alias table only (the round-3 guard applied the
@@ -2835,14 +2872,21 @@ class Learner:
                                           / self.config.v0))
                 mev.eta = eta
                 events.append(mev)
-        # PROTOTYPE (R6-C-4): context-tier confusion merge tests (round
-        # 4 backstop, spec 8.3 one level up): recorded pairs where two
-        # contexts both beat nu_K on one snapshot; per-pair Lambda
-        # cache + eta hysteresis live in ctx_hysteresis; fresh-evidence
-        # rule inside the test. In as-written config _ctx_confusions is
-        # never populated and this loop never runs (contexts never
-        # merge, spec 4.2).
+        # Context-tier co-activation pairs recorded this episode (AMD
+        # 10.3; spec 8.3 one level up). AS-WRITTEN hierarchy build
+        # (INT-FILL-9): the context-tier RECORD ROUTE -- the same
+        # three-way/four-way comparison and FILL-2 reversible
+        # execution the concept-tier confusion site runs, one tier up
+        # (per-pair persistent state via PairStateRegistry, so
+        # repeating pairs pay the increment). PROTOTYPE (R6-C-4): the
+        # carried two-way context merge test. B-FLAT: the set is never
+        # populated (contexts never merge, spec 4.2).
         for (ka_id, kb_id) in sorted(self._ctx_confusions):
+            if self.as_written and self._hier is not None \
+                    and not self.b_flat:
+                self._record_route(ka_id, kb_id, valence, t, events,
+                                   "confusion", tier="context")
+                continue
             mev = self._merge.context_merge_test(
                 self.ontology, ka_id, kb_id, self.background,
                 self.ctx_hysteresis, valence, self.config.v0,

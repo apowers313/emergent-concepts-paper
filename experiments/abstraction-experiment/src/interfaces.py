@@ -405,7 +405,9 @@ class MergeTestEvent(EventRecord):
     without it (r9 twin proof, implementation-choices.md Round 9).
 
     route: near_spawn | confusion | rollup (the three live concept-tier
-    call sites; the context tier is untouched). verdict: merged (a
+    call sites; the context-tier record route, AMD 10.3 via INT-FILL-9,
+    logs here too with tier="context" -- an additive default-valued
+    field, so concept-only readers are unchanged). verdict: merged (a
     MergeEvent follows) | refused (test ran, no merge; on the rollup
     route this is the SPLIT outcome) | deferred (test skipped before
     Lambda: fresh-evidence rule or a vanished/self pair; lam/theta_m/
@@ -419,6 +421,7 @@ class MergeTestEvent(EventRecord):
 
     ev: ClassVar[str] = "merge_test"
     route: str = "near_spawn"
+    tier: str = "concept"
     a_id: int = 0
     b_id: int = 0
     lam: Optional[float] = None
