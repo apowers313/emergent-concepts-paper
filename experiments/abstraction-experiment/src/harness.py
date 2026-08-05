@@ -291,6 +291,9 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
     # R8-C-1: surface the spec 6.1 R4(b) dedup reading (decision D5)
     # at the top level too (also present as learner.dedup).
     cfg["dedup_mode"] = config.learner.dedup
+    # Wave-3 cure routes surfaced top-level (also learner.routes) so
+    # auditors and the ablation census never infer them from behavior.
+    cfg["routes"] = config.learner.routes
     # IC-25: registries and action space recorded so analysis.py has
     # sigma_f / R_f / quantization waivers per channel without the gym.
     cfg["extractors"] = [dataclasses.asdict(s)
@@ -484,6 +487,20 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "branch disabled (the carried gym-"
                              "experiment learner; the K19/K23-K25 "
                              "baseline)")
+    parser.add_argument("--routes", default="",
+                        help="wave-3 cure routes (wave-2 evaluation "
+                             "Section 5; registry Q-1), a string of "
+                             "letters from 'abcde', each independently "
+                             "ablatable: a = SM-2 band seeding at "
+                             "nomination (W3R-FILL-1), b = FILL-14 "
+                             "cold start derived from alpha_e "
+                             "(W3R-FILL-2), c = AMD 3.1 familiarity "
+                             "floor on certificate terminalization "
+                             "(W3R-FILL-3), d = monitor dedup "
+                             "outcome-change re-arm (W3R-FILL-4), "
+                             "e = FILL-34 scope to declared regime-"
+                             "modulated feature channels (W3R-FILL-5). "
+                             "Default '' = the wave-2 gated build.")
     parser.add_argument("--max-wall-seconds", type=float, default=None,
                         help="in-harness wall-clock cap (REM-5(c), "
                              "wave-1 CV-4): the run loop checks elapsed "
@@ -517,7 +534,8 @@ def main(argv: Optional[list[str]] = None) -> str:
                        harness_seed=harness_seed, ticks=args.ticks,
                        stage_tag=args.stage_tag,
                        learner=LearnerConfig(mode=args.config,
-                                             dedup=args.dedup))
+                                             dedup=args.dedup,
+                                             routes=args.routes))
     gym = build_gym(args.gym, args.ticks)
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),

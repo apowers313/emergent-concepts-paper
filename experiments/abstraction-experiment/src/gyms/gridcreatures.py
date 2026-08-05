@@ -173,8 +173,12 @@ class GridCreaturesGym:
     # -- registries (spec E1 innate endowment; G2 waivers) ---------------
 
     def extractor_registry(self) -> list[ExtractorSpec]:
+        # regime_modulated (W3R-FILL-5): exactly the channel set this
+        # gym's W4 sidecar publishes in channel_modulation_sigma --
+        # light is the day/night-modulated channel (sidecars._regime).
         return [ExtractorSpec(name=n, lo=c[0], hi=c[1], sigma_f=c[2],
-                              quantization_step=c[4])
+                              quantization_step=c[4],
+                              regime_modulated=(n == "light"))
                 for n, c in _CHANNELS.items()]
 
     def relation_registry(self) -> list[RelationSpec]:

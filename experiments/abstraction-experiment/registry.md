@@ -106,7 +106,8 @@ filling, frozen per wave registration).
   hierarchy 0 failures, shadow_monitors 30/30.
 
 ### R6. Wave 2 REGISTERED (2026-08-05; waves/wave2-manifest.json +
-### wave2-registration.md) -- ACTIVE, registered BEFORE any launch
+### wave2-registration.md) -- CLOSED (ran; evaluated in R7),
+### registered BEFORE any launch
 - Run matrix: 12 launches (8 scored + 4 B-FLAT twins), every planned
   wall <= 3 h with --max-wall-seconds 10800 as the contract:
   threetier 100k s1 + 60k s2; threetier-hard 60k s1 + twin;
@@ -131,61 +132,119 @@ filling, frozen per wave registration).
   10k are 20k-grain shortfalls; mule 50k infeasible; resampling
   long-horizon row unfilled; 4-seed rows owed across waves.
 
+### R7. Wave 2 evaluated (2026-08-05; audits/wave2-evaluation.md) -- FAIL
+- Disposition: 8 scored runs + 4 twins; 5 in-harness cap truncations
+  (CV-4 breach class CLOSED; all clean dumps); tt-s1 observed 94641
+  (100k row missed by 5.4 pct; threetier >= 2 seeds at >= 50k row
+  FILLED). Evaluator scored tt-s1, mule-s2, gc-s1, gc-s1-bflat (owners
+  left them unscored, CV-W2-2) and re-ran the W2-3 rem7 probe.
+- 20 of 22 targeted Tier-1 KPIs FAIL at wave grain. FIRST PROGRESS:
+  K11 PASSES 8/8 (wave-1 D-5 closed at scale -- first full-matrix
+  Tier-1 PASS of the campaign); K15 passes all powered runs; spawn
+  invariant 0 violations everywhere (no F-6 voids); vacuous levels
+  22-164 -> ~0 (REM-1/2 live); D-6 emission deaths closed (FILL-37);
+  K2(i) regime association + K9 PASS on both GC seeds (context
+  matching face works); tth K24(i) conditioned-vs-B-FLAT PASS
+  (+843/-340 p=0.0000, first directive-6 win).
+- Qa NO: certified full merges 0 on all 8 runs (third consecutive
+  zero record), G7-unexcused (e.g. mule 183/183 pairs with supply >=
+  clock). Charter 6.2 D1 SATISFIED for SMD 2.8/3.1; D2 OPEN --
+  DISPROVEN-CANDIDATE; next round decisive (see Q-1).
+- Qb NO: base threetier 0 parents at 94.6k/60k; 100 pct of fires
+  starved deferrals; all existing parents are record-route and fail
+  K7 (8/8 loss, 14/14 cumulative; mule projection REGRESSED below
+  flat). Qc: inheritance LIVE (33-59 pct emission shares; beats
+  B-APP on 3 runs) but K25 fails 4/4 twinned runs; the one (i) PASS
+  (ow +52/-13) is provenance-refuted by (v). Qd NO: mid-spell context
+  births 80.8-91.7 pct (baseline 80-92); populations 11.5k/12.2k.
+- NEW first-exercise failure cluster (W8/W10 live): K16 false
+  dissolutions 60-619 vs alpha budgets; K17 modal outcome = attrition
+  closures (member_dead/retired) for every true class; K22
+  zero-fresh-evidence reversals reappeared. Attribution OPEN (W2R-6
+  forensics owed).
+- Remediation routes W2R-1..W2R-7 issued (evaluation Section 5);
+  decisive full-merge round = W2R-1 (SM-2 band seed at nomination,
+  amend INT-FILL-7) + W2R-3 (FILL-14 cold-start derivation) + W2R-2
+  (author readings batch) + W2R-4 (duplicate-certification world).
+
 --------------------------------------------------------------------------
-## Open questions (wave-2 targets)
+## Open questions (post-wave-2)
 --------------------------------------------------------------------------
 
-Q-1. FULL-MERGE ORGANIC REACHABILITY -- OPEN; the campaign's sharpest
-  mechanism risk. Organic certified full merges remain 0 after REM-1/2/4
-  (rem124 confirmation runs, 3 mule seeds + GC at 2000 ticks), though
-  the species is proven reachable end-to-end in the shadow_monitors
-  self-test. Driving quantity isolated: early terminal DIVERGENT
-  certificates on (newborn, veteran) pairs at n_a+n_b <= 12 events,
-  sometimes with one stream empty -- document-lawful per SMD 2.8/SM-21
-  (gate-r5 Section 2.4), a maturity/cold-start transient, not the
-  regime-phase confound. FOUR UNTRIED IN-RULES ROUTES recorded in
-  FILL-21 AMENDED: (a) realize SM-2's band seed at nomination (amend
-  INT-FILL-7); (b) AMD 3.1 familiarity floor on SM-8 nomination
-  (author-decision reading); (c) FILL-14 cold-start length; (d) FILL-5
-  reopen supply at horizons > 2000 ticks. If routes are exhausted and
-  true-duplicate pairs still never reach all-SHARED, this becomes the
-  first D1+D2 candidate against SMD 2.8/3.1 (wave-1 warning).
+Q-1. FULL-MERGE ORGANIC REACHABILITY -- DISPROVEN-CANDIDATE (charter
+  6.2 D1 SATISFIED, D2 OPEN). Wave 2: 0 certified full merges on all 8
+  runs at 10-47x the rem124 horizon, G7-unexcused supply (mule-s1
+  183/183, gc-s2 5011/5571 UNEXCUSED pairs). Driving quantity
+  REPRODUCED at scale: mule-s1 4634 DIVERGENT / 307 SHARED
+  certificates; 1654 terminal DIVERGENT at n_a+n_b <= 12; 2690
+  one-sided (one stream EMPTY) -- FEATURE channels, so the REM-4
+  conditioning could not touch them; plus INTERNAL dedup starvation
+  (tt 100 pct starved fires while world supply >= clock). REMAINING
+  ROUTES, exactly (evaluation 4.1): (a) SM-2 band seed at nomination
+  [W2R-1, UNTRIED -- deliberately deferred at wave-2 registration];
+  (b) author readings batch [W2R-2: AMD 3.1 familiarity floor on SM-8;
+  SM-22 reading; FILL-34 scope (i) feature channels; NEW: FILL-1 dedup
+  grain at the monitor]; (c) FILL-14 cold-start derivation [W2R-3];
+  (d) reopen supply at >= 50k [measured live at 20k: 11 reopens, 0
+  merges; blocked behind W2R-5 cost work]; (e) duplicate-certification
+  world with supply proven at design time [W2R-4]. If the census is
+  still zero after (a)-(c) on a supply-proven world: declare
+  DISPROVEN-AS-WRITTEN against SMD 2.8/3.1. Narrative example on
+  file: mule pair (5,9) f:hy DIVERGENT at n_a=0/n_b=7, tick 16.
 
-Q-2. FORMATION LATENCY UNDER FULL CERTIFICATION -- OPEN. The amended
-  selector waits for every exercised channel to certify; threetier
-  formed NO hierarchy at small horizons (58/58 consolidations deferred
-  at 8000 ticks; FILL-36 / REM6-FILL-1 recorded deviations moved their
-  demonstrations to GC/mule). Wave 2 must measure whether parents form
-  within the frozen derived clocks at real horizons (K7 precondition,
-  K14 latency clock, K10 headroom) or whether full certification
-  starves formation -- and if the latter, whether that is evidence
-  supply (G7), a filling defect, or mechanism.
+Q-2. FORMATION UNDER FULL CERTIFICATION -- ANSWERED NEGATIVE at the
+  charter long horizon (wave 2): base threetier 0 parents at 94,641
+  and 60,000 observed ticks; every consolidation fire a starved
+  deferral; K5/K6 PRECONDITION-EMPTY routed to K7 (recall 0/6, 0/4).
+  All parents anywhere are record-route (FILL-2 reversible) and fail
+  the don't-fake-it column (cross-kind-spurious over budget: gc-s2 99
+  vs 38.4, ow 31 vs 3.1; depth 5-9 vs 1+1; mule K7 projection BELOW
+  flat). Owner: same certificate/starvation family as Q-1; resolved
+  by the same route round + W2R-6 forensics on the record route.
 
-Q-3. CONTEXT ACQUISITION ATTRIBUTION -- PROBED (R-1), REMEDIATION
-  UNVERIFIED. Baseline attribution is trigger-filling-dominated (Q-1's
-  tier-symmetric consolidation fixes were never exercised against it at
-  wave grain). Wave 2 re-scores K2(ii)/K27(ii)/K4(i-context) on the
-  REM-treated build: does context consolidation pressure plus
-  re-election absorb the mid-spell churn? The world-driven excess
-  (positive control) must survive any improvement.
+Q-3. CONTEXT ACQUISITION -- REMEDIATION MEASURED INEFFECTIVE (wave 2).
+  Mid-spell residue 80.8-91.7 pct vs baseline 80-92 (evaluator re-ran
+  the rem7 probe: tmp/wave2-rem7-probe-gc-s1-out.txt); 11,303 births
+  on gc-s1 at a NON-decaying 1388-1532 per 2k; consolidation 3 orders
+  of magnitude slower (9 events vs 12,068 births on gc-s2). Positive
+  controls SURVIVE (world-adjacency excess p <= 0.0054; K2(i) + K9
+  now PASS both GC seeds). Next owner: W2R-7 re-election floor
+  (INT-FILL-1/FILL-24 devices applied at the context-acquisition
+  boundary); one more filling-level attempt owed before mechanism
+  attribution.
 
-Carried watch items: K7 headline reversal (the flat build's 4/4 loss
-must reverse -- V3); threetier emission deaths D-6 (base-learner);
-D-8 power desert (FILL-32 threetier-hard built for it); throughput at
-scale (MOD-5/MOD-6 landed; 100k matrix rows still unfilled).
+Q-4 (NEW). VERDICT-LAYER ATTRITION + DISSOLUTION OVER-FIRE -- OPEN,
+  attribution UNKNOWN (first exercise of W8/W10): false dissolutions
+  60-619 per run vs alpha budgets; K17 modal outcome = attrition
+  closures for every true class; K22 zero-fresh-evidence reversals
+  reappeared (gc-s2 21). W2R-6 per-event forensics owed before any
+  attribution (FILL-17 basis / FILL-2 class bypass / W8 oracle
+  mismatch / mechanism).
+
+Carried watch items: K7 headline reversal (now 14/14 cumulative loss;
+mule REGRESSED below flat -- V3 further away); K25 provenance-honest
+transfer (ow (i) PASS refuted by (v); blocked behind Q-1/Q-2
+structure); D-6 emission deaths CLOSED (FILL-37, zero died channels
+wave-2); D-8 power desert PARTIALLY closed (FILL-32 un-saturated
+B-PERS on tth; n=1 ties persist); throughput (tt 3x faster; 5
+truncations remain; 100k row missed by 5359 ticks; monitor-census
+slopes positive -- W2R-5).
 
 --------------------------------------------------------------------------
 ## Untested / blocked
 --------------------------------------------------------------------------
 
-- K15/K16/K17 (+K12, K22(a)): NOT-EXERCISED in wave 1 (W8/W10 absent);
-  instruments now exist (REM6-FILL-1/2) -- wave 2 MUST register them or
-  they accumulate toward UNTESTED, which blocks VALID (charter W-4).
-- Charter 2.3 matrix: the >= 100k row and the 4-seed rows are unfilled
-  (wave-1 truncations); re-register with at-scale pace bases (REM-8(b))
-  now that MOD-5/MOD-6 are live.
-- Dedicated-wave KPIs K8/K9/K13/K26/K27 await their worlds (W4-W7
-  variants; W2(b) 3-level world exists as threetier).
+- K15/K16/K17: EXERCISED in wave 2 (W8/W10 live). K15 PASS on all
+  powered runs (UP on base threetier x2 waves); K16/K17 FAIL (Q-4).
+- K13: NOT-EXERCISED in BOTH waves (W6 plant world never built) --
+  highest-priority UNTESTED accumulation; blocks VALID (W-4). K26(iii)
+  wall variants and K24's C5(b) counterfactual arm also NE both waves;
+  K8(ii)/(iii) NE (W7 degraded-channel list).
+- Charter 2.3 matrix: threetier >= 2 seeds at >= 50k FILLED (wave 2:
+  94,641 + 60,000 observed). Still unfilled: >= 100k row (94,641,
+  missed by 5.4 pct), OW resampling long horizon, 4-seed rows.
+- Dedicated-wave KPIs K8/K13/K26 await their worlds (W4-W7 variants);
+  K9/K27 partially exercised on GC (K9 PASS both seeds).
 - SM-11 EARLY-HOIST path: absent by the source's own PENDING register
   -- lawful omission, not a blocked route.
 - Scene-only regimes: UNTESTABLE-BY-DESIGN (FILL-9, declared).
@@ -206,3 +265,13 @@ scale (MOD-5/MOD-6 landed; 100k matrix rows still unfilled).
    reading onto SM-8).
 7. MOD-1 attendance apportionment, MOD-4 narrowings, MOD-5/MOD-6:
    adopt/reject with the final report (mission rule 1).
+8. (NEW, wave-2 evaluation 4.1) FILL-1 dedup grain at the pair
+   monitor: on rotation worlds 100 pct of consolidation fires starve
+   internally while world-side supply is G7-adequate (>= the 27-event
+   clock on 139-152 pairs per threetier run) -- whether the monitor's
+   deduplicated per-channel accrual is the intended reading of
+   SMD 2.7/SM-9's conditional guarantee is an author surface.
+9. (NEW, wave-2 evaluation 4.1) AMD 3.1 familiarity floor on SM-8
+   nomination is now OUTCOME-CRITICAL (2690 one-sided DIVERGENT
+   certificates on mule-s1, some with an empty stream) -- decision
+   requested with the W2R-2 batch (supersedes the priority of item 6).

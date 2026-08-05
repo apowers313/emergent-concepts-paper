@@ -46,6 +46,15 @@ class ExtractorSpec:
     the channel is compliant; a float > sigma_f declares a deliberate
     violation (e.g. lattice-quantized displacement) that analysis.py must
     surface per channel.
+
+    regime_modulated (W3R-FILL-5, wave-3 cure round): the gym's DECLARED
+    per-channel regime-modulation marker -- True exactly for the channels
+    the gym's sidecar publishes in RegimeSidecarRecord
+    .channel_modulation_sigma (a world-declared measurement
+    characteristic, like sigma_f; NOT learned, NOT per-tick ground
+    truth). Consumed only under learner route flag "e" (FILL-34 scope
+    extension to marked feature channels); default False preserves every
+    existing gym and run.
     """
 
     name: str
@@ -53,6 +62,7 @@ class ExtractorSpec:
     hi: float
     sigma_f: float
     quantization_step: Optional[float] = None
+    regime_modulated: bool = False
 
 
 @dataclass
@@ -1313,6 +1323,22 @@ class LearnerConfig:
     # Affects ONLY the R4(b) behavior dedup bookkeeping in
     # learner._monitor_behavior_evidence; zero other behavior.
     dedup: str = "per-bucket"
+    # Wave-3 cure round (wave-2 evaluation Section 5; registry Q-1
+    # remaining routes): the five full-merge reachability routes, each
+    # a single letter, each independently ablatable. Empty string
+    # (default) = the wave-2 gated build, byte-identical behavior.
+    #   "a" = W2R-1 SM-2 band seeding at pair-monitor nomination
+    #         (amends INT-FILL-7; ledger W3R-FILL-1)
+    #   "b" = W2R-3 FILL-14 cold-start length derived from alpha_e
+    #         (amends FILL-14; ledger W3R-FILL-2)
+    #   "c" = AMD 3.1 familiarity floor on certificate terminalization
+    #         (W2R-2 reading 1, AUTHOR-FLAGGED; ledger W3R-FILL-3)
+    #   "d" = FILL-1 dedup grain at the monitor: outcome-change re-arm
+    #         (W2R-2 reading 4, AUTHOR-FLAGGED; ledger W3R-FILL-4)
+    #   "e" = FILL-34 scope extension to declared regime-modulated
+    #         FEATURE channels (W2R-2 reading 3, AUTHOR-FLAGGED;
+    #         ledger W3R-FILL-5)
+    routes: str = ""
 
 
 @dataclass

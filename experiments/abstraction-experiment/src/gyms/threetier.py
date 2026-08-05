@@ -222,8 +222,12 @@ class ThreeTierGym:
     # -- registries (spec E1; zero waivers) -------------------------------
 
     def extractor_registry(self) -> list[ExtractorSpec]:
+        # regime_modulated (W3R-FILL-5): exactly the channel set this
+        # gym's W4 sidecar publishes in channel_modulation_sigma --
+        # speed and curl carry the breeze boost (sidecars._regime).
         return [ExtractorSpec(name=n, lo=c[0], hi=c[1], sigma_f=c[2],
-                              quantization_step=None)
+                              quantization_step=None,
+                              regime_modulated=(n in ("speed", "curl")))
                 for n, c in _CHANNELS.items()]
 
     def relation_registry(self) -> list[RelationSpec]:

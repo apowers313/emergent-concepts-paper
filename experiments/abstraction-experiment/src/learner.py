@@ -140,6 +140,19 @@ class Learner:
         # per transform type per encounter beyond the first). Read
         # ONLY inside _monitor_behavior_evidence.
         self.dedup_per_bucket = config.dedup != "strict"
+        # Wave-3 cure routes (LearnerConfig.routes; wave-2 evaluation
+        # Section 5 / registry Q-1 remaining routes). Empty (default)
+        # = the wave-2 gated build. Each letter is independently
+        # ablatable; wiring happens after the pool is created below.
+        self.routes: set[str] = set(config.routes or "")
+        # Route "e" (W3R-FILL-5, AUTHOR-FLAGGED): the gym-DECLARED
+        # regime-modulated feature channels (ExtractorSpec
+        # .regime_modulated -- the same set the W4 sidecar publishes;
+        # a declared measurement characteristic, not ground truth).
+        self._regime_marked: set[str] = (
+            {s.name for s in extractor_registry
+             if getattr(s, "regime_modulated", False)}
+            if "e" in self.routes else set())
         self.background = Background(extractor_registry, relation_registry)
         self.ontology = Ontology()
         self.journal = Journal()
@@ -208,6 +221,16 @@ class Learner:
                 self.pair_pool = PairMonitorPool(self.ontology,
                                                  self.hierarchy)
                 self.pair_pool.executor = self._pair_executor
+                # Wave-3 cure routes b/c/d (pool-level switches).
+                if "b" in self.routes:
+                    from .shadow_monitors import ALPHA_E, cold_start_len
+                    self.pair_pool.cold_start = cold_start_len(ALPHA_E)
+                if "c" in self.routes:
+                    # W3R-FILL-3: AMD 3.1 familiarity unit (>= 2, the
+                    # INT-FILL-1/INT-FILL-2 constant-free floor).
+                    self.pair_pool.familiarity_floor = 2
+                if "d" in self.routes:
+                    self.pair_pool.dedup_rearm = True
                 self._TenureBirthMonitor = TenureBirthMonitor
                 self._ShadowContext = ShadowContext
                 self.tenure_rollup = TenureRollup()
@@ -1093,6 +1116,60 @@ class Learner:
         if self.on_w_over is not None and x is not None:
             self.on_w_over(child_id, ftype, x, holder_id)
 
+    def _route_a_seed(self) -> float:
+        """W3R-FILL-1 (route "a", amends INT-FILL-7): the SM-2
+        founding-noise pair seed for channels whose committed
+        predictive scale is unknown at nomination -- band_seed(floor,
+        floor) = 0.798 x floor/scale with scale = floor (the exact
+        young-pair regime SM-2's seed exists for; no new constant).
+        0.0 when the route is off (the INT-FILL-7 seed-0 shortcut)."""
+        if "a" not in self.routes:
+            return 0.0
+        from .shadow_monitors import MAD_RATIO
+        return MAD_RATIO
+
+    def _route_a_channel_seeds(self, a: int, b: int
+                               ) -> Optional[dict[str, float]]:
+        """W3R-FILL-1 (route "a"): per-channel SM-2 seeds at concept-
+        tier nomination, derived exactly as SM-2 states -- 0.798 x
+        floor/scale nats with floor = the channel's declared sigma_f
+        and scale = the LARGER of the two members' committed predictive
+        scales at nomination (the conservative, smaller seed band).
+        Channels with no committed scale on either member fall back to
+        the founding-noise pair seed (_route_a_seed)."""
+        if "a" not in self.routes:
+            return None
+        from .shadow_monitors import band_seed
+        seeds: dict[str, float] = {}
+        nodes = [self.ontology.concepts.get(a),
+                 self.ontology.concepts.get(b)]
+        ftypes: set[str] = set()
+        for node in nodes:
+            if node is not None:
+                ftypes |= set(node.feature_edges or {})
+        for ftype in sorted(ftypes):
+            try:
+                sigma = self.background.sigma_f(ftype)
+            except KeyError:
+                continue
+            scales = []
+            for node in nodes:
+                if node is None:
+                    continue
+                got = (node.feature_edges or {}).get(ftype)
+                edge = got[1] if isinstance(got, tuple) else got
+                ng = getattr(edge, "ng", None)
+                if ng is None:
+                    continue
+                try:
+                    scales.append(
+                        math.sqrt(ng.predictive_scale2(sigma)))
+                except (ValueError, ZeroDivisionError):
+                    continue
+            if scales:
+                seeds["f:" + ftype] = band_seed(sigma, max(scales))
+        return seeds or None
+
     def _nominate_pair(self, a_id: int, b_id: int, route: str,
                        t: int) -> None:
         """SM-8 nomination feed: hand ONE pair to the PairMonitorPool
@@ -1106,7 +1183,10 @@ class Learner:
         if a == b:
             return
         self.pair_pool.nominate(a, b, route=route, tier="concept",
-                                tick=t)
+                                tick=t,
+                                pair_seed=self._route_a_seed(),
+                                channel_seeds=self._route_a_channel_seeds(
+                                    a, b))
 
     def _close_encounter(self, tr: Track, t: int, valence: float,
                          events: list[EventRecord]) -> None:
@@ -1423,8 +1503,9 @@ class Learner:
         if (child is not None and child.parent_link is not None
                 and self.pair_pool is not None):
             pid = self.ontology.resolve(child.parent_link.parent_id)
-            self.pair_pool.nominate(cid, pid, route="dissolution",
-                                    tier="concept", tick=self._tick_no)
+            self.pair_pool.nominate(
+                cid, pid, route="dissolution", tier="concept",
+                tick=self._tick_no, pair_seed=self._route_a_seed())
 
     def _found_override(self, cid: int, ftype: str, hid: int,
                         acc: Any) -> None:
@@ -1478,8 +1559,9 @@ class Learner:
         if (child is not None and child.parent_link is not None
                 and self.pair_pool is not None):
             pid = self.ontology.resolve(child.parent_link.parent_id)
-            self.pair_pool.nominate(cid, pid, route="dissolution",
-                                    tier="concept", tick=self._tick_no)
+            self.pair_pool.nominate(
+                cid, pid, route="dissolution", tier="concept",
+                tick=self._tick_no, pair_seed=self._route_a_seed())
 
     def _placement_check(self, parent_id: int, ftype: str,
                          t: int) -> None:
@@ -1671,13 +1753,62 @@ class Learner:
                  else l_of[oid] - l_committed)
             pool.note_pair_drift("concept", cid, oid, channel, d)
 
+    def _holds_under_condition(self, cid: int, kid: int) -> bool:
+        """W3R-FILL-5 (route "e"): does concept cid carry membership
+        evidence under (resolved) context kid -- a member ladder or a
+        relation aggregation naming it? The theory-owned per-condition
+        presence bookkeeping (ruling #11 derived membership); no new
+        statistics."""
+        node = self.ontology.contexts.get(kid)
+        if node is None:
+            return False
+        for mid in (node.member_ladders or {}):
+            if self.ontology.resolve(mid) == cid:
+                return True
+        for rkey in (node.relation_edges or {}):
+            if isinstance(rkey, tuple) and len(rkey) == 3:
+                if (self.ontology.resolve(rkey[0]) == cid
+                        or self.ontology.resolve(rkey[1]) == cid):
+                    return True
+        return False
+
     def _feed_pool_features(self, tr: Track, cid: int,
                             tok: LearnerToken) -> None:
         if self.pair_pool is None or not self.pair_pool.monitors \
                 and not self.pair_pool.distinctness_certificates:
             return
+        # W3R-FILL-5 (route "e", AUTHOR-FLAGGED): FILL-34's regime-
+        # visibility conditioning EXTENDED to the gym-declared
+        # regime-modulated FEATURE channels (FILL-34's queued scope
+        # limit (i), the GC f:light blocker). For a marked channel the
+        # comparison is scoreable only between members holding
+        # membership evidence under the CURRENT committed context --
+        # the same like-for-like deferral _feed_pool_transform applies:
+        # an unscoreable counterpart is omitted (certificate defers to
+        # the regime-conditioned stream) rather than earning DIVERGENT
+        # out of a phase split. No committed context (-1) = the
+        # unconditioned slot, scored as before.
+        kid = -1
+        if self._regime_marked and self.active_context is not None:
+            kid = self.ontology.resolve_context(self.active_context)
+
+        def _marked_blocked(ftype: str) -> bool:
+            return (ftype in self._regime_marked and kid >= 0
+                    and not self._holds_under_condition(cid, kid))
+
+        def _scorer(ftype: str, present: bool, x: Optional[float]):
+            def score(oid: int, f=ftype, p=present, xx=x):
+                if (f in self._regime_marked and kid >= 0
+                        and not self._holds_under_condition(
+                            self.ontology.resolve(oid), kid)):
+                    return None
+                return self._counterpart_feature_score(oid, f, p, xx)
+            return score
+
         present = set(_present_types(tok.features))
         for ftype in sorted(present):
+            if _marked_blocked(ftype):
+                continue  # committed member unscoreable under condition
             x = _value(tok.features, ftype)
             width = self.background.bucket_width(ftype)  # IC-F1-4
             bucket = ("p" if x is None or width <= 0.0
@@ -1685,18 +1816,18 @@ class Learner:
             l_c = self._counterpart_feature_score(cid, ftype, True, x)
             self._feed_pool_concept(
                 tr, cid, "f:" + ftype, bucket, l_c,
-                lambda oid, f=ftype, xx=x:
-                self._counterpart_feature_score(oid, f, True, xx))
+                _scorer(ftype, True, x))
         eff = self._matching.effective_active_edges(self.ontology, cid)
         for ftype in sorted(eff):
             if ftype in present:
+                continue
+            if _marked_blocked(ftype):
                 continue
             l_c = self._counterpart_feature_score(cid, ftype, False,
                                                   None)
             self._feed_pool_concept(
                 tr, cid, "f:" + ftype, "absent", l_c,
-                lambda oid, f=ftype:
-                self._counterpart_feature_score(oid, f, False, None))
+                _scorer(ftype, False, None))
 
     def _transform_ratio_in_ctx(self, concept: Any, kid: int,
                                 ttype: str, delta: float
@@ -1957,8 +2088,9 @@ class Learner:
             child, anc = (ra, rb) if self.hierarchy.is_ancestor(
                 rb, ra, tier) else (rb, ra)
             if self.pair_pool is not None:
-                self.pair_pool.nominate(child, anc, route="dissolution",
-                                        tier=tier, tick=t)
+                self.pair_pool.nominate(
+                    child, anc, route="dissolution", tier=tier,
+                    tick=t, pair_seed=self._route_a_seed())
             return
         if not self._pair_evidence_floor(ra, rb, tier):
             events.append(MergeTestEvent(
@@ -2118,7 +2250,8 @@ class Learner:
             if self.pair_pool is not None:
                 self.pair_pool.nominate(kid, old_ctx,
                                         route="near_spawn",
-                                        tier="context", tick=t)
+                                        tier="context", tick=t,
+                                        pair_seed=self._route_a_seed())
         elif best_rival is not None and best_rw > 0.0:
             # Reassign: the rival explains the tenure better.
             self._close_tenure(old_ctx, t, valence, events, best_rival)
@@ -2223,9 +2356,9 @@ class Learner:
                         rid, 0.0),
                     boundary=0.0))
                 if self.pair_pool is not None:
-                    self.pair_pool.nominate(kid, rid,
-                                            route="near_spawn",
-                                            tier="context", tick=t)
+                    self.pair_pool.nominate(
+                        kid, rid, route="near_spawn", tier="context",
+                        tick=t, pair_seed=self._route_a_seed())
                 self.tenure_rollup.reset(rid)  # spent per firing
         self.tenure_birth = None
         self._tb_shadow = None
@@ -2351,8 +2484,9 @@ class Learner:
             pkey = (min(pa, pb), max(pa, pb))
             if pa != pb and pkey not in self._tenure_nominated:
                 self._tenure_nominated.add(pkey)
-                self.pair_pool.nominate(pa, pb, route="tenure_runner_up",
-                                        tier="context", tick=t)
+                self.pair_pool.nominate(
+                    pa, pb, route="tenure_runner_up", tier="context",
+                    tick=t, pair_seed=self._route_a_seed())
         # Context-tier CO-ACTIVATION event (AMD 10.3: winner and
         # runner-up both individually outscore the reserved context-
         # novelty hypothesis; spec 8.3 one level up): recorded per
@@ -2422,7 +2556,8 @@ class Learner:
                         and rk != self.ontology.resolve_context(ctx_id)):
                     self.pair_pool.nominate(
                         self.ontology.resolve_context(ctx_id), rk,
-                        route="near_spawn", tier="context", tick=t)
+                        route="near_spawn", tier="context", tick=t,
+                        pair_seed=self._route_a_seed())
         else:
             # BUG-11 fix (round 4): context ids resolve through the
             # CONTEXT alias table only (the round-3 guard applied the

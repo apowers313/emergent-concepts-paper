@@ -84,6 +84,82 @@ def band_seed(noise_floor: float, scale: float) -> float:
     return MAD_RATIO * noise_floor / max(scale, noise_floor)
 
 
+# -------------------------------------------------------------------------
+# W3R-FILL-2 (route "b", amends FILL-14): cold-start length DERIVED from
+# alpha_e -- no fixed 5, no tuned threshold. Two chained derivations,
+# both from alpha_e and the wealth's own closed form:
+#   1. c_star = the smallest variance-underestimate factor that lets ONE
+#      typical-scale payoff fake a boundary crossing on the first bet
+#      (V = varhat, v0 = varhat, S = sd_true = sqrt(c * varhat)):
+#        log W(c) = c/4 - 0.5 log 2 + log(2 Phi(sqrt(c/2))) >= log(1/a)
+#      solved by bisection (log W is increasing in c).
+#   2. n_star = the smallest count of variance-estimator samples for
+#      which drawing an underestimate that severe is itself an
+#      alpha_e-consistent event: P(chi2_n / n <= 1/c_star) <= alpha_e,
+#      via the regularized lower incomplete gamma.
+# FILL-14's own chi-square arithmetic, generalized: at alpha_e = 1e-3
+# this yields c_star ~ 26 and n_star = 6 (FILL-14's fixed 5 targeted a
+# 1-percent tail; the boundary's own rate is the consistent one).
+# -------------------------------------------------------------------------
+
+
+def _gammainc_lower_reg(a: float, x: float) -> float:
+    """Regularized lower incomplete gamma P(a, x) by power series
+    (adequate here: x < a in every cold-start query)."""
+    if x <= 0.0:
+        return 0.0
+    term = 1.0 / a
+    total = term
+    k = 1
+    while k < 10000:
+        term *= x / (a + k)
+        total += term
+        if term < total * 1e-15:
+            break
+        k += 1
+    return math.exp(-x + a * math.log(x) - math.lgamma(a)) * total
+
+
+def _chi2_cdf(x: float, n: int) -> float:
+    return _gammainc_lower_reg(n / 2.0, x / 2.0)
+
+
+def _first_bet_log_wealth(c: float) -> float:
+    z = math.sqrt(c / 2.0)
+    tail = math.log(2.0) + math.log(
+        0.5 * (1.0 + math.erf(z / math.sqrt(2.0))))
+    return c / 4.0 - 0.5 * math.log(2.0) + tail
+
+
+_COLD_START_CACHE: dict[float, int] = {}
+
+
+def cold_start_len(alpha_e: float) -> int:
+    """The derived cold-start length n_star (W3R-FILL-2). Cached; both
+    stages are parameter-free given alpha_e."""
+    got = _COLD_START_CACHE.get(alpha_e)
+    if got is not None:
+        return got
+    boundary = math.log(1.0 / alpha_e)
+    lo, hi = 1e-6, 4.0 * boundary + 16.0
+    while _first_bet_log_wealth(hi) < boundary:
+        hi *= 2.0
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if _first_bet_log_wealth(mid) >= boundary:
+            hi = mid
+        else:
+            lo = mid
+    c_star = hi
+    n_star = 1
+    while n_star < 512:
+        if _chi2_cdf(n_star / c_star, n_star) <= alpha_e:
+            break
+        n_star += 1
+    _COLD_START_CACHE[alpha_e] = n_star
+    return n_star
+
+
 # =========================================================================
 # BandAccumulator -- the self-measured band Delta_t (SMD 2.3 / SM-2)
 # =========================================================================
@@ -184,9 +260,13 @@ class BettingWealth:
     est_n: int = 0              # Welford estimator over past payoffs
     est_mean: float = 0.0
     est_m2: float = 0.0
+    # W3R-FILL-2 (route "b"): the cold-start length. Default 5 = the
+    # frozen FILL-14 value (byte-identical off-route behavior); route
+    # "b" sets cold_start_len(alpha_e) at monitor creation.
+    cold_start: int = 5
 
     def bet(self, payoff: float) -> None:
-        if self.est_n >= 5:
+        if self.est_n >= self.cold_start:
             varhat = max(self.est_m2 / self.est_n, _VAR_FLOOR)
             if self.v0 <= 0.0:
                 self.v0 = varhat
@@ -255,6 +335,13 @@ class StreamWealths:
         return min(self.w_plus.log_wealth, self.w_minus.log_wealth,
                    self.w_0a.log_wealth, self.w_0b.log_wealth)
 
+    def set_cold_start(self, n: int) -> None:
+        """W3R-FILL-2 plumbing: apply the derived cold-start length to
+        all six wealths (creation-time only; never after betting)."""
+        for w in (self.w_plus, self.w_minus, self.w_0a, self.w_0b,
+                  self.d_plus, self.d_minus):
+            w.cold_start = n
+
 
 @dataclass
 class ChannelLedgerEntry:
@@ -286,10 +373,23 @@ class ChannelLedgerEntry:
         self.dead_mirror_b.bet(-m_b)
         band_acc.observe(d)
 
-    def certify(self, alpha_e: float) -> Optional[str]:
+    def certify(self, alpha_e: float, floor: int = 0) -> Optional[str]:
         """Evaluate the OPEN -> certificate transition (SMD 2.8).
-        DIVERGENT takes precedence (conservative: blocks merges)."""
+        DIVERGENT takes precedence (conservative: blocks merges).
+
+        floor (W3R-FILL-3, route "c", AUTHOR-FLAGGED reading): the
+        AMD 3.1 familiarity floor read at certificate terminalization
+        -- no certificate may terminalize while EITHER stream's event
+        count on this channel is below the floor (2 = the theory's own
+        familiarity unit, INT-FILL-1/INT-FILL-2; no new constant).
+        Kills the one-sided certificate class (the wave-2 tick-16
+        n_a=0/n_b=7 mule exhibit): a stream that has never or barely
+        been drawn cannot testify to distinctness OR sameness. floor=0
+        (default) = the wave-2 behavior."""
         if self.state != "OPEN":
+            return None
+        if floor > 0 and (self.stream_a.n_events < floor
+                          or self.stream_b.n_events < floor):
             return None
         for w in (self.stream_a.d_plus, self.stream_a.d_minus,
                   self.stream_b.d_plus, self.stream_b.d_minus):
@@ -396,6 +496,18 @@ class PairMonitor:
     enc_b: Optional[int] = None
     channel_seeds: dict[str, float] = field(default_factory=dict)
     pair_seed: float = 0.0
+    # W3R-FILL-2 (route "b"): cold-start length applied to every wealth
+    # this monitor creates (5 = the frozen FILL-14 default).
+    cold_start: int = 5
+    # W3R-FILL-4 (route "d", AUTHOR-FLAGGED reading): outcome-change
+    # dedup re-arm -- SMD 2.7's dwell honesty says a CONSTANT behavior
+    # is one increment; a bucket REVISITED after the channel's outcome
+    # changed is a fresh distinguishable agreement, not dwell. Under
+    # this reading an outcome change re-arms the (stream, channel)
+    # scored-bucket set; unchanged outcomes still dedup. False
+    # (default) = the wave-2 once-per-bucket-per-encounter grain.
+    dedup_rearm: bool = False
+    last_bucket: dict[tuple[str, str], str] = field(default_factory=dict)
 
     def observe(self, stream: str, channel: str, bucket: str, d: float,
                 m_a: float, m_b: float, encounter_id: int) -> bool:
@@ -411,6 +523,15 @@ class PairMonitor:
                 self.enc_b = encounter_id
                 self.dedup_seen = {k for k in self.dedup_seen
                                    if k[0] != "b"}
+        if self.dedup_rearm:
+            # W3R-FILL-4: an outcome CHANGE on (stream, channel)
+            # re-arms that channel's scored buckets for the stream.
+            lb = self.last_bucket.get((stream, channel))
+            if lb is not None and lb != bucket:
+                self.dedup_seen = {
+                    k for k in self.dedup_seen
+                    if not (k[0] == stream and k[1] == channel)}
+            self.last_bucket[(stream, channel)] = bucket
         key = (stream, channel, bucket)
         if key in self.dedup_seen:
             return False
@@ -426,6 +547,11 @@ class PairMonitor:
             seed = self.channel_seeds.get(channel, self.pair_seed)
             entry.band_a.seed = seed
             entry.band_b.seed = seed
+            if self.cold_start != 5:
+                entry.stream_a.set_cold_start(self.cold_start)
+                entry.stream_b.set_cold_start(self.cold_start)
+                entry.dead_mirror_a.cold_start = self.cold_start
+                entry.dead_mirror_b.cold_start = self.cold_start
             self.channels[channel] = entry
         entry.observe(stream, d, m_a, m_b)
         if stream == "a":
@@ -516,6 +642,11 @@ class PairMonitorPool:
         # Learner-wired execution hook: executor(monitor, certificate,
         # shape, tick) -> bool (True = executed). None defers.
         self.executor: Optional[Any] = None
+        # Wave-3 cure-route attributes (post-init, learner-wired; the
+        # defaults reproduce the wave-2 gated build exactly).
+        self.cold_start: int = 5          # route "b" (W3R-FILL-2)
+        self.familiarity_floor: int = 0   # route "c" (W3R-FILL-3)
+        self.dedup_rearm: bool = False    # route "d" (W3R-FILL-4)
         self.pending_executions: list[tuple[tuple[str, int, int], str]] = []
 
     # ------------------------------------------------------------------
@@ -579,6 +710,12 @@ class PairMonitorPool:
         mon.band_b.seed = pair_seed
         if channel_seeds:
             mon.channel_seeds = dict(channel_seeds)
+        # Wave-3 cure routes (pool-level, set once at creation).
+        mon.dedup_rearm = self.dedup_rearm
+        if self.cold_start != 5:
+            mon.cold_start = self.cold_start
+            mon.stream_a.set_cold_start(self.cold_start)
+            mon.stream_b.set_cold_start(self.cold_start)
         self.monitors[key] = mon
         self.monitors_opened += 1
         self._events.append(PairNominated(
@@ -658,9 +795,16 @@ class PairMonitorPool:
             if mon.state not in ("LIVE", "ARMED"):
                 continue
             # 1. per-channel certificate transitions (SM-10).
+            # W3R-FILL-3 (route "c"): the familiarity floor applies to
+            # peer monitors only -- the dissolution monitor's b-side is
+            # a VIEW of the same population (FILL-17), not a second
+            # evidence stream, so the floor's both-streams reading
+            # would bar dissolution by construction there.
+            floor = (0 if mon.b_is_inherited_view
+                     else self.familiarity_floor)
             for ch in sorted(mon.channels):
                 entry = mon.channels[ch]
-                new = entry.certify(self.alpha_e)
+                new = entry.certify(self.alpha_e, floor=floor)
                 if new is not None:
                     self._events.append(PairChannelCertified(
                         tick=tick, tier=mon.tier, a_id=mon.a_id,
