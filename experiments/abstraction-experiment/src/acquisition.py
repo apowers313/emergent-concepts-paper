@@ -45,6 +45,31 @@ is bounded by provenance weights and smoothed criteriality.
 
 Implementation choices recorded as IC-20 in implementation-choices.md.
 
+HIERARCHY EXTENSION (Stage C, IMPL-4; AMD 5, 6 pin, DECISION 8/12/22/26):
+the reserved side of the ladder SPLITS (interfaces.ESCAPE_LADDER):
+
+  edge < transform < fresh-child concept < concept
+       < fresh-child context < root context
+
+The fresh-child rungs are NOT escape-locus dispatch rows: a fresh-child
+interpretation is degenerate with matching P at token grain (AMD 5.1),
+so token grain commits TO THE KIND (learner.py) and the child is born at
+ENCOUNTER CLOSE from record evidence via the AMD 5.2 arbitration --
+arbitrate_encounter_records below is the staged realization used when
+IMPL-1's hierarchy.arbitrate_encounter is absent (MOD-2); the shadow
+computation (prequential_shadow) feeds BOTH. acquire_fresh_child is the
+birth row: inheritance link at (2,1) sculpting-exempt, founding record
+folded in, overrides founded by the pinned sequential floored replay
+where the record already clears the 4.4 band. Bifurcation newborns are
+born AS SIBLINGS with record fold-in at birth
+(attach_bifurcation_sibling; AMD DECISION 12 / 9.1 item 2).
+apportion_attendance_at_hoist is the DECISION 22 remedy (ii) call site
+for hoist executors: a CONSERVED transfer of part of the children's
+attendance mass to a newborn hoist parent (MOD-1, superseding FILL-7);
+it delegates to IMPL-1's AttendanceLedger.apportion_to_parent (the
+operative half-mass realization) and carries a staged max-mass
+fallback.
+
 ASCII only. Python 3.10. Learner-side: never imports gym_api, gyms/,
 harness, or analysis.
 """
@@ -57,7 +82,10 @@ from typing import Any, Optional
 from .interfaces import (
     ContextAcquired,
     EdgeAcquired,
+    EncounterVerdict,
+    ESCAPE_LADDER,
     EventRecord,
+    InheritanceLink,
     LearnerToken,
     NoveltyWon,
     RelationObs,
@@ -611,3 +639,503 @@ def escape_locus(verdicts: list[Verdict], unexplained: dict[int, Any],
             n_members=len(context.member_ladders)))
 
     return events
+
+
+# =========================================================================
+# Hierarchy extension (Stage C, IMPL-4): acquisition-as-new-child,
+# encounter arbitration (staged), attendance apportionment, bifurcation
+# sibling attachment (AMD 2.4, 4.4, 5.1-5.3, 6 pin; DECISION 8/12/22/26)
+# =========================================================================
+
+
+def sequential_floored_value_replay(values: list[float],
+                                    sigma_f: float) -> NGSummary:
+    """The PINNED founding replay (AMD 2.4 / DECISION 4): the verbatim
+    tex update applied datum by datum in record order from the declared
+    novelty value prior, with the beta floor enforced at every step
+    (NGSummary.update does exactly that). The closed form
+    (xbar, n, 1/2 + n/2, sigma_f^2 + S/2) is the no-floor-contact
+    special case; where they disagree, this sequential replay wins."""
+    ng = NGSummary.novelty_prior(sigma_f)
+    for x in values:
+        ng.update(x, sigma_f)
+    return ng
+
+
+def encounter_records(concept: Concept, track) -> list[InstanceRecord]:
+    """The track's records committed at `concept` during the current
+    encounter (FILL-1 boundary): matched by chain id from the encounter
+    start tick onward. Under AMD 5.2 rule 1 these live in the KIND's
+    store until the arbitration routes them."""
+    return [r for r in concept.instances
+            if r.chain_id == track.chain_id
+            and r.tick >= track.encounter_start_tick]
+
+
+def prequential_shadow(records: list[InstanceRecord],
+                       parent_eff: dict[str, tuple[int, Any]],
+                       background
+                       ) -> tuple[float, float, dict[str, float],
+                                  dict[str, float]]:
+    """AMD 4.4/5.2: the prequential shadow of the encounter record --
+    a virtual fresh child grown datum by datum, each datum scored by
+    the posterior over the data before it; ties with LLR(P; .) at
+    datum 1 and gains exactly where the record diverges from the kind.
+
+    VALUE channels only (MOD-2): a newborn's presence structure IS the
+    parent's (it holds nothing but the inheritance link), so presence
+    terms cancel between the fresh-child and match-P hypotheses;
+    divergence lives in the value laws. Returns (l_parent, l_shadow,
+    W_over per channel, eta per channel) over the record, where W_over
+    is the AMD 4.4 stream summed at record grain and eta its
+    self-measured running mean absolute increment (the birth-time band
+    proxy of MOD-2)."""
+    l_parent = 0.0
+    l_shadow = 0.0
+    w_over: dict[str, float] = {}
+    inc_sum: dict[str, float] = {}
+    inc_n: dict[str, int] = {}
+    virtual: dict[str, NGSummary] = {}
+    for rec in records:
+        for ftype, (present, x) in rec.features.items():
+            if not present or x is None:
+                continue
+            sigma = background.sigma_f(ftype)
+            holder = parent_eff.get(ftype)
+            if holder is not None and holder[1].ng is not None:
+                lp = (holder[1].ng.logpdf(x, sigma)
+                      - background.log_p0(ftype))
+            else:
+                lp = 0.0  # channel cancels against the base measure
+            virt = virtual.get(ftype)
+            if virt is None:
+                ls = lp  # datum 1 ties with LLR(P; .) (AMD 5.2)
+                virtual[ftype] = NGSummary.birth(x, sigma)
+            else:
+                ls = virt.logpdf(x, sigma) - background.log_p0(ftype)
+                virt.update(x, sigma)
+            l_parent += lp
+            l_shadow += ls
+            d = ls - lp
+            w_over[ftype] = w_over.get(ftype, 0.0) + d
+            inc_sum[ftype] = inc_sum.get(ftype, 0.0) + abs(d)
+            inc_n[ftype] = inc_n.get(ftype, 0) + 1
+    eta = {f: (inc_sum[f] / inc_n[f] if inc_n[f] else 0.0)
+           for f in w_over}
+    return l_parent, l_shadow, w_over, eta
+
+
+def arbitrate_encounter_records(track, parent_id: int, ontology,
+                                background, valence: float, v0: float
+                                ) -> Optional[EncounterVerdict]:
+    """STAGED realization of the AMD 5.2 encounter-close arbitration
+    (MOD-2), used when IMPL-1's hierarchy.arbitrate_encounter is
+    absent.
+    Compares, over the encounter record: (i) each existing child of P
+    on override terms (track-continuity term omitted -- MOD-2 records
+    the deviation), (ii) P itself, (iii) fresh child of P at
+    log p_new_P + shadow(record) + log(1 + |v|/v0). Likelihood +
+    override terms ONLY (the draft's stated 5.2 form; under MOD-1 =
+    DECISION 22(ii) the prior fix lives in the attendance masses, not
+    here). TIES NEVER WRITE INTO A CHILD (rule 3): a child or the
+    fresh child must STRICTLY beat P. Returns None with no record.
+    The verdict carries two staged extras as attributes:
+    override_channels (record channels already clearing the 4.4 band,
+    for birth-time replay founding) and nominate_partner (the SM-8
+    near-spawn partner: the arbitration runner-up)."""
+    from . import matching  # deferred: no cycle at import time
+    rid = ontology.resolve(parent_id)
+    parent = ontology.concepts.get(rid)
+    if parent is None:
+        return None
+    records = encounter_records(parent, track)
+    if not records:
+        return None
+    parent_eff = matching.effective_active_edges(ontology, rid)
+    l_parent, l_shadow, w_over, eta = prequential_shadow(
+        records, parent_eff, background)
+
+    # (i) existing children, on override terms over the same record.
+    best_child_id: Optional[int] = None
+    best_child_s = float("-inf")
+    for kid in matching.live_children_of(ontology, rid):
+        child = ontology.concepts.get(kid)
+        if child is None:
+            continue
+        delta = 0.0
+        for rec in records:
+            for ftype, (present, x) in rec.features.items():
+                if not present or x is None:
+                    continue
+                edge = child.feature_edges.get(ftype)
+                if edge is None or edge.w_e < 0.5 or edge.ng is None:
+                    continue
+                sigma = background.sigma_f(ftype)
+                t_child = (edge.ng.logpdf(x, sigma)
+                           - background.log_p0(ftype))
+                holder = parent_eff.get(ftype)
+                if holder is not None and holder[1].ng is not None:
+                    t_parent = (holder[1].ng.logpdf(x, sigma)
+                                - background.log_p0(ftype))
+                else:
+                    t_parent = 0.0
+                delta += t_child - t_parent
+        s = l_parent + delta
+        if s > best_child_s:
+            best_child_id, best_child_s = kid, s
+
+    # (iii) the fresh child (AMD 5.2 item iii).
+    ledger = ontology.concept_ledger
+    p_new_under = getattr(ledger, "p_new_under", None)
+    p_new_p = (p_new_under(rid) if callable(p_new_under)
+               else ledger.p_new())
+    s_fresh = (math.log(p_new_p) + l_shadow
+               + math.log(1.0 + abs(valence) / v0))
+
+    s_parent = l_parent
+    winner_kind, winner_id, s_winner = "parent", rid, s_parent
+    if best_child_id is not None and best_child_s > s_winner:
+        winner_kind, winner_id, s_winner = ("child", best_child_id,
+                                            best_child_s)
+    if s_fresh > s_winner:  # strict: ties never write into a child
+        winner_kind, winner_id, s_winner = "fresh_child", None, s_fresh
+
+    verdict = EncounterVerdict(winner_kind=winner_kind,
+                               winner_id=winner_id, s_winner=s_winner,
+                               s_parent=s_parent, s_fresh_child=s_fresh)
+    # Staged extras (MOD-2): band-cleared channels for birth founding
+    # (AMD 5.2: "overrides founded immediately by replay wherever the
+    # record already clears the 4.4 band"), and the SM-8 near-spawn
+    # partner (the arbitration runner-up; an ancestor partner routes to
+    # the dissolution monitor at the pool).
+    verdict.override_channels = sorted(
+        f for f, w in w_over.items() if w > eta.get(f, 0.0))
+    verdict.nominate_partner = (best_child_id if best_child_id is not None
+                                else rid)
+    return verdict
+
+
+def acquire_fresh_child(parent: Concept, ontology, background, journal,
+                        chain_id: int, tick: int,
+                        records: list[InstanceRecord],
+                        override_channels: tuple = ()) -> Concept:
+    """Birth row for the fresh-child rung (AMD 5.2 win of hypothesis
+    (iii); ESCAPE_LADDER rung 'fresh_child_concept', DECISION 8): a new
+    Concept holding nothing but its inheritance link -- strictly
+    smaller structure than a full founding edge set -- whose divergent
+    record becomes its founding record (it NEVER sculpts P's shared
+    edges), with overrides founded immediately by the pinned sequential
+    floored replay on the channels the record already clears the 4.4
+    band for. The inheritance link is (2,1) and EXEMPT from sculpting
+    (AMD 2.4). AttendanceLedger accounting (on_created +
+    on_first_binding, and LocalizedNovelty.on_child_created where
+    landed) is the CALLER's (LC-4)."""
+    cid = ontology.new_concept_id()
+    child = Concept(concept_id=cid)
+    child.provenance = "spawn"
+    child.provenance_counterpart = parent.concept_id
+    child.provenance_tick = tick
+    child.parent_link = InheritanceLink(
+        parent_id=parent.concept_id, presence=BetaCount(a=2.0, b=1.0),
+        created_tick=tick, created_by="fresh_child", counterpart=chain_id)
+    if getattr(parent, "child_ids", None) is None:
+        parent.child_ids = []
+    parent.child_ids.append(cid)
+    for rec in records:
+        child.instances.append(rec)
+    for ftype in override_channels:
+        values = [rec.features[ftype][1] for rec in records
+                  if rec.features.get(ftype, (False, None))[0]
+                  and rec.features[ftype][1] is not None]
+        if not values:
+            continue
+        sigma = background.sigma_f(ftype)
+        n_present = sum(
+            1 for rec in records
+            if rec.features.get(ftype, (False, None))[0])
+        child.feature_edges[ftype] = ValueEdge(
+            presence=BetaCount(a=1.0 + n_present,
+                               b=1.0 + (len(records) - n_present)),
+            ng=sequential_floored_value_replay(values, sigma),
+            w_e=background.pi_f(ftype), last_touch_event=tick)
+    ontology.concepts[cid] = child
+    journal.record_created(chain_id, cid)
+    return child
+
+
+def route_records_to_child(parent: Concept, child: Concept,
+                           records: list[InstanceRecord],
+                           retained_cap: int = 64) -> int:
+    """AMD 5.2: the journal commits under the winner -- an existing
+    child winning the arbitration claims the encounter's records from
+    the kind's store (records are single-storage data; the sculpt-
+    overlay re-keying is IMPL-1's journaled-move machinery and is NOT
+    replayed here -- MOD-2 records the staged gap). Returns the number
+    of records moved."""
+    moved = 0
+    for rec in records:
+        try:
+            parent.instances.remove(rec)
+        except ValueError:
+            continue
+        child.instances.append(rec)
+        moved += 1
+    while len(child.instances) > retained_cap:
+        child.instances.pop(0)  # FIFO cap, IC-7
+    return moved
+
+
+def apportion_attendance_at_hoist(ledger, parent_id: int,
+                                  child_ids: list[int]) -> float:
+    """DECISION 22 remedy (ii), MOD-1 (supersedes FILL-7): found a
+    hoist parent's attendance by a CONSERVED transfer of part of its
+    children's decayed masses -- each historical attendance event
+    counted exactly once, on exactly one node -- closing the AMD 4.2
+    bootstrap trap (mature children at Delta_max ~ 3.9 nats over an
+    a~ ~ 1 parent, with misroutes feeding the gap forever). Amends
+    AMD 7.3 item 4 ("a hoist moves NO attendance") exactly as
+    DECISION 22(ii) prescribes; the hoist transaction (IMPL-2
+    founding.py) and any staged hoist executor call THIS entry point.
+
+    OPERATIVE realization: IMPL-1's AttendanceLedger.apportion_to_parent
+    (graph.py; each child transfers HALF its mass under the DECISION-2
+    uniform structural placement prior -- global and per-context masses,
+    exactly conserved). STAGED fallback (ledger without the method):
+    the parent receives T = max over children of a~_c (a lower bound on
+    the kind's distinct attendance episodes -- never a double count),
+    funded proportionally from the children, global masses only.
+    Returns the parent's received mass."""
+    delegate = getattr(ledger, "apportion_to_parent", None)
+    if callable(delegate):
+        before = {cid: 0.0 for cid in child_ids}
+        for cid in child_ids:
+            s = ledger._structures.get(cid)
+            if s is not None:
+                before[cid] = max(0.0, ledger._decayed(s["a_raw"],
+                                                       s["a_stamp"]))
+        delegate(parent_id, child_ids)
+        return sum(before.values()) / 2.0
+    entries = {}
+    masses = {}
+    for cid in child_ids:
+        s = ledger._structures.get(cid)
+        if s is None:
+            continue
+        entries[cid] = s
+        masses[cid] = max(0.0, ledger._decayed(s["a_raw"], s["a_stamp"]))
+    total = sum(masses.values())
+    if total <= 0.0:
+        return 0.0
+    t_transfer = max(masses.values())
+    now = ledger.clock.events
+    for cid, s in entries.items():
+        keep = masses[cid] * (1.0 - t_transfer / total)
+        s["a_raw"] = keep
+        s["a_stamp"] = now
+    p = ledger._structures.get(parent_id)
+    if p is None:
+        p = ledger._register(parent_id, n1_held=False)
+    p["a_raw"] = (max(0.0, ledger._decayed(p["a_raw"], p["a_stamp"]))
+                  + t_transfer)
+    p["a_stamp"] = now
+    ledger._z_dirty = True
+    return t_transfer
+
+
+def attach_bifurcation_sibling(ontology, newborn: Concept,
+                               origin: Concept, tick: int) -> bool:
+    """AMD DECISION 12 / 9.1 item 2: a bifurcation newborn is born AS A
+    SIBLING of its split origin -- same parent, inheritance link tagged
+    bifurcation -- and NON-EMPTY (the caller folds the shadow's record
+    into the newborn's store in the same birth transaction, so D_i
+    never evaluates over an empty store). When the origin is a ROOT the
+    certified common structure has no home yet; the sibling attachment
+    is then the certified-hoist executor's duty (IMPL-2 founding.py,
+    SM-23) and this helper returns False."""
+    link = getattr(origin, "parent_link", None)
+    if link is None:
+        return False
+    pid = ontology.resolve(link.parent_id)
+    parent = ontology.concepts.get(pid)
+    if parent is None:
+        return False
+    newborn.parent_link = InheritanceLink(
+        parent_id=pid, presence=BetaCount(a=2.0, b=1.0),
+        created_tick=tick, created_by="bifurcation",
+        counterpart=origin.concept_id)
+    if getattr(parent, "child_ids", None) is None:
+        parent.child_ids = []
+    parent.child_ids.append(newborn.concept_id)
+    return True
+
+
+# =========================================================================
+# Self-test (Stage C, IMPL-4): the abstraction document's founding
+# states (AMD 2.4 pinned replay), fresh-child birth, the DECISION 22
+# apportionment closure, and the AMD 5.2 arbitration on a worked record.
+# =========================================================================
+
+if __name__ == "__main__":
+    import sys
+
+    from .graph import Ontology
+    from .background import Background
+    from .interfaces import ExtractorSpec, Track
+
+    def check(name, cond):
+        status = "ok" if cond else "FAIL"
+        print("  [%s] %s" % (status, name))
+        return cond
+
+    ok = True
+    print("acquisition.py self-test")
+
+    # 1. AMD 2.4 founding states: sequential floored replay equals the
+    # closed form (xbar, n, 1/2 + n/2, sigma_f^2 + S/2) in the
+    # no-floor-contact case ...
+    sigma = 0.08
+    values = [0.10, 0.30, 0.62]
+    xbar = sum(values) / 3.0
+    s_dev = sum((x - xbar) ** 2 for x in values)
+    ng = sequential_floored_value_replay(values, sigma)
+    closed = (xbar, 3.0, 0.5 + 1.5, sigma * sigma + s_dev / 2.0)
+    got = (ng.mu, ng.kappa, ng.alpha, ng.beta)
+    ok &= check("pinned replay = closed form (no floor contact): "
+                "(%.4f, %.1f, %.1f, %.6f)" % got,
+                all(abs(a - b) < 1e-12 for a, b in zip(got, closed)))
+    # ... and the beta floor engages on quantization-grain repeats
+    # (batch-then-floor is NOT the same operation; sequential wins).
+    ng_rep = sequential_floored_value_replay([0.10] * 6, sigma)
+    ok &= check("beta floor enforced at every step on repeated readings "
+                "(beta %.6f >= alpha*sigma^2 %.6f)"
+                % (ng_rep.beta, ng_rep.alpha * sigma * sigma),
+                ng_rep.beta >= ng_rep.alpha * sigma * sigma - 1e-15)
+
+    # 2. Fresh-child birth (AMD 5.2 / 2.4).
+    exts = [ExtractorSpec("f_shared", 0.0, 1.0, sigma),
+            ExtractorSpec("f_div", 0.0, 1.0, sigma)]
+    bg = Background(exts, [])
+    for _ in range(10):
+        bg.sculpt_token(["f_shared", "f_div"])
+    onto = Ontology()
+
+    class _J:  # minimal journal stand-in for the birth row
+        def record_created(self, chain_id, sid):
+            pass
+
+    p_id = onto.new_concept_id()
+    P = Concept(concept_id=p_id)
+    P.feature_edges["f_shared"] = ValueEdge(
+        presence=BetaCount(a=10.0, b=2.0),
+        ng=NGSummary(mu=0.5, kappa=8.0, alpha=4.0,
+                     beta=4.0 * sigma * sigma * 2.0),
+        w_e=0.9)
+    onto.concepts[p_id] = P
+    onto.concept_ledger.on_created(p_id)
+    div_values = [0.80, 0.82, 0.81, 0.79, 0.815, 0.805]
+    shared_values = [0.50, 0.62, 0.38, 0.55, 0.44, 0.51]  # kind spread
+    recs = [InstanceRecord(tick=i, chain_id=7,
+                           features={"f_shared": (True, shared_values[i]),
+                                     "f_div": (True, v)})
+            for i, v in enumerate(div_values)]
+    child = acquire_fresh_child(P, onto, bg, _J(), 7, 3, recs,
+                                override_channels=("f_div",))
+    link = child.parent_link
+    ok &= check("inheritance link founded at (2,1), sculpting-exempt, "
+                "created_by=fresh_child",
+                link is not None and (link.presence.a, link.presence.b)
+                == (2.0, 1.0) and link.created_by == "fresh_child")
+    ok &= check("parent registers the child; record folded into the "
+                "child's store at birth",
+                child.concept_id in P.child_ids
+                and len(child.instances) == len(recs))
+    want = sequential_floored_value_replay(div_values, sigma)
+    got_ng = child.feature_edges["f_div"].ng
+    ok &= check("override founded by the pinned replay over the record",
+                got_ng is not None and abs(got_ng.mu - want.mu) < 1e-12
+                and abs(got_ng.beta - want.beta) < 1e-12)
+    ok &= check("no override on the convergent shared channel",
+                "f_shared" not in child.feature_edges)
+
+    # 3. DECISION 22(ii) conserved apportionment (FILL-10) closes the
+    # AMD 4.2 worked counterexample: Fido and Rex at a~ = 100 each,
+    # newborn Dogs at a~ ~ 1 -> prior gap log(101/2) ~ 3.92 nats.
+    led = Ontology().concept_ledger
+    for cid in (11, 12):
+        led.on_created(cid)
+        for _ in range(200):
+            led.on_first_binding(cid, None)
+    a_big = max(led._a_eff(11), led._a_eff(12))
+    gap_before = math.log((a_big + 1.0) / (1.0 + 1.0))
+    before_total = sum(
+        max(0.0, led._decayed(s["a_raw"], s["a_stamp"]))
+        for s in led._structures.values())
+    t_moved = apportion_attendance_at_hoist(led, 99, [11, 12])
+    after_total = sum(
+        max(0.0, led._decayed(s["a_raw"], s["a_stamp"]))
+        for s in led._structures.values())
+    gap_after = max(
+        math.log((led._a_eff(11) + 1.0) / (led._a_eff(99) + 1.0)),
+        math.log((led._a_eff(12) + 1.0) / (led._a_eff(99) + 1.0)))
+    ok &= check("worked gap before near Delta_max (%.2f nats; AMD 4.2 "
+                "figure 3.92 at undecayed a~=100)" % gap_before,
+                gap_before > 3.0)
+    ok &= check("transfer is CONSERVED (mass before %.2f == after %.2f)"
+                % (before_total, after_total),
+                abs(before_total - after_total) < 1e-6)
+    ok &= check("parent founded from the children's mass (MOD-1 "
+                "half-mass delegate; received %.1f > 0)" % t_moved,
+                t_moved > 0.0
+                and abs(t_moved - before_total / 2.0) < 1e-6)
+    ok &= check("bootstrap trap closed: prior gap child-over-parent "
+                "now %.2f <= 0" % gap_after, gap_after <= 1e-9)
+
+    # 4. AMD 5.2 arbitration on the worked record: divergent record ->
+    # fresh child wins with the divergent channel band-cleared;
+    # kind-consistent record -> P retains (kinds win glimpses). Fresh
+    # childless parent + matured ledger (p_new must price the rung).
+    onto2 = Ontology()
+    p2_id = onto2.new_concept_id()
+    P2 = Concept(concept_id=p2_id)
+    P2.feature_edges["f_shared"] = ValueEdge(
+        presence=BetaCount(a=10.0, b=2.0),
+        ng=NGSummary(mu=0.5, kappa=8.0, alpha=4.0,
+                     beta=4.0 * sigma * sigma * 2.0),
+        w_e=0.9)
+    P2.child_ids = []
+    onto2.concepts[p2_id] = P2
+    onto2.concept_ledger.on_created(p2_id)
+    for _ in range(50):
+        onto2.concept_ledger.on_first_binding(p2_id, None)
+    tr = Track(chain_id=7, concept_id=p2_id, encounter_start_tick=0)
+    P2.instances.extend(recs)
+    v = arbitrate_encounter_records(tr, p2_id, onto2, bg, 0.0, 1.0)
+    ok &= check("divergent encounter record -> fresh_child wins "
+                "(s_fresh %.2f > s_parent %.2f)"
+                % (v.s_fresh_child, v.s_parent),
+                v is not None and v.winner_kind == "fresh_child")
+    ok &= check("divergent channel clears the 4.4 band at birth grain",
+                v is not None and v.override_channels == ["f_div"])
+    ok &= check("near-spawn partner = arbitration runner-up (P; an "
+                "ancestor pair routes to the dissolution monitor)",
+                v is not None and v.nominate_partner == p2_id)
+    tr2 = Track(chain_id=8, concept_id=p2_id, encounter_start_tick=0)
+    recs2 = [InstanceRecord(tick=i, chain_id=8,
+                            features={"f_shared": (True, 0.5 + d)})
+             for i, d in enumerate([0.0, 0.01, -0.01])]
+    P2.instances.extend(recs2)
+    v2 = arbitrate_encounter_records(tr2, p2_id, onto2, bg, 0.0, 1.0)
+    ok &= check("kind-consistent record -> P retains (ties never write "
+                "into a child; s_fresh %.2f <= s_parent %.2f)"
+                % (v2.s_fresh_child, v2.s_parent),
+                v2 is not None and v2.winner_kind == "parent")
+
+    # 5. Ladder placement (DECISION 8/26) is the contract constant.
+    ok &= check("ESCAPE_LADDER = edge < transform < fresh-child concept "
+                "< concept < fresh-child context < context",
+                ESCAPE_LADDER == ("edge", "transform",
+                                  "fresh_child_concept", "concept",
+                                  "fresh_child_context", "context"))
+
+    print("acquisition.py self-test: %s" % ("PASS" if ok else "FAIL"))
+    sys.exit(0 if ok else 1)

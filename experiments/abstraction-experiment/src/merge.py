@@ -22,19 +22,36 @@ implementation-choices.md entries MM-1..MM-12.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 from math import lgamma
 from typing import Any, Optional
 
 from .interfaces import (
     Background,
+    ChannelHoisted,
+    ChannelMarginal,
     Concept,
     ContextMergeEvent,
+    DevolveEvent,
+    DissolutionEvent,
+    HoistEvent,
     InstanceRecord,
     Journal,
     MergeEvent,
     MergeTestEvent,
     Ontology,
     SplitEvent,
+    ThreeWayResult,
+)
+
+# Abstraction-core siblings (hierarchy.py imports merge.py lazily only,
+# so this top-level import is acyclic).
+from .hierarchy import (
+    EtaAccumulator,
+    InheritanceLink,
+    StructureTransaction,
+    holds_own,
+    subtree_records,
 )
 
 # IC-7 instance-retention horizon (LearnerConfig.retained_cap default).
@@ -1469,3 +1486,1788 @@ def context_merge_test(ontology: Ontology, a_id: int, b_id: int,
     if split_registry is not None:
         split_registry.discard(ev.absorbed_id)  # dead id: entry inert
     return ev
+
+
+# =========================================================================
+# =========================================================================
+# ABSTRACTION CORE (interfaces Section 19; AMD 2, 3.1, 5.3, 6, 7;
+# AMD 10.2/10.7 one tier up). Owner: ABSTRACTION CORE (hierarchy.py,
+# graph.py, merge.py).
+#
+# VERDICT ROUTING per FILL-2 (SMD SM-1(b) reversibility asymmetry):
+# three_way_comparison COMPUTES and never executes (executed=False on
+# every returned result). REVERSIBLE executors here (apply_hoist,
+# apply_devolve, apply_channel_hoist) may be fired from record verdicts
+# or monitor certificates; DESTRUCTIVE executors (apply_dissolution)
+# fire ONLY on a Section-21 monitor certificate -- the caller enforces
+# the gate, and a record dissolution verdict is logged pressure.
+#
+# Record-tier channel keys (FILL-10): "f:<type>" and "t:<type>" at the
+# concept tier (InstanceRecord carries no context key); TenureRecord
+# keys verbatim at the context tier ("agg:<ca>|<cb>|<rt>",
+# "tx:<cid>:<type>", "rung:<cid>:<j>", "succ:<action>:<dest>").
+# =========================================================================
+# =========================================================================
+
+
+_LAST_TXN: list[StructureTransaction] = []
+
+
+def last_transaction() -> Optional[StructureTransaction]:
+    """The most recent founding transaction (rollback exercise: AMD 7.3
+    item 5 -- the self-test rolls one back against a full dump)."""
+    return _LAST_TXN[-1] if _LAST_TXN else None
+
+
+def _log2sumexp(a: float, b: float) -> float:
+    """logsumexp of two terms (AMD 2.2 smooth maximum)."""
+    m = max(a, b)
+    return m + math.log(math.exp(a - m) + math.exp(b - m))
+
+
+# -------------------------------------------------------------------------
+# Per-channel conjugate marginals over record sets (AMD 2.2 / 10.2)
+# -------------------------------------------------------------------------
+
+
+def _ctx_value_family(channel: str) -> Optional[tuple[str, bool]]:
+    """(value type, is_delta) for a context channel, None = presence
+    only. agg:<ca>|<cb>|<rt> -> relation type rt; tx:<cid>:<type> ->
+    delta type; succ / rung carry no value law."""
+    if channel.startswith("agg:"):
+        return (channel.rsplit("|", 1)[1], False)
+    if channel.startswith("tx:"):
+        return (channel.rsplit(":", 1)[1], True)
+    return None
+
+
+def ml_record_channel(records: list, channel: str, background: Background,
+                      tier: str = "concept") -> float:
+    """log marginal likelihood of ONE channel over a record set, from
+    the declared founding priors (AMD 2.2): Beta(1,1) presence
+    beta-binomial + the exact prequential value chain (_value_chain:
+    birth row then verbatim floored tex updates, kappa0 = 0 base-
+    measure first datum). The same algebra as _log_ml, decomposed per
+    channel so the three-way comparison, P_c, and D_i all read one
+    form."""
+    n = len(records)
+    if n == 0:
+        return 0.0
+    if tier == "concept":
+        recs = sorted(records, key=lambda r: (r.tick, r.chain_id))
+        if channel.startswith("f:"):
+            ftype = channel[2:]
+            k = 0
+            values: list[float] = []
+            for r in recs:
+                present, val = r.features.get(ftype, (False, None))
+                if present:
+                    k += 1
+                    if val is not None:
+                        values.append(val)
+            total = _log_beta_binomial(k, n)
+            try:
+                total += _value_chain(values, background.sigma_f(ftype),
+                                      background.log_p0(ftype))
+            except KeyError:
+                pass
+            return total
+        if channel.startswith("t:"):
+            ttype = channel[2:]
+            deltas = [r.transform_outcomes[ttype] for r in recs
+                      if ttype in r.transform_outcomes]
+            total = _log_beta_binomial(len(deltas), n)
+            try:
+                sigma_d = math.sqrt(2.0) * background.sigma_f(ttype)
+                total += _value_chain(deltas, sigma_d,
+                                      background.log_p0_delta(ttype))
+            except KeyError:
+                pass
+            return total
+        return 0.0
+    # ---- context tier: records are TenureRecords (AMD 10.2, R4 grain)
+    recs = sorted(records, key=lambda r: (r.start_tick, r.context_id))
+    if channel.startswith("rung:"):
+        base, js = channel.rsplit(":", 1)
+        j = int(js)
+        elig = [r for r in recs if r.count_rungs.get(base, 0) >= j - 1]
+        if not elig:
+            return 0.0
+        k = sum(1 for r in elig if r.count_rungs.get(base, 0) >= j)
+        return _log_beta_binomial(k, len(elig))
+    k = 0
+    values = []
+    for r in recs:
+        vals = list(r.values.get(channel, []))
+        vals += list(r.transform_outcomes.get(channel, []))
+        present = bool(r.presences.get(channel, False)) or bool(vals)
+        if present:
+            k += 1
+        values.extend(vals)
+    total = _log_beta_binomial(k, n)
+    fam = _ctx_value_family(channel)
+    if fam is not None and values:
+        vtype, is_delta = fam
+        try:
+            if is_delta:
+                total += _value_chain(
+                    values, math.sqrt(2.0) * background.sigma_f(vtype),
+                    background.log_p0_delta(vtype))
+            else:
+                total += _value_chain(values, background.sigma_f(vtype),
+                                      background.log_p0(vtype))
+        except KeyError:
+            pass
+    return total
+
+
+def _background_ml_channel(records: list, channel: str,
+                           background: Background,
+                           tier: str = "concept") -> float:
+    """The background-law marginal for a CHILD-UNIQUE override channel
+    (AMD 6): presences priced at the background presence rate q_f,
+    values at the base measure -- what the observations would fetch if
+    the child's structure did not exist."""
+    n = len(records)
+    if n == 0:
+        return 0.0
+    if tier == "concept" and channel.startswith("f:"):
+        ftype = channel[2:]
+        k = 0
+        n_vals = 0
+        for r in records:
+            present, val = r.features.get(ftype, (False, None))
+            if present:
+                k += 1
+                if val is not None:
+                    n_vals += 1
+        try:
+            q = background.q_f(ftype)
+            lp0 = background.log_p0(ftype)
+        except KeyError:
+            return 0.0
+        return (k * math.log(q) + (n - k) * math.log(1.0 - q)
+                + n_vals * lp0)
+    if tier == "concept" and channel.startswith("t:"):
+        ttype = channel[2:]
+        deltas = [1 for r in records if ttype in r.transform_outcomes]
+        k = len(deltas)
+        try:
+            q = background.q_f(ttype)
+            lp0 = background.log_p0_delta(ttype)
+        except KeyError:
+            return 0.0
+        return k * math.log(q) + (n - k) * math.log(1.0 - q) + k * lp0
+    # Context tier: base measure per value, q from the relation type.
+    fam = _ctx_value_family(channel)
+    k = 0
+    n_vals = 0
+    for r in records:
+        vals = list(r.values.get(channel, []))
+        vals += list(r.transform_outcomes.get(channel, []))
+        if bool(r.presences.get(channel, False)) or vals:
+            k += 1
+        n_vals += len(vals)
+    if fam is None:
+        return k * math.log(0.5) + (n - k) * math.log(0.5)
+    vtype, is_delta = fam
+    try:
+        q = background.q_f(vtype)
+        lp0 = (background.log_p0_delta(vtype) if is_delta
+               else background.log_p0(vtype))
+    except KeyError:
+        return 0.0
+    return k * math.log(q) + (n - k) * math.log(1.0 - q) + n_vals * lp0
+
+
+def record_channels(recs_a: list, recs_b: list,
+                    tier: str = "concept") -> list[str]:
+    """The union channel roster of two record sets (AMD 2.2)."""
+    chans: set[str] = set()
+    if tier == "concept":
+        for r in list(recs_a) + list(recs_b):
+            for t, (p, _v) in r.features.items():
+                if p:
+                    chans.add("f:" + t)
+            for t in r.transform_outcomes:
+                chans.add("t:" + t)
+    else:
+        for r in list(recs_a) + list(recs_b):
+            chans |= set(r.presences) | set(r.values)
+            chans |= set(r.transform_outcomes)
+            for base, cnt in r.count_rungs.items():
+                for j in range(2, cnt + 1):
+                    chans.add("%s:%d" % (base, j))
+    return sorted(chans)
+
+
+# -------------------------------------------------------------------------
+# Pair state, admissibility, and the three-way comparison (AMD 2, 3.1,
+# 5.3; FILL-6 placement marginal)
+# -------------------------------------------------------------------------
+
+
+@dataclass
+class PairComparisonState:
+    """Persistent per-pair incremental state (AMD 3; interfaces Section
+    19): cached per-channel marginals, three per-boundary self-measured
+    EtaAccumulators (AMD 7.2: per pair AND per boundary, never shared
+    -- the BUG-1 lesson), fresh-evidence provenance. Keyed (tier,
+    min_id, max_id); follows aliases (AMD 7.3 item 8) via
+    PairStateRegistry. The adopt hypothesis shares H_part's marginal
+    (AMD 5.3), so adopt boundaries read the part accumulators.
+    _prev_diffs holds the last score differences per boundary (private:
+    the per-encounter increments the etas measure)."""
+
+    a_id: int
+    b_id: int
+    tier: str = "concept"
+    channels: dict[str, ChannelMarginal] = field(default_factory=dict)
+    eta_sep_pool: EtaAccumulator = field(default_factory=EtaAccumulator)
+    eta_sep_part: EtaAccumulator = field(default_factory=EtaAccumulator)
+    eta_pool_part: EtaAccumulator = field(default_factory=EtaAccumulator)
+    provenance_tick: int = 0
+    _prev_diffs: dict[str, float] = field(default_factory=dict)
+
+
+class PairStateRegistry:
+    """PairComparisonState registry keyed by (tier, min, max) RESOLVED
+    ids (AMD 3 persistent per-pair state; AMD 7.3 item 8: hysteresis
+    and provenance state follows aliasing and transitive moves --
+    callers resolve before lookup, stale entries are inert history,
+    exactly the PairHysteresis discipline)."""
+
+    def __init__(self) -> None:
+        self._pairs: dict[tuple[str, int, int], PairComparisonState] = {}
+
+    def pair(self, tier: str, a_id: int, b_id: int) -> PairComparisonState:
+        key = (tier, min(a_id, b_id), max(a_id, b_id))
+        st = self._pairs.get(key)
+        if st is None:
+            st = PairComparisonState(a_id=key[1], b_id=key[2], tier=tier)
+            self._pairs[key] = st
+        return st
+
+
+def _hier_node(ontology: Ontology, nid: int, tier: str):
+    if tier == "concept":
+        return ontology.concepts.get(ontology.resolve(nid))
+    return ontology.contexts.get(ontology.resolve_context(nid))
+
+
+def _hier_resolve(ontology: Ontology, nid: int, tier: str) -> int:
+    if tier == "concept":
+        return ontology.resolve(nid)
+    return ontology.resolve_context(nid)
+
+
+def _ancestor_ids(ontology: Ontology, nid: int, tier: str) -> list[int]:
+    out: list[int] = []
+    node = _hier_node(ontology, nid, tier)
+    seen: set[int] = set()
+    while node is not None and node.parent_link is not None:
+        pid = _hier_resolve(ontology, node.parent_link.parent_id, tier)
+        if pid in seen:
+            break
+        seen.add(pid)
+        out.append(pid)
+        node = _hier_node(ontology, pid, tier)
+    return out
+
+
+def pair_admissibility(ontology: Ontology, a_id: int, b_id: int,
+                       tier: str = "concept") -> str:
+    """AMD 3.1 pair classes: "ancestor" (EXCLUDED -- routes to the
+    dissolution monitor / placement machinery), "sibling" (admitted on
+    the override-channel basis, DECISION 17), "cross_parented"
+    (sep/pool only, H_part pressure logged, DECISION 18),
+    "root_parent" (the 5.3 four-way argmax), "root_root" (admitted as
+    written)."""
+    ra = _hier_resolve(ontology, a_id, tier)
+    rb = _hier_resolve(ontology, b_id, tier)
+    anc_a = _ancestor_ids(ontology, ra, tier)
+    anc_b = _ancestor_ids(ontology, rb, tier)
+    if ra in anc_b or rb in anc_a:
+        return "ancestor"
+    ga = _hier_node(ontology, ra, tier)
+    gb = _hier_node(ontology, rb, tier)
+    pa = anc_a[0] if anc_a else None
+    pb = anc_b[0] if anc_b else None
+    if pa is not None and pa == pb:
+        return "sibling"
+    if pa is None and pb is None:
+        a_par = bool(ga.child_ids)
+        b_par = bool(gb.child_ids)
+        if a_par != b_par:
+            return "root_parent"
+        return "root_root"
+    return "cross_parented"
+
+
+def _common_ancestor_holds(ontology: Ontology, parent_id: int,
+                           channel: str, tier: str) -> bool:
+    """Does the common parent (or any of its ancestors) hold the
+    channel? Shared channels live once there and cancel from every
+    hypothesis of a sibling comparison (AMD 3.1)."""
+    for nid in [parent_id] + _ancestor_ids(ontology, parent_id, tier):
+        node = _hier_node(ontology, nid, tier)
+        if node is not None and holds_own(node, channel, tier):
+            return True
+    return False
+
+
+def _eta_for(state: PairComparisonState, x: str, y: str) -> float:
+    """The self-measured dead-zone width of one pairwise boundary
+    (AMD 2.3: three etas per pair; adopt shares part's marginal so
+    adopt boundaries read the part accumulators, AMD 5.3)."""
+    a, b = sorted((x.replace("adopt", "part"), y.replace("adopt", "part")))
+    if (a, b) == ("pool", "sep"):
+        return state.eta_sep_pool.eta()
+    if (a, b) == ("part", "sep"):
+        return state.eta_sep_part.eta()
+    if (a, b) == ("part", "pool"):
+        return state.eta_pool_part.eta()
+    return 0.0  # degenerate (part vs adopt: adoption dominates anyway)
+
+
+def three_way_comparison(a_id: int, b_id: int, ontology: Ontology,
+                         background: Background,
+                         state: PairComparisonState,
+                         valence: float, v0: float,
+                         tier: str = "concept") -> ThreeWayResult:
+    """AMD 2 (concept tier) / AMD 10.2 (context tier) under the AMD 3.1
+    admissibility rules. Scores (AMD 2.3):
+
+      S_sep  = sum_c ml_sep(c)                      (2 nodes, baseline)
+      S_pool = sum_c ml_pool(c) + price             (1 node: credit)
+      S_part = sum_c [logsumexp(ml_pool, ml_sep) - log 2] - price
+               (FILL-6 / DECISION 2: the placement MARGINAL, uniform
+               (1/2,1/2) structural prior, never the per-channel argmax)
+      S_adopt = log ML_part (root-parent pairs only; no price; 5.3)
+
+    price = log(1/p_new) - log(1 + |v|/v0) from the tier's own ledger.
+    Verdict = argmax with per-boundary self-measured dead zones; the
+    incumbent (H_sep, the standing structure) is retained inside its
+    dead zones; when the incumbent is third-placed and the two
+    challengers sit within their mutual eta, the REVERSIBLE verdict is
+    taken (part/adopt over pool -- AMD 2.3 / DECISION 11). Ancestor
+    pairs are REJECTED (verdict "sep", no channels scored -- route to
+    dissolution). Cross-parented pairs run sep/pool only; a would-be
+    H_part win stays visible as s_part pressure (DECISION 18).
+    Partition: SHARED iff ml_pool(c) >= ml_sep(c) (AMD 2.4).
+    executed is ALWAYS False here (FILL-2: executors set it)."""
+    ra = _hier_resolve(ontology, a_id, tier)
+    rb = _hier_resolve(ontology, b_id, tier)
+    klass = pair_admissibility(ontology, ra, rb, tier)
+    if klass == "ancestor":
+        return ThreeWayResult(a_id=ra, b_id=rb, tier=tier, verdict="sep",
+                              executed=False)
+    recs_a = subtree_records(ontology, ra, tier)
+    recs_b = subtree_records(ontology, rb, tier)
+    chans = record_channels(recs_a, recs_b, tier)
+    if klass == "sibling":
+        # Override-channel basis (AMD 3.1 / DECISION 17): keep channels
+        # either sibling holds itself, or that no common ancestor holds
+        # (shared channels live once at P and cancel exactly).
+        ga = _hier_node(ontology, ra, tier)
+        gb = _hier_node(ontology, rb, tier)
+        pid = _ancestor_ids(ontology, ra, tier)[0]
+        chans = [c for c in chans
+                 if holds_own(ga, c, tier) or holds_own(gb, c, tier)
+                 or not _common_ancestor_holds(ontology, pid, c, tier)]
+
+    marginals: list[ChannelMarginal] = []
+    s_sep = 0.0
+    s_pool_ml = 0.0
+    s_part_ml = 0.0
+    for c in chans:
+        ml_a = ml_record_channel(recs_a, c, background, tier)
+        ml_b = ml_record_channel(recs_b, c, background, tier)
+        ml_p = ml_record_channel(list(recs_a) + list(recs_b), c,
+                                 background, tier)
+        cm = ChannelMarginal(channel=c, ml_sep=ml_a + ml_b, ml_pool=ml_p)
+        marginals.append(cm)
+        state.channels[c] = cm
+        s_sep += cm.ml_sep
+        s_pool_ml += cm.ml_pool
+        s_part_ml += _log2sumexp(cm.ml_pool, cm.ml_sep) - math.log(2.0)
+
+    ledger = (ontology.concept_ledger if tier == "concept"
+              else ontology.context_ledger)
+    p_new = ledger.p_new()
+    price = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
+    s_pool = s_pool_ml + price
+    s_part = s_part_ml - price
+    s_adopt = s_part_ml if klass == "root_parent" else None
+
+    # Self-measured per-boundary etas: observe the per-evaluation
+    # increment of each score difference (AMD 7.2).
+    for key, diff, acc in (("sep_pool", s_pool - s_sep, state.eta_sep_pool),
+                           ("sep_part", s_part - s_sep, state.eta_sep_part),
+                           ("pool_part", s_part - s_pool,
+                            state.eta_pool_part)):
+        prev = state._prev_diffs.get(key)
+        if prev is not None:
+            acc.observe(diff - prev)
+        state._prev_diffs[key] = diff
+
+    scores = {"sep": s_sep, "pool": s_pool, "part": s_part}
+    allowed = ["sep", "pool", "part"]
+    if klass == "cross_parented":
+        allowed = ["sep", "pool"]  # DECISION 18: H_part pressure only
+    if s_adopt is not None:
+        scores["adopt"] = s_adopt
+        allowed.append("adopt")
+    incumbent = "sep"
+    cleared = [k for k in allowed if k != incumbent
+               and scores[k] > scores[incumbent]
+               + _eta_for(state, incumbent, k)]
+    if not cleared:
+        verdict = incumbent
+    else:
+        cleared.sort(key=lambda k: scores[k], reverse=True)
+        verdict = cleared[0]
+        if len(cleared) >= 2:
+            k1, k2 = cleared[0], cleared[1]
+            if abs(scores[k1] - scores[k2]) <= _eta_for(state, k1, k2):
+                # Third-placed incumbent: the reversible edit wins
+                # (AMD 2.3 / DECISION 11; adoption is also reversible).
+                rank = {"adopt": 3, "part": 2, "sep": 1, "pool": 0}
+                verdict = k1 if rank[k1] >= rank[k2] else k2
+
+    shared = [cm.channel for cm in marginals if cm.ml_pool >= cm.ml_sep]
+    override = [cm.channel for cm in marginals if cm.ml_pool < cm.ml_sep]
+    return ThreeWayResult(
+        a_id=ra, b_id=rb, tier=tier, s_sep=s_sep, s_pool=s_pool,
+        s_part=s_part, s_adopt=s_adopt, verdict=verdict,
+        channels=marginals, shared=shared, override=override,
+        price=price, executed=False)
+
+
+# -------------------------------------------------------------------------
+# Founding replays (AMD 2.4 / DECISION 4, pinned)
+# -------------------------------------------------------------------------
+
+
+def sequential_floored_replay(values: list[float], sigma_f: float):
+    """The pinned founding replay (AMD 2.4 / DECISION 4): the verbatim
+    tex update datum-by-datum in record order WITH the beta floor
+    enforced at every step, from the declared founding priors (birth
+    row = one update of the novelty prior on the first datum). The
+    closed form (xbar, n, 1/2 + n/2, sigma_f^2 + S/2) is the
+    no-floor-contact special case; where they disagree this sequential
+    replay wins. Empty input returns the novelty prior itself."""
+    ed = _edges()
+    if not values:
+        return ed.NGSummary.novelty_prior(sigma_f)
+    ng = ed.NGSummary.birth(values[0], sigma_f)
+    for x in values[1:]:
+        ng.update(x, sigma_f)
+    return ng
+
+
+def _channel_presence_values(recs: list, ftype: str
+                             ) -> tuple[int, int, list[float]]:
+    """(presents, n, values in record order) of one feature channel."""
+    k = 0
+    values: list[float] = []
+    for r in recs:
+        present, val = r.features.get(ftype, (False, None))
+        if present:
+            k += 1
+            if val is not None:
+                values.append(val)
+    return k, len(recs), values
+
+
+def _pool_transform_group(ts: list) -> Any:
+    """Pool one (context, semantic type) group of transforms into a
+    single Transform (the _pool_transforms shared-branch conventions:
+    presence adds with one innate retained, channels pool conjugately,
+    latest decay stamp carried -- the store IS the replay)."""
+    ed = _edges()
+    if len(ts) == 1:
+        return ts[0]
+    a = 1.0 + sum(t.presence.a - 1.0 for t in ts)
+    b = 1.0 + sum(t.presence.b - 1.0 for t in ts)
+    channels: dict[str, Any] = {}
+    for ch in sorted({c for t in ts for c in t.channels}):
+        ng = _pool_ng_group([t.channels[ch] for t in ts if ch in t.channels])
+        if ng is not None:
+            channels[ch] = ng
+    pres = ed.BetaCount(a, b)
+    pres.last_touch_event = max(t.presence.last_touch_event for t in ts)
+    return type(ts[0])(transform_type=ts[0].transform_type, presence=pres,
+                       channels=channels,
+                       last_used_tick=max(t.last_used_tick for t in ts))
+
+
+def _insert_transform(target: Any, ctx: int, tr: Any) -> tuple:
+    """Insert with the acquisition #n key discrimination; returns the
+    key used (for undo)."""
+    key = (ctx, tr.transform_type)
+    n = 1
+    while key in target.transforms:
+        n += 1
+        key = (ctx, "%s#%d" % (tr.transform_type, n))
+    target.transforms[key] = tr
+    return key
+
+
+def _move_transforms_of_type(txn: StructureTransaction, target: Any,
+                             sources: list, ttype: str,
+                             target_ctx: Optional[int] = None,
+                             source_ctxs: Optional[set] = None) -> None:
+    """Journaled move of every rival of semantic type ttype from the
+    source nodes to target, pooled per context group (AMD 2.4 shared-
+    transform re-key: the common behavior lives once, at the parent).
+    target_ctx re-keys the CONTEXT slot (context-tier hoist, AMD 10.7
+    item 11); source_ctxs restricts which context keys move. A group
+    the target already holds pools into the target's strongest partner
+    of the semantic type (the _rekey_transforms_for_context_merge
+    convention: evidence conserved, no stale key)."""
+    groups: dict[int, list] = {}
+    for node in sources:
+        for key in sorted(node.transforms):
+            tr = node.transforms[key]
+            if tr.transform_type != ttype:
+                continue
+            if source_ctxs is not None and key[0] not in source_ctxs:
+                continue
+            if node is target:
+                continue
+            node.transforms.pop(key)
+            txn.add_undo(lambda n=node, k=key, t=tr:
+                         n.transforms.__setitem__(k, t))
+            ctx = target_ctx if target_ctx is not None else key[0]
+            groups.setdefault(ctx, []).append(tr)
+    for ctx in sorted(groups):
+        pooled = _pool_transform_group(groups[ctx])
+        partner = _strongest_transform(target, ctx, ttype)
+        if partner is not None:
+            pre = ((partner.presence.a, partner.presence.b,
+                    partner.presence.last_touch_event),
+                   {ch: (ng.mu, ng.kappa, ng.alpha, ng.beta)
+                    for ch, ng in partner.channels.items()},
+                   partner.last_used_tick)
+            _pool_beta_into(partner.presence, pooled.presence)
+            for ch, ng in pooled.channels.items():
+                if ch in partner.channels:
+                    p = _pool_ng_group([partner.channels[ch], ng])
+                    if p is not None:
+                        partner.channels[ch] = p
+                else:
+                    partner.channels[ch] = ng
+            partner.last_used_tick = max(partner.last_used_tick,
+                                         pooled.last_used_tick)
+            txn.add_undo(lambda t=partner, s=pre:
+                         _restore_transform(t, s))
+        else:
+            used = _insert_transform(target, ctx, pooled)
+            txn.add_undo(lambda t=target, k=used:
+                         t.transforms.pop(k, None))
+
+
+def _restore_transform(tr: Any, snap: tuple) -> None:
+    ed = _edges()
+    (pa, pb, stamp), chans, last_used = snap
+    tr.presence.a = pa
+    tr.presence.b = pb
+    tr.presence.last_touch_event = stamp
+    tr.channels = {ch: ed.NGSummary(mu=v[0], kappa=v[1], alpha=v[2],
+                                    beta=v[3])
+                   for ch, v in chans.items()}
+    tr.last_used_tick = last_used
+
+
+def _snap_value_edge(e: Any) -> tuple:
+    ng4 = None
+    if e.ng is not None:
+        ng4 = (e.ng.mu, e.ng.kappa, e.ng.alpha, e.ng.beta)
+    return ((e.presence.a, e.presence.b,
+             getattr(e.presence, "last_touch_event", 0)),
+            ng4, e.w_e, getattr(e, "last_touch_event", 0))
+
+
+def _restore_value_edge(e: Any, snap: tuple) -> None:
+    ed = _edges()
+    (pa, pb, pstamp), ng4, w_e, stamp = snap
+    e.presence.a = pa
+    e.presence.b = pb
+    if hasattr(e.presence, "last_touch_event"):
+        e.presence.last_touch_event = pstamp
+    if ng4 is None:
+        e.ng = None
+    else:
+        e.ng = ed.NGSummary(mu=ng4[0], kappa=ng4[1], alpha=ng4[2],
+                            beta=ng4[3])
+    e.w_e = w_e
+    if hasattr(e, "last_touch_event"):
+        e.last_touch_event = stamp
+
+
+# -------------------------------------------------------------------------
+# apply_hoist (AMD 2.4 founding transaction; AMD 10.2 one tier up)
+# -------------------------------------------------------------------------
+
+
+def apply_hoist(result: ThreeWayResult, ontology: Ontology,
+                background: Background, journal: Journal, tick: int,
+                fired_by: str = "record") -> HoistEvent:
+    """Found parent P over (A, B) per AMD 2.4, atomic and journaled:
+
+    - SHARED feature/relation channels: P's presence Beta replayed from
+      the pooled presence/absence tally (a = 1 + presents, b = 1 +
+      absents); NG by the pinned SEQUENTIAL FLOORED REPLAY of the
+      pooled values in record order; the children's edges REMOVED
+      (journaled moves with exercised inverse -- the evidence lives
+      once, on P). Provenance weight w_e = max over the children's
+      moved edges (the codebase's pooling convention; FILL-11).
+    - SHARED transform channels: re-keyed to P (concept tier) / to
+      (X, SK) (context tier, item 11), pooled per context group; the
+      store-summarized stream IS the replay (spec 5.2 note).
+    - OVERRIDE channels: untouched; P holds NO edge there.
+    - Inheritance links P -> A, P -> B founded at (2,1),
+      sculpting-exempt; P born with EMPTY instance and kind-level
+      stores (lazy union, DECISION 21).
+    - Ledger: +1 node from THIS one call site (on_created), then the
+      MOD-1 CONSERVED attendance apportionment (DECISION 22 remedy
+      (ii), amending FILL-7/AMD 7.3 item 4: each child transfers half
+      its decayed attendance mass to P under the DECISION-2 uniform
+      placement prior; totals exactly preserved).
+    - Sibling pairs (DECISION 17): P is founded as an INTERMEDIATE
+      parent under the common parent; A and B re-parent under P.
+    - fired_by="monitor": the SM-23 certificate pin -- result.shared/
+      override arrive certificate-bound and are executed verbatim.
+
+    Re-accounting checklist (AMD 7.3): items marked on the returned
+    last_transaction(); item 6 / SM-14 is completed by the caller
+    (PairMonitorPool.on_structure_moved -- monitors are IMPL-3 state
+    this executor cannot reach)."""
+    tier = result.tier
+    ed = _edges()
+    ra = _hier_resolve(ontology, result.a_id, tier)
+    rb = _hier_resolve(ontology, result.b_id, tier)
+    ga = _hier_node(ontology, ra, tier)
+    gb = _hier_node(ontology, rb, tier)
+    txn = StructureTransaction("hoist", tick)
+    _LAST_TXN.append(txn)
+    ledger = (ontology.concept_ledger if tier == "concept"
+              else ontology.context_ledger)
+    txn.snapshot_ledger(ledger)
+
+    if tier == "concept":
+        prev_next = ontology._next_concept_id
+        pid = ontology.new_concept_id()
+        txn.add_undo(lambda: setattr(ontology, "_next_concept_id",
+                                     prev_next))
+        parent = type(ga)(concept_id=pid)
+        ontology.concepts[pid] = parent
+        txn.add_undo(lambda: ontology.concepts.pop(pid, None))
+    else:
+        prev_next = ontology._next_context_id
+        pid = ontology.new_context_id()
+        txn.add_undo(lambda: setattr(ontology, "_next_context_id",
+                                     prev_next))
+        parent = type(ga)(context_id=pid)
+        ontology.contexts[pid] = parent
+        txn.add_undo(lambda: ontology.contexts.pop(pid, None))
+    parent.provenance = "hoist"
+    parent.provenance_counterpart = None
+    parent.provenance_tick = tick
+
+    recs_a = subtree_records(ontology, ra, tier)
+    recs_b = subtree_records(ontology, rb, tier)
+    pooled_recs = list(recs_a) + list(recs_b)
+    if tier == "concept":
+        pooled_recs.sort(key=lambda r: (r.tick, r.chain_id))
+    else:
+        pooled_recs.sort(key=lambda r: (r.start_tick, r.context_id))
+
+    for chan in result.shared:
+        if tier == "concept" and chan.startswith("f:"):
+            ftype = chan[2:]
+            k, n, values = _channel_presence_values(pooled_recs, ftype)
+            pres = ed.BetaCount(1.0 + k, 1.0 + (n - k))
+            child_edges = [g.feature_edges.get(ftype) for g in (ga, gb)]
+            child_edges = [e for e in child_edges if e is not None]
+            ng = None
+            if values:
+                try:
+                    ng = sequential_floored_replay(
+                        values, background.sigma_f(ftype))
+                except KeyError:
+                    ng = None
+            w_e = max((e.w_e for e in child_edges), default=0.5)
+            stamp = max((e.last_touch_event for e in child_edges),
+                        default=0)
+            pres.last_touch_event = max(
+                (e.presence.last_touch_event for e in child_edges),
+                default=0)
+            parent.feature_edges[ftype] = ed.ValueEdge(
+                presence=pres, ng=ng, w_e=w_e, last_touch_event=stamp)
+            txn.add_undo(lambda p=parent, f=ftype:
+                         p.feature_edges.pop(f, None))
+            for g in (ga, gb):
+                old = g.feature_edges.pop(ftype, None)
+                if old is not None:
+                    txn.add_undo(lambda n_=g, f=ftype, o=old:
+                                 n_.feature_edges.__setitem__(f, o))
+        elif tier == "concept" and chan.startswith("t:"):
+            _move_transforms_of_type(txn, parent, [ga, gb], chan[2:])
+        elif chan.startswith("agg:"):
+            from .hierarchy import _agg_key
+            key = _agg_key(chan)
+            ea = ga.relation_edges.pop(key, None)
+            eb = gb.relation_edges.pop(key, None)
+            if ea is not None:
+                txn.add_undo(lambda k=key, e=ea, s=_snap_value_edge(ea):
+                             (_restore_value_edge(e, s),
+                              ga.relation_edges.__setitem__(k, e)))
+            if eb is not None:
+                txn.add_undo(lambda k=key, e=eb:
+                             gb.relation_edges.__setitem__(k, e))
+            keep = ea if ea is not None else eb
+            if keep is None:
+                continue
+            if ea is not None and eb is not None:
+                _pool_value_edge_into(ea, eb)
+                ea.rel.m_meas += eb.rel.m_meas
+                ea.rel.birth_S = min(ea.rel.birth_S, eb.rel.birth_S)
+                dropped = eb.rel
+                ontology.drop_relationship(eb.rel.rel_id)
+                txn.add_undo(lambda r=dropped: ontology.relationships.
+                             __setitem__(r.rel_id, r))
+            parent.relation_edges[key] = keep
+            txn.add_undo(lambda k=key: parent.relation_edges.pop(k, None))
+        elif chan.startswith("tx:"):
+            _tag, cid_s, ttype = chan.split(":", 2)
+            concept = ontology.concepts.get(ontology.resolve(int(cid_s)))
+            if concept is not None:
+                _move_transforms_of_type(
+                    txn, concept, [concept], ttype, target_ctx=pid,
+                    source_ctxs={ra, rb})
+        elif chan.startswith("succ:"):
+            from .hierarchy import _succ_key
+            key = _succ_key(chan)
+            merged = None
+            for g in (ga, gb):
+                bc = g.successors.pop(key, None)
+                if bc is None:
+                    continue
+                txn.add_undo(lambda n_=g, k=key, b=bc:
+                             n_.successors.__setitem__(k, b))
+                if merged is None:
+                    merged = bc
+                else:
+                    _pool_beta_into(merged, bc)
+            if merged is not None:
+                parent.successors[key] = merged
+                txn.add_undo(lambda k=key: parent.successors.pop(k, None))
+        elif chan.startswith("rung:"):
+            # Store grain: ladders are per-concept units; the first
+            # shared rung channel of a member moves the whole ladder,
+            # pooled rung-wise (documented simplification).
+            base = chan.rsplit(":", 1)[0]
+            try:
+                cid = int(base.split(":", 1)[1])
+            except ValueError:
+                continue
+            if cid in parent.member_ladders:
+                continue  # already moved by an earlier rung channel
+            pooled_ladder: list = []
+            for g in (ga, gb):
+                ladder = g.member_ladders.pop(cid, None)
+                if ladder is None:
+                    continue
+                txn.add_undo(lambda n_=g, c=cid, l=ladder:
+                             n_.member_ladders.__setitem__(c, l))
+                for j, rung in enumerate(ladder):
+                    if j < len(pooled_ladder):
+                        _pool_beta_into(pooled_ladder[j], rung)
+                    else:
+                        pooled_ladder.append(rung)
+            if pooled_ladder:
+                parent.member_ladders[cid] = pooled_ladder
+                txn.add_undo(lambda c=cid:
+                             parent.member_ladders.pop(c, None))
+
+    # Sibling H_part founds an INTERMEDIATE parent (DECISION 17).
+    grand = None
+    if ga.parent_link is not None and gb.parent_link is not None:
+        gpa = _hier_resolve(ontology, ga.parent_link.parent_id, tier)
+        gpb = _hier_resolve(ontology, gb.parent_link.parent_id, tier)
+        if gpa == gpb:
+            grand = gpa
+    if grand is not None:
+        gnode = _hier_node(ontology, grand, tier)
+        old_children = list(gnode.child_ids)
+        gnode.child_ids = [c for c in gnode.child_ids
+                           if _hier_resolve(ontology, c, tier)
+                           not in (ra, rb)] + [pid]
+        txn.add_undo(lambda n_=gnode, o=old_children:
+                     setattr(n_, "child_ids", o))
+        parent.parent_link = InheritanceLink(
+            parent_id=grand, created_tick=tick, created_by="hoist",
+            counterpart=None)
+
+    old_pa, old_pb = ga.parent_link, gb.parent_link
+    ga.parent_link = InheritanceLink(parent_id=pid, created_tick=tick,
+                                     created_by=fired_by
+                                     if fired_by != "monitor" else "hoist",
+                                     counterpart=rb)
+    gb.parent_link = InheritanceLink(parent_id=pid, created_tick=tick,
+                                     created_by=fired_by
+                                     if fired_by != "monitor" else "hoist",
+                                     counterpart=ra)
+    txn.add_undo(lambda: (setattr(ga, "parent_link", old_pa),
+                          setattr(gb, "parent_link", old_pb)))
+    parent.child_ids = sorted([ra, rb])
+
+    if journal is not None:
+        journal.record_created(0, pid)
+
+    # Ledger: ONE creation increment from ONE call site (item 4), then
+    # the MOD-1 conserved apportionment (DECISION 22 remedy (ii)).
+    ledger.on_created(pid)
+    ledger.apportion_to_parent(pid, [ra, rb])
+
+    txn.mark_na("1:retrieval_index",
+                "full-scan matcher; edges live once by the moves above")
+    txn.mark("2:transform_keys", "shared types re-keyed to the parent")
+    txn.mark("3:context_references",
+             "children retain identity; no reference moves")
+    txn.mark("4:attendance_ledger",
+             "on_created once + MOD-1 conserved apportionment")
+    txn.mark("5:journal_inverse", "exercised StructureTransaction inverse")
+    txn.mark_na("6:monitor_nulls",
+                "deferred-to-caller: PairMonitorPool.on_structure_moved")
+    txn.mark("7:decay_clocks",
+             "pooled edges carry latest stamps; retired copies removed")
+    txn.mark("8:hysteresis_provenance",
+             "per-pair state keyed by resolved ids; provenance stamped")
+    if tier == "context":
+        txn.mark("9:timeline_aliases", "children live; resolve-on-read")
+        txn.mark("10:successor_rekey",
+                 "shared succ channels pooled at the kind; destinations "
+                 "never re-pointed")
+        txn.mark("11:context_slot_keys", "tx channels re-keyed to (X, SK)")
+        txn.mark_na("12:index_postings", "no inverted index in this build")
+        txn.mark("13:localized_masses_valence",
+                 "children keep sub-ledgers and significance; SK born "
+                 "with neither")
+
+    return HoistEvent(
+        tick=tick, tier=tier, parent_id=pid, child_a=ra, child_b=rb,
+        shared_channels=list(result.shared),
+        override_channels=list(result.override),
+        s_sep=result.s_sep, s_pool=result.s_pool, s_part=result.s_part,
+        price=result.price, fired_by=fired_by)
+
+
+# -------------------------------------------------------------------------
+# Channel re-placement: devolve and re-hoist (AMD 7.1)
+# -------------------------------------------------------------------------
+
+
+def apply_devolve(parent_id: int, channel: str, ontology: Ontology,
+                  journal: Journal, tick: int,
+                  background: Optional[Background] = None) -> DevolveEvent:
+    """AMD 7.1 DEVOLVE (P_c < -eta_c, reversible): the parent's edge on
+    c pushes down to the children that actually carry it -- each
+    receiving child's edge is refounded by the pinned sequential
+    floored replay over ITS OWN records on the channel; the parent's
+    copy is removed (journaled). Children without record mass on c
+    simply stop reading the channel."""
+    ed = _edges()
+    tier = "concept"  # concept-tier executor (context devolve: AMD 10.7)
+    pid = ontology.resolve(parent_id)
+    parent = ontology.concepts[pid]
+    ftype = channel[2:] if channel.startswith("f:") else channel
+    txn = StructureTransaction("devolve", tick)
+    _LAST_TXN.append(txn)
+    receiving: list[int] = []
+    for cid in sorted(parent.child_ids):
+        child = ontology.concepts.get(ontology.resolve(cid))
+        if child is None:
+            continue
+        recs = subtree_records(ontology, child.concept_id, tier)
+        k, n, values = _channel_presence_values(recs, ftype)
+        if k == 0:
+            continue
+        pres = ed.BetaCount(1.0 + k, 1.0 + (n - k))
+        ng = None
+        if values and background is not None:
+            try:
+                ng = sequential_floored_replay(values,
+                                               background.sigma_f(ftype))
+            except KeyError:
+                ng = None
+        pedge = parent.feature_edges.get(ftype)
+        w_e = pedge.w_e if pedge is not None else 0.5
+        child.feature_edges[ftype] = ed.ValueEdge(presence=pres, ng=ng,
+                                                  w_e=w_e)
+        txn.add_undo(lambda c_=child, f=ftype:
+                     c_.feature_edges.pop(f, None))
+        receiving.append(child.concept_id)
+    old = parent.feature_edges.pop(ftype, None)
+    if old is not None:
+        txn.add_undo(lambda f=ftype, o=old:
+                     parent.feature_edges.__setitem__(f, o))
+    txn.mark("5:journal_inverse", "exercised StructureTransaction inverse")
+    txn.mark("7:decay_clocks", "parent copy removed; children found fresh")
+    return DevolveEvent(tick=tick, tier="concept", parent_id=pid,
+                        channel=channel, receiving_children=receiving)
+
+
+def apply_channel_hoist(parent_id: int, channel: str, ontology: Ontology,
+                        background: Background, journal: Journal,
+                        tick: int, p_c: float = 0.0,
+                        eta_c: float = 0.0) -> ChannelHoisted:
+    """AMD 7.1 RE-HOIST of one channel (P_c > +eta_c, reversible; the
+    hair example): the parent gains the pooled posterior (sequential
+    floored replay over ALL children's records plus the parent's
+    kind-level store); children's copies retire; each child's retained
+    records on c are then replayed PREQUENTIALLY against the
+    leave-one-out pooled posterior (AMD 7.1 / DECISION 6), and any
+    child whose replay clears +eta_c founds its override immediately by
+    the pinned replay -- the hairless founder's absence evidence funds
+    its no-hair override the moment the flip comes."""
+    ed = _edges()
+    pid = ontology.resolve(parent_id)
+    parent = ontology.concepts[pid]
+    ftype = channel[2:] if channel.startswith("f:") else channel
+    txn = StructureTransaction("channel_hoist", tick)
+    _LAST_TXN.append(txn)
+
+    child_recs: dict[int, list] = {}
+    for cid in sorted(parent.child_ids):
+        rcid = ontology.resolve(cid)
+        child_recs[rcid] = subtree_records(ontology, rcid, "concept")
+    pooled_recs: list = list(parent.kind_records)
+    for recs in child_recs.values():
+        pooled_recs.extend(recs)
+    pooled_recs.sort(key=lambda r: (r.tick, r.chain_id))
+    k, n, values = _channel_presence_values(pooled_recs, ftype)
+    try:
+        sigma = background.sigma_f(ftype)
+    except KeyError:
+        sigma = None
+    pres = ed.BetaCount(1.0 + k, 1.0 + (n - k))
+    ng = (sequential_floored_replay(values, sigma)
+          if values and sigma is not None else None)
+    old_parent_edge = parent.feature_edges.get(ftype)
+    w_e = 0.5
+    stamps = [0]
+    for cid, recs in child_recs.items():
+        child = ontology.concepts[cid]
+        e = child.feature_edges.get(ftype)
+        if e is not None:
+            w_e = max(w_e, e.w_e)
+            stamps.append(e.last_touch_event)
+    pres.last_touch_event = max(stamps)
+    parent.feature_edges[ftype] = ed.ValueEdge(
+        presence=pres, ng=ng, w_e=w_e, last_touch_event=max(stamps))
+    if old_parent_edge is not None:
+        txn.add_undo(lambda f=ftype, o=old_parent_edge:
+                     parent.feature_edges.__setitem__(f, o))
+    else:
+        txn.add_undo(lambda f=ftype: parent.feature_edges.pop(f, None))
+
+    overrides_founded: list[int] = []
+    for cid, recs in sorted(child_recs.items()):
+        child = ontology.concepts[cid]
+        old = child.feature_edges.pop(ftype, None)
+        if old is not None:
+            txn.add_undo(lambda c_=child, f=ftype, o=old:
+                         c_.feature_edges.__setitem__(f, o))
+        # Leave-one-out prequential replay (AMD 7.1 / DECISION 6): the
+        # child's own chain scored against the pooled posterior built
+        # from everyone ELSE's records.
+        ck, cn, cvalues = _channel_presence_values(recs, ftype)
+        own_ids = {id(r) for r in recs}
+        others = [r for r in pooled_recs if id(r) not in own_ids]
+        ok, on, ovalues = _channel_presence_values(others, ftype)
+        gain = 0.0
+        # Presence side: prequential local Beta chain vs the static
+        # leave-one-out presence predictive.
+        loo_crit = (1.0 + ok) / (2.0 + on)
+        la, lb = 1.0, 1.0
+        for r in recs:
+            present, _val = r.features.get(ftype, (False, None))
+            p_local = la / (la + lb)
+            p_inh = loo_crit
+            if present:
+                gain += math.log(p_local) - math.log(p_inh)
+                la += 1.0
+            else:
+                gain += math.log(1.0 - p_local) - math.log(1.0 - p_inh)
+                lb += 1.0
+        # Value side (holders only).
+        if cvalues and ovalues and sigma is not None:
+            loo_ng = sequential_floored_replay(ovalues, sigma)
+            local = None
+            for x in cvalues:
+                if local is None:
+                    gain += (background.log_p0(ftype)
+                             - loo_ng.logpdf(x, sigma))
+                    local = ed.NGSummary.birth(x, sigma)
+                else:
+                    gain += (local.logpdf(x, sigma)
+                             - loo_ng.logpdf(x, sigma))
+                    local.update(x, sigma)
+        if gain > eta_c:
+            opres = ed.BetaCount(1.0 + ck, 1.0 + (cn - ck))
+            ong = (sequential_floored_replay(cvalues, sigma)
+                   if cvalues and sigma is not None else None)
+            child.feature_edges[ftype] = ed.ValueEdge(
+                presence=opres, ng=ong, w_e=w_e)
+            txn.add_undo(lambda c_=child, f=ftype:
+                         c_.feature_edges.pop(f, None))
+            overrides_founded.append(cid)
+    txn.mark("5:journal_inverse", "exercised StructureTransaction inverse")
+    txn.mark("7:decay_clocks",
+             "pooled edge carries latest stamp; retired copies removed")
+    txn.mark("8:hysteresis_provenance", "per-channel eta owned by caller")
+    return ChannelHoisted(tick=tick, tier="concept", parent_id=pid,
+                          channel=channel, p_c=p_c, eta_c=eta_c,
+                          overrides_founded=overrides_founded)
+
+
+# -------------------------------------------------------------------------
+# Child dissolution (AMD 6; DESTRUCTIVE, certificate-gated per FILL-2)
+# -------------------------------------------------------------------------
+
+
+def dissolution_statistic(child_id: int, ontology: Ontology,
+                          background: Background,
+                          tier: str = "concept") -> float:
+    """D_i (AMD 6): sum over the child's override channels of
+    [ml_sep(child vs siblings-through-P) - ml_pool], the same channel
+    algebra as AMD 2.2 over the child's records against its SIBLINGS'
+    evidence read through P (disjoint stores; P's kind-level store on
+    the sibling side -- never a parent union containing the child).
+    CHILD-UNIQUE channels (no sibling mass, no parent edge) price the
+    child's chain against the background law: what the override
+    structure earns over background. Defined over RECORDS only --
+    override edge state and M_i never enter (AMD 4.4(b))."""
+    cid = _hier_resolve(ontology, child_id, tier)
+    child = _hier_node(ontology, cid, tier)
+    if child is None or child.parent_link is None:
+        return 0.0
+    pid = _hier_resolve(ontology, child.parent_link.parent_id, tier)
+    parent = _hier_node(ontology, pid, tier)
+    child_recs = subtree_records(ontology, cid, tier)
+    sib_recs: list = []
+    for sid in sorted(parent.child_ids):
+        rsid = _hier_resolve(ontology, sid, tier)
+        if rsid == cid:
+            continue
+        sib_recs.extend(subtree_records(ontology, rsid, tier))
+    sib_recs.extend(parent.kind_records if tier == "concept"
+                    else parent.kind_tenures)
+    channels = [c for c in record_channels(child_recs, sib_recs, tier)
+                if holds_own(child, c, tier)]
+    d_i = 0.0
+    for c in channels:
+        ml_child = ml_record_channel(child_recs, c, background, tier)
+        sib_touched = any(
+            _record_touches(r, c, tier) for r in sib_recs)
+        parent_holds = holds_own(parent, c, tier)
+        if sib_touched or parent_holds:
+            ml_sib = ml_record_channel(sib_recs, c, background, tier)
+            ml_pool = ml_record_channel(child_recs + sib_recs, c,
+                                        background, tier)
+            d_i += (ml_child + ml_sib) - ml_pool
+        else:
+            d_i += ml_child - _background_ml_channel(
+                child_recs, c, background, tier)
+    return d_i
+
+
+def _record_touches(rec: Any, channel: str, tier: str) -> bool:
+    if tier == "concept":
+        if channel.startswith("f:"):
+            return rec.features.get(channel[2:], (False, None))[0]
+        if channel.startswith("t:"):
+            return channel[2:] in rec.transform_outcomes
+        return False
+    if channel.startswith("rung:"):
+        base = channel.rsplit(":", 1)[0]
+        return base in rec.count_rungs
+    return (bool(rec.presences.get(channel, False))
+            or channel in rec.values or channel in rec.transform_outcomes)
+
+
+def dissolution_licensed(child_id: int, ontology: Ontology,
+                         background: Background, eta: float,
+                         valence: float, v0: float,
+                         tier: str = "concept") -> tuple[float, bool]:
+    """(D_i, licensed): DISSOLVE iff D_i < price - eta (AMD 6), price =
+    log(1/p_new) - log(1 + |v|/v0) from the tier's ledger. eta is the
+    (child, parent) boundary's own self-measured width; the caller
+    enforces the fresh-evidence rule, the eviction-precedence rule
+    (hierarchy.dissolution_blocked), and FILL-2's certificate gate --
+    a licensed record verdict is PRESSURE, not execution."""
+    ledger = (ontology.concept_ledger if tier == "concept"
+              else ontology.context_ledger)
+    price = (math.log(1.0 / ledger.p_new())
+             - math.log(1.0 + abs(valence) / v0))
+    d_i = dissolution_statistic(child_id, ontology, background, tier)
+    return d_i, d_i < price - eta
+
+
+def apply_dissolution(child_id: int, ontology: Ontology,
+                      journal: Journal, tick: int,
+                      certificate_pair: tuple[int, int] = (0, 0),
+                      tier: str = "concept") -> DissolutionEvent:
+    """AMD 6 execution, DESTRUCTIVE: fires ONLY on the child-vs-parent
+    dissolution monitor's consolidation certificate (Section 21;
+    FILL-2) -- the CALLER holds the gate; this executor performs the
+    transaction. The child's records fold into the parent's kind-level
+    store (the lazy union keeps reading them, now at P); its overrides
+    replay into parent channels where they carried mass (pooled where
+    the parent holds the channel, moved where it does not -- evidence
+    conserved); its transforms re-key to the parent, pooled per
+    (context, semantic type); identity becomes an ALIAS (episodic and
+    context references survive by resolve-on-read plus the BUG-12
+    re-key); ledger -1 node (merge_reaccount: spawn reclassified
+    non-novel, N1~ restored); localized novelty folds into the
+    enclosing scope (item 4/13). A child that itself has children
+    re-parents them to P (the tree stays valid). A parent left with
+    fewer than two children DEVOLVES to the last child by journal
+    inversion (AMD DECISION 10). tier is EXPLICIT (concept and context
+    ids collide numerically -- the BUG-11 lesson; never inferred)."""
+    cid = _hier_resolve(ontology, child_id, tier)
+    child = _hier_node(ontology, cid, tier)
+    pid = _hier_resolve(ontology, child.parent_link.parent_id, tier)
+    parent = _hier_node(ontology, pid, tier)
+    txn = StructureTransaction("dissolution", tick)
+    _LAST_TXN.append(txn)
+
+    if tier == "concept":
+        ledger = ontology.concept_ledger
+        txn.snapshot_ledger(ledger)
+        # Records fold ONCE into P's kind-level store (AMD 6 / 8).
+        old_kind = list(parent.kind_records)
+        parent.kind_records = old_kind + list(child.instances) \
+            + list(child.kind_records)
+        txn.add_undo(lambda o=old_kind: setattr(parent, "kind_records", o))
+        old_inst = child.instances
+        old_ckind = child.kind_records
+        child.instances = []
+        child.kind_records = []
+        txn.add_undo(lambda a=old_inst, b=old_ckind:
+                     (setattr(child, "instances", a),
+                      setattr(child, "kind_records", b)))
+        # Overrides replay into parent channels where they carried mass.
+        for ftype in sorted(child.feature_edges):
+            edge = child.feature_edges.pop(ftype)
+            txn.add_undo(lambda f=ftype, e=edge:
+                         child.feature_edges.__setitem__(f, e))
+            pe = parent.feature_edges.get(ftype)
+            if pe is None:
+                parent.feature_edges[ftype] = edge
+                txn.add_undo(lambda f=ftype:
+                             parent.feature_edges.pop(f, None))
+            else:
+                snap = _snap_value_edge(pe)
+                _pool_value_edge_into(pe, edge)
+                txn.add_undo(lambda e=pe, s=snap:
+                             _restore_value_edge(e, s))
+        # Transforms re-key to the parent (item 2), pooled per group.
+        ttypes = sorted({tr.transform_type
+                         for tr in child.transforms.values()})
+        for ttype in ttypes:
+            _move_transforms_of_type(txn, parent, [child], ttype)
+        # Orphaned grandchildren re-parent to P.
+        for gcid in list(child.child_ids):
+            gnode = ontology.concepts.get(ontology.resolve(gcid))
+            if gnode is None:
+                continue
+            old_link = gnode.parent_link
+            gnode.parent_link = InheritanceLink(
+                parent_id=pid, created_tick=tick, created_by="hoist",
+                counterpart=cid)
+            txn.add_undo(lambda n_=gnode, o=old_link:
+                         setattr(n_, "parent_link", o))
+            parent.child_ids.append(gnode.concept_id)
+        # Hierarchy unlink + alias.
+        old_children = list(parent.child_ids)
+        parent.child_ids = [c for c in parent.child_ids
+                            if ontology.resolve(c) != cid]
+        txn.add_undo(lambda o=old_children:
+                     setattr(parent, "child_ids", o))
+        old_link = child.parent_link
+        child.parent_link = None
+        child.child_ids = []
+        child.alias_of = pid
+        txn.add_undo(lambda o=old_link:
+                     (setattr(child, "parent_link", o),
+                      setattr(child, "alias_of", None)))
+        # Ledger -1 node + localized fold + context re-keys (3, 4, 13).
+        ledger.merge_reaccount(pid, cid)
+        ledger.fold_into_parent_scope(cid, pid)
+        _rekey_context_references(ontology, pid, cid)
+    else:
+        ledger = ontology.context_ledger
+        txn.snapshot_ledger(ledger)
+        txn.snapshot_ledger(ontology.concept_ledger)
+        old_kind = list(parent.kind_tenures)
+        parent.kind_tenures = old_kind + list(child.tenure_records) \
+            + list(child.kind_tenures)
+        txn.add_undo(lambda o=old_kind: setattr(parent, "kind_tenures", o))
+        child.tenure_records = []
+        child.kind_tenures = []
+        for key in sorted(child.relation_edges, key=str):
+            edge = child.relation_edges.pop(key)
+            pe = parent.relation_edges.get(key)
+            if pe is None:
+                parent.relation_edges[key] = edge
+            else:
+                _pool_value_edge_into(pe, edge)
+                pe.rel.m_meas += edge.rel.m_meas
+                pe.rel.birth_S = min(pe.rel.birth_S, edge.rel.birth_S)
+                ontology.drop_relationship(edge.rel.rel_id)
+        for cid2, ladder in sorted(child.member_ladders.items()):
+            pl = parent.member_ladders.get(cid2)
+            if pl is None:
+                parent.member_ladders[cid2] = ladder
+            else:
+                for j, rung in enumerate(ladder):
+                    if j < len(pl):
+                        _pool_beta_into(pl[j], rung)
+                    else:
+                        pl.append(rung)
+        child.member_ladders = {}
+        for (act, succ), bc in sorted(child.successors.items(),
+                                      key=lambda kv: (str(kv[0][0]),
+                                                      kv[0][1])):
+            succ = ontology.resolve_context(succ)
+            if succ == cid:
+                succ = pid
+            key = (act, succ)
+            existing = parent.successors.get(key)
+            if existing is None:
+                parent.successors[key] = bc
+            else:
+                _pool_beta_into(existing, bc)
+        child.successors = {}
+        if child.significance is not None:
+            if parent.significance is None:
+                parent.significance = child.significance
+            else:
+                _pool_value_edge_into(parent.significance,
+                                      child.significance)
+            child.significance = None
+        for concept in ontology.live_concepts():
+            _rekey_transforms_for_context_merge(concept, pid, cid)
+        old_children = list(parent.child_ids)
+        parent.child_ids = [c for c in parent.child_ids
+                            if ontology.resolve_context(c) != cid]
+        txn.add_undo(lambda o=old_children:
+                     setattr(parent, "child_ids", o))
+        child.parent_link = None
+        child.alias_of = pid
+        ledger.merge_reaccount(pid, cid)
+        ontology.concept_ledger.merge_context_bucket(pid, cid)
+
+    txn.mark_na("1:retrieval_index", "full-scan matcher")
+    txn.mark("2:transform_keys", "child transforms re-keyed to the parent")
+    txn.mark("3:context_references", "BUG-12 re-key / alias resolution")
+    txn.mark("4:attendance_ledger",
+             "merge_reaccount once + localized fold")
+    txn.mark("5:journal_inverse", "exercised StructureTransaction inverse")
+    txn.mark_na("6:monitor_nulls",
+                "deferred-to-caller: PairMonitorPool.on_structure_moved")
+    txn.mark("7:decay_clocks", "pooled edges carry latest stamps")
+    txn.mark("8:hysteresis_provenance",
+             "pair states resolve through the alias")
+    if tier == "context":
+        txn.mark("9:timeline_aliases",
+                 "timeline references resolve through resolve_context")
+        txn.mark("10:successor_rekey",
+                 "child successor edges moved; self-loops re-pointed")
+        txn.mark("11:context_slot_keys",
+                 "_rekey_transforms_for_context_merge on every concept")
+        txn.mark_na("12:index_postings", "no inverted index in this build")
+        txn.mark("13:localized_masses_valence",
+                 "merge_context_bucket fold; significance pooled on-tier")
+
+    # AMD DECISION 10: a parent below two children devolves to the last.
+    live_children = [c for c in parent.child_ids
+                     if _hier_node(ontology, c, tier) is not None]
+    if len(live_children) == 1:
+        _devolve_parent_to_last_child(ontology, pid, live_children[0],
+                                      txn, tick, tier)
+
+    return DissolutionEvent(tick=tick, tier=tier, parent_id=pid,
+                            child_id=cid,
+                            certificate_pair=certificate_pair)
+
+
+def _devolve_parent_to_last_child(ontology: Ontology, pid: int,
+                                  last_id: int, txn: StructureTransaction,
+                                  tick: int, tier: str) -> None:
+    """AMD DECISION 10: the parent's structure devolves to the last
+    child by journal inversion -- the child takes the parent's place
+    (including the parent's own parent link, if any); the parent
+    becomes an alias of the child; ledger -1 node."""
+    parent = _hier_node(ontology, pid, tier)
+    last = _hier_node(ontology, _hier_resolve(ontology, last_id, tier),
+                      tier)
+    lid = last.concept_id if tier == "concept" else last.context_id
+    if tier == "concept":
+        for ftype in sorted(parent.feature_edges):
+            edge = parent.feature_edges.pop(ftype)
+            le = last.feature_edges.get(ftype)
+            if le is None:
+                last.feature_edges[ftype] = edge
+            else:
+                _pool_value_edge_into(le, edge)
+        ttypes = sorted({tr.transform_type
+                         for tr in parent.transforms.values()})
+        for ttype in ttypes:
+            _move_transforms_of_type(txn, last, [parent], ttype)
+        old_kind = list(last.kind_records if last.child_ids
+                        else last.instances)
+        if last.child_ids:
+            last.kind_records = old_kind + list(parent.kind_records)
+        else:
+            last.instances = sorted(
+                old_kind + list(parent.kind_records),
+                key=lambda r: (r.tick, r.chain_id))[-_RETAINED_CAP:]
+        parent.kind_records = []
+        last.parent_link = parent.parent_link  # takes the parent's place
+        parent.parent_link = None
+        parent.child_ids = []
+        parent.alias_of = lid
+        if last.parent_link is not None:
+            gnode = ontology.concepts.get(
+                ontology.resolve(last.parent_link.parent_id))
+            if gnode is not None:
+                gnode.child_ids = [lid if ontology.resolve(c) == pid
+                                   else c for c in gnode.child_ids]
+        ontology.concept_ledger.merge_reaccount(lid, pid)
+        ontology.concept_ledger.fold_into_parent_scope(pid, None)
+        _rekey_context_references(ontology, lid, pid)
+    else:
+        for key in sorted(parent.relation_edges, key=str):
+            edge = parent.relation_edges.pop(key)
+            le = last.relation_edges.get(key)
+            if le is None:
+                last.relation_edges[key] = edge
+            else:
+                _pool_value_edge_into(le, edge)
+                le.rel.m_meas += edge.rel.m_meas
+                le.rel.birth_S = min(le.rel.birth_S, edge.rel.birth_S)
+                ontology.drop_relationship(edge.rel.rel_id)
+        for cid2, ladder in sorted(parent.member_ladders.items()):
+            pl = last.member_ladders.get(cid2)
+            if pl is None:
+                last.member_ladders[cid2] = ladder
+            else:
+                for j, rung in enumerate(ladder):
+                    if j < len(pl):
+                        _pool_beta_into(pl[j], rung)
+                    else:
+                        pl.append(rung)
+        parent.member_ladders = {}
+        last.kind_tenures = list(last.kind_tenures) \
+            + list(parent.kind_tenures)
+        parent.kind_tenures = []
+        for concept in ontology.live_concepts():
+            _rekey_transforms_for_context_merge(concept, lid, pid)
+        last.parent_link = parent.parent_link
+        parent.parent_link = None
+        parent.child_ids = []
+        parent.alias_of = lid
+        ontology.context_ledger.merge_reaccount(lid, pid)
+        ontology.concept_ledger.merge_context_bucket(lid, pid)
+
+
+# =========================================================================
+# __main__ self-test: the source documents' worked numbers (AMD 2.3/2.4
+# founding states and timing; the SMD ~30-event equivalence clock and
+# the 3.2 clockwise/counterclockwise guard case, read at the RECORD
+# tier this module owns; the AMD 7.1 hair example; rollback liveness).
+# =========================================================================
+
+
+class _TestBackground:
+    """Test-only background stub at the spec's worked constants:
+    R_f / sigma_f = 50 (so log P0 = -log(50 sigma)), deltas over 2 R_f.
+    Learner modules never see gyms; this stub exists only under
+    __main__."""
+
+    def __init__(self, sigmas: dict) -> None:
+        self._sigmas = dict(sigmas)
+
+    def sigma_f(self, ftype: str) -> float:
+        if ftype not in self._sigmas:
+            raise KeyError(ftype)
+        return self._sigmas[ftype]
+
+    def log_p0(self, ftype: str) -> float:
+        return -math.log(50.0 * self.sigma_f(ftype))
+
+    def log_p0_delta(self, ftype: str) -> float:
+        return -math.log(100.0 * self.sigma_f(ftype))
+
+    def q_f(self, ftype: str) -> float:
+        return 0.5
+
+
+def _selftest() -> int:
+    import json
+
+    from . import edges as ed
+    from . import hierarchy as hy
+    from .graph import Concept, InstanceRecord, Ontology
+    from .journal import Journal as RealJournal
+
+    failures = 0
+
+    def check(name: str, cond: bool, detail: str = "") -> None:
+        nonlocal failures
+        tag = "ok" if cond else "FAIL"
+        if not cond:
+            failures += 1
+        print("  [%s] %s%s" % (tag, name,
+                               (" -- " + detail) if detail else ""))
+
+    def rec(tick: int, chain: int, feats: dict, tx: Optional[dict] = None
+            ) -> InstanceRecord:
+        return InstanceRecord(
+            tick=tick, chain_id=chain,
+            features={t: (True, v) for t, v in feats.items()},
+            transform_outcomes=dict(tx or {}))
+
+    def fresh_ontology(p_new_target: float = 0.05) -> Ontology:
+        ont = Ontology()
+        # Set the concept ledger so p_new = 0.05 exactly (the AMD 2.3
+        # worked illustration): (N1~+1)/(n~+2) = 2/40.
+        ont.concept_ledger._n_raw = 38.0
+        ont.concept_ledger._n1_raw = 1.0
+        return ont
+
+    def concept_with(ont: Ontology, recs: list, edges_on: dict,
+                     tx_types: Optional[list] = None) -> Concept:
+        c = Concept(concept_id=ont.new_concept_id())
+        ont.concepts[c.concept_id] = c
+        c.instances = list(recs)
+        for ftype, values in edges_on.items():
+            sigma = bg.sigma_f(ftype)
+            c.feature_edges[ftype] = ed.ValueEdge(
+                presence=ed.BetaCount(1.0 + len(recs), 1.0),
+                ng=sequential_floored_replay(values, sigma), w_e=0.8)
+        from .graph import Transform
+        for ttype, deltas in (tx_types or []):
+            tr = Transform(transform_type=ttype)
+            tr.presence = ed.BetaCount(1.0 + len(deltas), 1.0)
+            tr.channels[ttype] = sequential_floored_replay(
+                deltas, math.sqrt(2.0) * bg.sigma_f(ttype))
+            c.transforms[(0, ttype)] = tr
+        return c
+
+    # curl's declared sigma_f is chosen so the DELTA chain's noise
+    # floor (sqrt(2) * sigma_f) is the SMD 3.2 case's 0.08 -- the
+    # +-0.14 pair then sits at the worked 3.5-sigma separation.
+    bg = _TestBackground({"hue": 0.1, "size": 0.1,
+                          "curl": 0.08 / math.sqrt(2.0), "hair": 0.1})
+
+    print("merge.py abstraction-core self-test")
+
+    # ---- 1. Sequential floored replay vs the AMD 2.4 closed form ----
+    ng = sequential_floored_replay([1.0, 2.0, 3.0], 0.5)
+    # No-floor-contact closed form: (xbar, n, 1/2 + n/2, sigma^2 + S/2)
+    # = (2.0, 3, 2.0, 0.25 + 1.0).
+    check("2.4 closed form (no floor contact)",
+          abs(ng.mu - 2.0) < 1e-9 and abs(ng.kappa - 3.0) < 1e-9
+          and abs(ng.alpha - 2.0) < 1e-9 and abs(ng.beta - 1.25) < 1e-9,
+          "ng=(%.3f, %.1f, %.2f, %.3f)" % (ng.mu, ng.kappa, ng.alpha,
+                                           ng.beta))
+    ng0 = sequential_floored_replay([], 0.5)
+    check("empty replay = the novelty prior",
+          ng0.kappa == 0.0 and abs(ng0.beta - 0.25) < 1e-12)
+
+    # ---- 2. AMD 2.3 worked founding-grain numbers ----
+    # One shared close-valued channel at founding grain: the second
+    # datum is priced by the warm one-datum posterior instead of the
+    # base measure: saving ~ log[St(x2)/P0(x2)] ~ +2.5 nats at
+    # R/sigma = 50 (2.3's worked figure), plus the presence-pooling
+    # term; net of the log 2 placement tax ~ +1.8.
+    ont = fresh_ontology()
+    p_new = ont.concept_ledger.p_new()
+    check("worked p_new = 0.05", abs(p_new - 0.05) < 1e-12)
+    a = concept_with(ont, [rec(1, 1, {"hue": 0.50, "size": 1.00})],
+                     {"hue": [0.50], "size": [1.00]})
+    b = concept_with(ont, [rec(2, 2, {"hue": 0.55, "size": 1.05})],
+                     {"hue": [0.55], "size": [1.05]})
+    st = PairComparisonState(a_id=a.concept_id, b_id=b.concept_id)
+    res = three_way_comparison(a.concept_id, b.concept_id, ont, bg, st,
+                               0.0, 1.0)
+    hue = next(cm for cm in res.channels if cm.channel == "f:hue")
+    value_saving = hue.ml_pool - hue.ml_sep
+    check("founding-grain pooling saving ~ +2.5..2.8/channel",
+          2.0 < value_saving < 3.4,
+          "ml_pool - ml_sep = %.2f (2.3 worked ~ +2.5 value + ~0.3 "
+          "presence)" % value_saving)
+    part_net = (_log2sumexp(hue.ml_pool, hue.ml_sep) - math.log(2.0)
+                - hue.ml_sep)
+    check("net H_part gain per shared channel ~ +1.8..2.2",
+          1.4 < part_net < 2.6, "net = %.2f" % part_net)
+    check("price = log(1/p_new) ~ 3.0",
+          abs(res.price - math.log(20.0)) < 1e-9,
+          "price = %.3f" % res.price)
+    check("close pair at founding grain pools (true-duplicate corner)",
+          res.verdict == "pool" and set(res.shared) >= {"f:hue", "f:size"},
+          "verdict=%s s_sep=%.2f s_pool=%.2f s_part=%.2f"
+          % (res.verdict, res.s_sep, res.s_pool, res.s_part))
+
+    # ---- 3. The SMD ~30-event equivalence clock, record-tier analog --
+    # A truly interchangeable pair: after ~30 deduplicated events per
+    # stream the pair-level consolidation trigger arms (SMD 2.6). At
+    # the record tier this module owns, the analog claim is that ~30
+    # retained events per side make the pooling advantage dwarf the
+    # node price -- the record comparison agrees with the wealth
+    # verdict on the same evidence depth.
+    ont = fresh_ontology()
+    recs_a = [rec(i, 1, {"hue": 0.50 + 0.03 * math.sin(i),
+                         "size": 1.00 + 0.03 * math.cos(i)})
+              for i in range(30)]
+    recs_b = [rec(100 + i, 2, {"hue": 0.50 + 0.03 * math.sin(i + 0.5),
+                               "size": 1.00 + 0.03 * math.cos(i + 0.5)})
+              for i in range(30)]
+    a = concept_with(ont, recs_a, {"hue": [0.5], "size": [1.0]})
+    b = concept_with(ont, recs_b, {"hue": [0.5], "size": [1.0]})
+    st = PairComparisonState(a_id=a.concept_id, b_id=b.concept_id)
+    res = three_way_comparison(a.concept_id, b.concept_id, ont, bg, st,
+                               0.0, 1.0)
+    check("~30-event interchangeable pair: pool wins with margin",
+          res.verdict == "pool"
+          and res.s_pool - res.s_sep > res.price,
+          "s_pool - s_sep = %.1f nats over price %.1f (30 events/side)"
+          % (res.s_pool - res.s_sep, res.price))
+
+    # ---- 4. The SMD 3.2 opposite-behavior guard case ----
+    # curl +0.14 vs -0.14 at noise 0.08 (a 3.5-sigma separation that
+    # must NOT merge); appearance channels equal. SMD: appearance
+    # certifies SHARED, the behavior channel certifies DIVERGENT, and
+    # the execution rule HOISTS -- sub-kind structure extracted, never
+    # suppressed, never merged. Record-tier verdict must agree: H_part,
+    # curl in the override set.
+    ont = fresh_ontology()
+    recs_a = [rec(i, 1, {"hue": 0.50, "size": 1.00},
+                  {"curl": +0.14 + 0.02 * math.sin(i)})
+              for i in range(10)]
+    recs_b = [rec(100 + i, 2, {"hue": 0.50, "size": 1.00},
+                  {"curl": -0.14 + 0.02 * math.sin(i)})
+              for i in range(10)]
+    a = concept_with(ont, recs_a, {"hue": [0.5], "size": [1.0]},
+                     [("curl", [+0.14])])
+    b = concept_with(ont, recs_b, {"hue": [0.5], "size": [1.0]},
+                     [("curl", [-0.14])])
+    st = PairComparisonState(a_id=a.concept_id, b_id=b.concept_id)
+    res = three_way_comparison(a.concept_id, b.concept_id, ont, bg, st,
+                               0.0, 1.0)
+    curl = next(cm for cm in res.channels if cm.channel == "t:curl")
+    div_rate = (curl.ml_sep - curl.ml_pool) / 20.0
+    check("guard case: verdict is HOIST (part), never pool",
+          res.verdict == "part" and res.s_part > res.s_pool,
+          "verdict=%s s_sep=%.1f s_pool=%.1f s_part=%.1f"
+          % (res.verdict, res.s_sep, res.s_pool, res.s_part))
+    check("guard case: curl lands in the override set",
+          "t:curl" in res.override
+          and {"f:hue", "f:size"} <= set(res.shared))
+    check("divergence prices ~ a nat per observation (2.3 worked)",
+          0.3 < div_rate < 4.0, "%.2f nats/observation" % div_rate)
+
+    # ---- 5. apply_hoist founding states (AMD 2.4, exact) ----
+    journal = RealJournal()
+    # Give the children attendance mass so the MOD-1 apportionment is
+    # observable: 10 events each.
+    led = ont.concept_ledger
+    for cid in (a.concept_id, b.concept_id):
+        entry = led._register(cid, n1_held=False)
+        entry["a_raw"] = 10.0
+        entry["att"] = 10
+    total_before = sum(
+        led._decayed(e["a_raw"], e["a_stamp"])
+        for e in led._structures.values())
+    ev = apply_hoist(res, ont, bg, journal, tick=500)
+    parent = ont.concepts[ev.parent_id]
+    pooled_vals = [0.5] * 20  # hue: identical on both sides
+    want = sequential_floored_replay(pooled_vals, bg.sigma_f("hue"))
+    got = parent.feature_edges["hue"].ng
+    check("parent NG = sequential floored replay of pooled values",
+          got is not None and abs(got.mu - want.mu) < 1e-12
+          and abs(got.kappa - want.kappa) < 1e-12
+          and abs(got.beta - want.beta) < 1e-12,
+          "kappa=%.0f mu=%.3f" % (got.kappa, got.mu))
+    check("parent presence = 1 + pooled tallies",
+          parent.feature_edges["hue"].presence.a == 21.0
+          and parent.feature_edges["hue"].presence.b == 1.0)
+    check("children lost shared channels, kept overrides",
+          "hue" not in a.feature_edges and "hue" not in b.feature_edges
+          and any(t.transform_type == "curl"
+                  for t in a.transforms.values())
+          and any(t.transform_type == "curl"
+                  for t in b.transforms.values()))
+    check("inheritance links founded (2,1), sculpting-exempt species",
+          a.parent_link is not None
+          and a.parent_link.parent_id == ev.parent_id
+          and a.parent_link.presence.a == 2.0
+          and a.parent_link.presence.b == 1.0
+          and b.parent_link is not None)
+    check("parent born with empty stores (lazy union, DECISION 21)",
+          not parent.instances and not parent.kind_records
+          and parent.child_ids == sorted([a.concept_id, b.concept_id]))
+    total_after = sum(
+        led._decayed(e["a_raw"], e["a_stamp"])
+        for e in led._structures.values())
+    p_att = led._decayed(led._structures[ev.parent_id]["a_raw"],
+                         led._structures[ev.parent_id]["a_stamp"])
+    check("MOD-1 apportionment: conserved, parent gets half-masses",
+          abs(total_before - total_after) < 1e-9
+          and abs(p_att - 10.0) < 1e-9,
+          "parent a~=%.1f, total %.1f -> %.1f"
+          % (p_att, total_before, total_after))
+    hier = hy.Hierarchy(ont)
+    check("effective structure reads through the parent",
+          hier.effective_edge(a.concept_id, "hue")[0] == ev.parent_id
+          and hier.sculpt_target(a.concept_id, "hue") == ev.parent_id)
+    check("re-accounting checklist complete at the concept tier",
+          all(it in last_transaction().checklist
+              for it in hy.REACCOUNT_ITEMS[:8]),
+          str(sorted(last_transaction().checklist)))
+
+    # ---- 6. Rollback liveness (AMD 7.3 item 5), full-dump equality ---
+    ont2 = fresh_ontology()
+    a2 = concept_with(ont2, [rec(1, 1, {"hue": 0.50})], {"hue": [0.50]})
+    b2 = concept_with(ont2, [rec(2, 2, {"hue": 0.55})], {"hue": [0.55]})
+    st2 = PairComparisonState(a_id=a2.concept_id, b_id=b2.concept_id)
+    res2 = three_way_comparison(a2.concept_id, b2.concept_id, ont2, bg,
+                                st2, 0.0, 1.0)
+    dump0 = json.dumps(ont2.dump(), sort_keys=True)
+    apply_hoist(res2, ont2, bg, RealJournal(), tick=10)
+    check("hoist changed the ontology",
+          json.dumps(ont2.dump(), sort_keys=True) != dump0)
+    last_transaction().rollback()
+    check("rollback restores the pre-hoist dump EXACTLY",
+          json.dumps(ont2.dump(), sort_keys=True) == dump0)
+
+    # ---- 7. Dissolution: D_i, precedence inputs, executor, and the
+    #         below-two-children devolution (AMD 6, DECISION 10) ----
+    ont3 = fresh_ontology()
+    p3 = Concept(concept_id=ont3.new_concept_id())
+    ont3.concepts[p3.concept_id] = p3
+    p3.feature_edges["hue"] = ed.ValueEdge(
+        presence=ed.BetaCount(21.0, 1.0),
+        ng=sequential_floored_replay([0.5] * 20, 0.1), w_e=0.8)
+    a3 = concept_with(ont3, [rec(i, 1, {}, {"curl": +0.14})
+                             for i in range(8)], {},
+                      [("curl", [0.14])])
+    b3 = concept_with(ont3, [rec(50 + i, 2, {}) for i in range(8)], {})
+    for child in (a3, b3):
+        child.parent_link = InheritanceLink(parent_id=p3.concept_id)
+    p3.child_ids = [a3.concept_id, b3.concept_id]
+    for cid in (p3.concept_id, a3.concept_id, b3.concept_id):
+        ont3.concept_ledger._register(cid, n1_held=False)
+    d_a, lic_a = dissolution_licensed(a3.concept_id, ont3, bg, 0.0,
+                                      0.0, 1.0)
+    d_b, lic_b = dissolution_licensed(b3.concept_id, ont3, bg, 0.0,
+                                      0.0, 1.0)
+    check("divergent child is NOT dissolution-licensed",
+          not lic_a and d_a > 0.0, "D_i=%.1f" % d_a)
+    check("never-diverged child IS licensed (D_i = 0 < price - eta)",
+          lic_b and d_b == 0.0, "D_i=%.1f price=%.2f" % (d_b,
+          math.log(1.0 / ont3.concept_ledger.p_new())))
+    n_structs_before = len(ont3.concept_ledger._structures)
+    ev_d = apply_dissolution(b3.concept_id, ont3, RealJournal(), 100,
+                             certificate_pair=(b3.concept_id,
+                                               p3.concept_id))
+    check("dissolution: alias + records folded into the kind store",
+          b3.alias_of == p3.concept_id or b3.alias_of == a3.concept_id,
+          "alias_of=%s" % b3.alias_of)
+    check("DECISION 10: parent below two children devolved to last",
+          p3.alias_of == a3.concept_id
+          and ont3.resolve(b3.concept_id) == a3.concept_id
+          and a3.parent_link is None
+          and "hue" in a3.feature_edges,
+          "resolve(B)=%d" % ont3.resolve(b3.concept_id))
+    check("ledger nodes decremented",
+          len(ont3.concept_ledger._structures) < n_structs_before)
+
+    # ---- 8. The AMD 7.1 hair example: re-hoist with replay-founded
+    #         override for the hairless founder ----
+    ont4 = fresh_ontology()
+    p4 = Concept(concept_id=ont4.new_concept_id())
+    ont4.concepts[p4.concept_id] = p4
+    founder = concept_with(ont4, [rec(i, 1, {"size": 1.0})
+                                  for i in range(8)], {})
+    hairy1 = concept_with(ont4, [rec(20 + i, 2, {"size": 1.0,
+                                                 "hair": 0.30})
+                                 for i in range(8)], {})
+    hairy2 = concept_with(ont4, [rec(40 + i, 3, {"size": 1.0,
+                                                 "hair": 0.32})
+                                 for i in range(8)], {})
+    for child in (founder, hairy1, hairy2):
+        child.parent_link = InheritanceLink(parent_id=p4.concept_id)
+    p4.child_ids = [founder.concept_id, hairy1.concept_id,
+                    hairy2.concept_id]
+    for c, vals in ((hairy1, [0.30] * 8), (hairy2, [0.32] * 8)):
+        c.feature_edges["hair"] = ed.ValueEdge(
+            presence=ed.BetaCount(9.0, 1.0),
+            ng=sequential_floored_replay(vals, 0.1), w_e=0.8)
+    p_early = hy.placement_statistic(p4.concept_id, "f:hair", ont4, bg)
+    ev_h = apply_channel_hoist(p4.concept_id, "f:hair", ont4, bg,
+                               RealJournal(), 200, p_c=p_early)
+    check("hair hoists: parent holds the pooled presence chain",
+          "hair" in p4.feature_edges
+          and p4.feature_edges["hair"].presence.a == 17.0
+          and p4.feature_edges["hair"].presence.b == 9.0,
+          "(a,b)=(%.0f,%.0f)" % (p4.feature_edges["hair"].presence.a,
+                                 p4.feature_edges["hair"].presence.b))
+    check("hairy children retire their copies",
+          "hair" not in hairy1.feature_edges
+          and "hair" not in hairy2.feature_edges)
+    check("the hairless founder's absences fund its no-hair override",
+          ev_h.overrides_founded == [founder.concept_id]
+          and "hair" in founder.feature_edges
+          and founder.feature_edges["hair"].presence.a == 1.0
+          and founder.feature_edges["hair"].presence.b == 9.0,
+          "overrides_founded=%s" % ev_h.overrides_founded)
+    # And the reverse edit exists: devolve pushes a channel back down.
+    ev_dev = apply_devolve(p4.concept_id, "f:hair", ont4, RealJournal(),
+                           300, background=bg)
+    check("devolve pushes the channel to the carriers only",
+          sorted(ev_dev.receiving_children)
+          == sorted([hairy1.concept_id, hairy2.concept_id])
+          and "hair" not in p4.feature_edges)
+
+    # ---- 9. Admissibility routing (AMD 3.1) ----
+    check("ancestor pair rejected from the sameness test",
+          pair_admissibility(ont4, founder.concept_id, p4.concept_id)
+          == "ancestor")
+    check("sibling pair admitted on the override basis",
+          pair_admissibility(ont4, hairy1.concept_id, hairy2.concept_id)
+          == "sibling")
+    root = concept_with(ont4, [rec(90, 9, {"size": 1.0})], {})
+    check("root-parent pair routes to the 5.3 four-way argmax",
+          pair_admissibility(ont4, root.concept_id, p4.concept_id)
+          == "root_parent")
+    st9 = PairComparisonState(a_id=root.concept_id, b_id=p4.concept_id)
+    res9 = three_way_comparison(root.concept_id, p4.concept_id, ont4,
+                                bg, st9, 0.0, 1.0)
+    check("adoption dominates H_part (S_adopt = S_part + price)",
+          res9.s_adopt is not None
+          and abs(res9.s_adopt - (res9.s_part + res9.price)) < 1e-9)
+
+    print("merge.py abstraction-core self-test: %d failure(s)" % failures)
+    return failures
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(1 if _selftest() else 0)

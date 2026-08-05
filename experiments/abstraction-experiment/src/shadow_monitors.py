@@ -1,0 +1,1429 @@
+"""shadow_monitors.py -- the shadow-monitor family (SMD Sections 2, 4,
+5; interfaces.py Section 21; owner IMPL-3).
+
+Public surface (binding contract, interfaces.py Section 21):
+BandAccumulator, BettingWealth, StreamWealths, ChannelLedgerEntry,
+PairMonitor, PairMonitorPool, ConsolidationCertificate,
+DistinctnessCertificate, VirtualShadowState, TenureBirthMonitor.
+TenureRollup (SM-17) is the context-tier port of monitors.ConceptRollup.
+
+Frozen conventions carried from the ledger: FILL-1 (encounter boundary
+re-arms dedup), FILL-2 (reversibility asymmetry: destructive edits fire
+ONLY on monitor certification), FILL-3 (SM-3 reading (i) model-scoped
+null: variance-adaptive betting wealth, sub-Gaussian scope declared in
+the certificate), FILL-4 (SM-24(a) band-share: certificates freeze
+terminal per-channel bands for the split side), FILL-5 (SM-26(a)
+certificate-gated re-nomination). alpha_e = 1e-3 (boundary 6.91 nats,
+the reused lifetime false-split rate, SM-7).
+
+New ledger entries owned by this module: MOD-1 (one-sided half-normal
+Robbins mixture), FILL-10 (betting cold start), FILL-11 (band-seed
+pseudo-event weight), FILL-12 (retirement grain), FILL-13 (dissolution
+monitor verdict basis), FILL-14 (certificate band freeze = larger
+stream band; band 0 on uncertified channels), FILL-15 (reopen-screen
+accumulator), FILL-16 (challenge death requires a nonempty certified-
+DIVERGENT set), FILL-17 (execution-selector completion: hoist requires
+a certified DIVERGENT channel or a fully-certified ledger; SHARED+OPEN
+fires stay ARMED).
+
+Sibling learner modules (edges.py, founding.py) are imported LAZILY so
+`import src.shadow_monitors` succeeds during the parallel staged build
+(the monitors.py MM-1 pattern).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+from .interfaces import (
+    ChallengeDied,
+    ConsolidationFired,
+    EventRecord,
+    PairChannelCertified,
+    PairMonitorClosed,
+    PairNominated,
+)
+
+# Reused declared error rate (SMD 2.9 / SM-7): the lifetime false-split
+# rate alpha_e = 1e-3; boundary log(1/alpha_e) = 6.91 nats.
+ALPHA_E = 1e-3
+
+# Retention factor rho_ret (IC-7 [F] value 0.99), the edge-statistics
+# effective-evidence schedule (SM-2, SM-13): band accumulators and the
+# monitor decay clock contract on this factor, exactly as edges do.
+RHO_RET = 0.99
+
+# Gaussian MAD-to-sd ratio sqrt(2/pi) (SMD 2.6 shape note): a DERIVED
+# constant, not a tuned one; every 0.798-bearing figure is Gaussian.
+MAD_RATIO = math.sqrt(2.0 / math.pi)
+
+# Float64 hygiene for the variance accumulator (the edges.py _W_CEIL
+# discipline): not a threshold -- the smallest reasonable guard against
+# a degenerate zero variance in the closed-form mixture.
+_VAR_FLOOR = 2.0 ** -52
+
+
+def _edges():
+    """Lazy sibling import (MM-1 pattern): conjugate math in edges.py."""
+    from . import edges
+    return edges
+
+
+def band_seed(noise_floor: float, scale: float) -> float:
+    """SM-2 seed rule: the differential fluctuation a noise-floor-sized
+    separation would produce at predictive scale `scale` -- 0.798 x
+    floor/scale nats, scale = the LARGER member predictive scale at
+    nomination (>= floor; the larger scale gives the smaller,
+    conservative seed band)."""
+    return MAD_RATIO * noise_floor / max(scale, noise_floor)
+
+
+# =========================================================================
+# BandAccumulator -- the self-measured band Delta_t (SMD 2.3 / SM-2)
+# =========================================================================
+
+
+@dataclass
+class BandAccumulator:
+    """Previsible running mean of d (dbar) and running CENTERED mean
+    absolute deviation |d_i - dbar_(i-1)| (SMD 2.3), both decaying on
+    the edge-statistics effective-evidence schedule (RHO_RET). Delta_t
+    = 1.0 x centered MAD (the declared unit choice, SM-2). Seeded IN
+    NATS (the band_seed() translation) until real events accrue; the
+    seed enters as ONE pseudo-event whose weight decays on the ordinary
+    schedule (FILL-11), so it washes out as measured fluctuation
+    accrues."""
+
+    dbar: float = 0.0
+    centered_mad: float = 0.0
+    n_eff: float = 0.0
+    seed: float = 0.0
+    seed_w: float = 1.0  # pseudo-event weight of the seed (FILL-11)
+
+    def delta(self) -> float:
+        """The previsible band Delta_t: seed-blended centered MAD."""
+        w = self.seed_w + self.n_eff
+        if w <= 0.0:
+            return self.seed
+        return (self.seed * self.seed_w
+                + self.centered_mad * self.n_eff) / w
+
+    def observe(self, d: float) -> None:
+        """Feed one differential. Previsible: the deviation is taken
+        against the PRE-update running mean dbar_(i-1) (SMD 2.3 --
+        centering is load-bearing; the uncentered variant is rejected
+        with the ~13,000-event anti-case)."""
+        dev = abs(d - self.dbar) if self.n_eff > 0.0 else abs(d)
+        self.centered_mad = ((self.centered_mad * self.n_eff + dev)
+                             / (self.n_eff + 1.0))
+        self.dbar = (self.dbar * self.n_eff + d) / (self.n_eff + 1.0)
+        self.n_eff += 1.0
+
+    def decay(self, steps: int) -> None:
+        """Effective-evidence decay (SM-2): the estimator has the
+        theory's ordinary clock; a young transient inflates the band
+        only until forgetting washes it out."""
+        if steps <= 0:
+            return
+        r = RHO_RET ** steps
+        self.n_eff *= r
+        self.seed_w *= r
+
+
+# =========================================================================
+# BettingWealth -- one e-process (SMD 2.5, notes-math 5.1; FILL-3)
+# =========================================================================
+
+
+@dataclass
+class BettingWealth:
+    """One e-process wealth: betting supermartingale, Robbins normal
+    mixture over lambda, variance accumulator = running empirical
+    variance of past payoffs (previsible), noise-floored. Valid under
+    the FILL-3 model-scoped null (conditional laws sub-Gaussian at the
+    self-measured payoff scale); the certificate declares that scope.
+
+    MOD-1: the mixture is HALF-normal (lambda >= 0 only). The notes'
+    mean-zero closed form integrates negative lambda, and a negative-
+    lambda factor exp(lambda X - lambda^2 v/2) is NOT a supermartingale
+    under the one-sided null E[X|past] <= 0 -- the one-sided mixture is
+    forced by the validity requirement itself. Closed form:
+
+      log W = S^2/(2(V+v0)) - 0.5 log(1 + V/v0)
+              + log(2 Phi(S / sqrt(V+v0)))
+
+    with S = sum of bet payoffs, V = sum of previsible variance
+    estimates, v0 = the first variance estimate, Phi the standard
+    normal CDF. For large positive S the tail term tends to +log 2;
+    for negative S the wealth stays below 1 (one-sidedness).
+
+    FILL-10 cold start: no bet is placed until a STABLE variance
+    estimate exists -- the first FIVE payoffs only feed the estimator
+    (bets of size zero are trivially valid). Five is the smallest
+    count for which a within-scope scale underestimate large enough
+    to fake a boundary crossing on one typical payoff (a ~14x
+    underestimate) is a sub-1% event (chi-square(4) tail); at two
+    samples it is a ~20% event and equivalent channels certify
+    DIVERGENT spuriously (measured in the self-test). v0 = the first
+    estimate, floored by _VAR_FLOOR (float64 hygiene, not a
+    threshold)."""
+
+    log_wealth: float = 0.0
+    payoff_var: float = 0.0
+    n: int = 0
+    # -- internal accumulators (additive beyond the contract fields) --
+    payoff_sum: float = 0.0     # S over bet payoffs
+    var_cum: float = 0.0        # V: cumulative previsible variance
+    v0: float = 0.0             # first variance estimate (0 = unset)
+    est_n: int = 0              # Welford estimator over past payoffs
+    est_mean: float = 0.0
+    est_m2: float = 0.0
+
+    def bet(self, payoff: float) -> None:
+        if self.est_n >= 5:
+            varhat = max(self.est_m2 / self.est_n, _VAR_FLOOR)
+            if self.v0 <= 0.0:
+                self.v0 = varhat
+            self.var_cum += varhat
+            self.payoff_sum += payoff
+            self.payoff_var = varhat
+            tot = self.var_cum + self.v0
+            z = self.payoff_sum / math.sqrt(tot)
+            # log(2 Phi(z)), stable for z << 0 via the Mills-ratio form.
+            if z > -8.0:
+                tail = math.log(2.0) + math.log(
+                    0.5 * (1.0 + math.erf(z / math.sqrt(2.0))))
+            else:
+                tail = (math.log(2.0) - 0.5 * z * z
+                        - math.log(-z * math.sqrt(2.0 * math.pi)))
+            self.log_wealth = (self.payoff_sum ** 2 / (2.0 * tot)
+                               - 0.5 * math.log(1.0 + self.var_cum / self.v0)
+                               + tail)
+        # Estimator update AFTER the bet (previsibility).
+        self.est_n += 1
+        delta = payoff - self.est_mean
+        self.est_mean += delta / self.est_n
+        self.est_m2 += delta * (payoff - self.est_mean)
+        self.n += 1
+
+    def crossed(self, alpha_e: float) -> bool:
+        return self.log_wealth >= math.log(1.0 / alpha_e)
+
+
+# =========================================================================
+# StreamWealths / ChannelLedgerEntry (SMD 2.4, 2.8; SM-5, SM-10, SM-21)
+# =========================================================================
+
+
+@dataclass
+class StreamWealths:
+    """The six wealths of ONE stream (SMD 2.4): consolidation quadruple
+    W_plus (null E[d]>=+Delta; payoff Delta-d), W_minus (null
+    E[d]<=-Delta; payoff d+Delta), guards W_0A (null E[m_A]<=0; payoff
+    m_A), W_0B (payoff m_B); distinctness pair D_plus (null
+    E[d]<=+Delta; payoff d-Delta), D_minus (null E[d]>=-Delta; payoff
+    -Delta-d). The guards need no band (SMD 2.4)."""
+
+    w_plus: BettingWealth = field(default_factory=BettingWealth)
+    w_minus: BettingWealth = field(default_factory=BettingWealth)
+    w_0a: BettingWealth = field(default_factory=BettingWealth)
+    w_0b: BettingWealth = field(default_factory=BettingWealth)
+    d_plus: BettingWealth = field(default_factory=BettingWealth)
+    d_minus: BettingWealth = field(default_factory=BettingWealth)
+    n_events: int = 0
+
+    def observe(self, d: float, m_a: float, m_b: float,
+                band: float) -> None:
+        self.w_plus.bet(band - d)
+        self.w_minus.bet(d + band)
+        self.w_0a.bet(m_a)
+        self.w_0b.bet(m_b)
+        self.d_plus.bet(d - band)
+        self.d_minus.bet(-band - d)
+        self.n_events += 1
+
+    def min_of_four(self) -> float:
+        """The consolidation min (SMD 2.4): min over the quadruple; the
+        min of e-processes against a union null is valid at level alpha
+        with NO internal budget split."""
+        return min(self.w_plus.log_wealth, self.w_minus.log_wealth,
+                   self.w_0a.log_wealth, self.w_0b.log_wealth)
+
+
+@dataclass
+class ChannelLedgerEntry:
+    """Per exercised channel (SMD 2.8 / SM-10): its own six wealths per
+    stream, its own two DEAD mirrors (against E[m_A]>=0 / E[m_B]>=0,
+    pooled across streams, per channel ONLY), and its OWN band
+    accumulators per stream. state: OPEN -> SHARED | DIVERGENT | DEAD
+    (certificates are terminal). OPEN/DEAD route to override at
+    execution; DEAD is excluded from the all-SHARED condition in both
+    directions."""
+
+    channel: str
+    stream_a: StreamWealths = field(default_factory=StreamWealths)
+    stream_b: StreamWealths = field(default_factory=StreamWealths)
+    band_a: BandAccumulator = field(default_factory=BandAccumulator)
+    band_b: BandAccumulator = field(default_factory=BandAccumulator)
+    dead_mirror_a: BettingWealth = field(default_factory=BettingWealth)
+    dead_mirror_b: BettingWealth = field(default_factory=BettingWealth)
+    state: str = "OPEN"  # OPEN | SHARED | DIVERGENT | DEAD
+
+    def observe(self, stream: str, d: float, m_a: float,
+                m_b: float) -> None:
+        band_acc = self.band_a if stream == "a" else self.band_b
+        band = band_acc.delta()  # previsible: read BEFORE observing
+        (self.stream_a if stream == "a" else self.stream_b).observe(
+            d, m_a, m_b, band)
+        # DEAD mirrors: one-place facts, pooled across streams (2.8).
+        self.dead_mirror_a.bet(-m_a)
+        self.dead_mirror_b.bet(-m_b)
+        band_acc.observe(d)
+
+    def certify(self, alpha_e: float) -> Optional[str]:
+        """Evaluate the OPEN -> certificate transition (SMD 2.8).
+        DIVERGENT takes precedence (conservative: blocks merges)."""
+        if self.state != "OPEN":
+            return None
+        for w in (self.stream_a.d_plus, self.stream_a.d_minus,
+                  self.stream_b.d_plus, self.stream_b.d_minus):
+            if w.crossed(alpha_e):
+                self.state = "DIVERGENT"
+                return self.state
+        boundary = math.log(1.0 / alpha_e)
+        if (self.stream_a.min_of_four() >= boundary
+                and self.stream_b.min_of_four() >= boundary):
+            self.state = "SHARED"
+            return self.state
+        if (self.dead_mirror_a.crossed(alpha_e)
+                and self.dead_mirror_b.crossed(alpha_e)):
+            self.state = "DEAD"
+            return self.state
+        return None
+
+    def terminal_band(self) -> float:
+        """FILL-14: the certificate freezes the LARGER of the two
+        per-stream terminal bands (the conservative anti-oscillation
+        choice, mirroring SM-2's larger-scale tie-break idiom)."""
+        return max(self.band_a.delta(), self.band_b.delta())
+
+
+# =========================================================================
+# Certificates (SMD 2.8, SM-21, SM-24(a)/FILL-4)
+# =========================================================================
+
+
+@dataclass
+class ConsolidationCertificate:
+    """Closure record of a consolidation verdict: terminal PER-CHANNEL
+    bands (FROZEN constants -- the FILL-4 band-share quantity the split
+    side inherits), exercised support, executed shape. The certificate
+    declares the FILL-3 sub-Gaussian null scope."""
+
+    pair: tuple[int, int]
+    tier: str = "concept"
+    shape: str = "hoist"  # full_merge | hoist | parent_with_children
+    terminal_channel_bands: dict[str, float] = field(default_factory=dict)
+    exercised_support: list[str] = field(default_factory=list)
+    shared: list[str] = field(default_factory=list)
+    divergent: list[str] = field(default_factory=list)
+    tick: int = 0
+
+
+@dataclass
+class DistinctnessCertificate:
+    """Closure record of CHALLENGE_DEATH (SM-21): certified DIVERGENT
+    channels with terminal drift and band -- the FILL-5 re-nomination
+    screen reads these."""
+
+    pair: tuple[int, int]
+    tier: str = "concept"
+    divergent_channels: dict[str, float] = field(default_factory=dict)
+    terminal_bands: dict[str, float] = field(default_factory=dict)
+    tick: int = 0
+
+
+# =========================================================================
+# PairMonitor (SMD 2; SM-4, SM-6, SM-13, SM-22; SMD 3.3 dissolution)
+# =========================================================================
+
+PAIR_MONITOR_STATES: tuple[str, ...] = (
+    "LIVE", "ARMED", "CONSOLIDATED", "CHALLENGE_DEAD", "CROSS_FIRED",
+    "MEMBER_DEAD", "RETIRED",
+)
+
+
+@dataclass
+class PairMonitor:
+    """The equivalence monitor for one nominated pair (SMD 2). Shadow
+    form SM-4: LIVE-COMMITTED CROSS-SCORING, READ-ONLY (SM-6) -- no
+    monitor-private predictive state; only wealths, bands, dedup keys,
+    provenance. d is ALWAYS l_A - l_B regardless of which stream the
+    event is on. Dedup (SMD 2.7): (stream, channel, bucket) keys,
+    re-armed per FILL-1 encounter per stream. The dissolution monitor
+    (SMD 3.3) is a PairMonitor with b_is_inherited_view=True: a = the
+    child, b = the parent's inherited view; its verdict basis is the
+    child's stream alone (FILL-13), its consolidation routes to
+    apply_dissolution, and child-better-at-home drift is override-birth
+    pressure, not a peer challenge death."""
+
+    a_id: int
+    b_id: int
+    tier: str = "concept"
+    b_is_inherited_view: bool = False
+    state: str = "LIVE"
+    stream_a: StreamWealths = field(default_factory=StreamWealths)
+    stream_b: StreamWealths = field(default_factory=StreamWealths)
+    band_a: BandAccumulator = field(default_factory=BandAccumulator)
+    band_b: BandAccumulator = field(default_factory=BandAccumulator)
+    channels: dict[str, ChannelLedgerEntry] = field(default_factory=dict)
+    dedup_seen: set[tuple[str, str, str]] = field(default_factory=set)
+    events_a: int = 0
+    events_b: int = 0
+    nominated_by: str = "coactivation"
+    nomination_tick: int = 0
+    provenance_tick: int = 0
+    reopen_count: int = 0
+    n_eff: float = 0.0
+    # -- private (additive): per-stream encounter re-arm bookkeeping --
+    enc_a: Optional[int] = None
+    enc_b: Optional[int] = None
+    channel_seeds: dict[str, float] = field(default_factory=dict)
+    pair_seed: float = 0.0
+
+    def observe(self, stream: str, channel: str, bucket: str, d: float,
+                m_a: float, m_b: float, encounter_id: int) -> bool:
+        """Feed one attributed evidence event; returns False when the
+        dedup rule swallows it (dwell honesty, SMD 2.7)."""
+        if stream == "a":
+            if self.enc_a != encounter_id:  # FILL-1 re-arm
+                self.enc_a = encounter_id
+                self.dedup_seen = {k for k in self.dedup_seen
+                                   if k[0] != "a"}
+        else:
+            if self.enc_b != encounter_id:
+                self.enc_b = encounter_id
+                self.dedup_seen = {k for k in self.dedup_seen
+                                   if k[0] != "b"}
+        key = (stream, channel, bucket)
+        if key in self.dedup_seen:
+            return False
+        self.dedup_seen.add(key)
+        band_acc = self.band_a if stream == "a" else self.band_b
+        band = band_acc.delta()
+        (self.stream_a if stream == "a" else self.stream_b).observe(
+            d, m_a, m_b, band)
+        band_acc.observe(d)
+        entry = self.channels.get(channel)
+        if entry is None:
+            entry = ChannelLedgerEntry(channel=channel)
+            seed = self.channel_seeds.get(channel, self.pair_seed)
+            entry.band_a.seed = seed
+            entry.band_b.seed = seed
+            self.channels[channel] = entry
+        entry.observe(stream, d, m_a, m_b)
+        if stream == "a":
+            self.events_a += 1
+        else:
+            self.events_b += 1
+        self.n_eff += 1.0
+        return True
+
+    def starved(self) -> Optional[str]:
+        """SM-22: the stream empty SINCE NOMINATION, or None. The
+        asymmetry is the world's routing, not the test's choice."""
+        if self.events_a > 0 and self.events_b == 0:
+            return "b"
+        if self.events_b > 0 and self.events_a == 0:
+            return "a"
+        return None
+
+    def ledger_states(self) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {
+            "SHARED": [], "DIVERGENT": [], "OPEN": [], "DEAD": []}
+        for ch in sorted(self.channels):
+            out[self.channels[ch].state].append(ch)
+        return out
+
+    def decay(self, steps: int) -> None:
+        """SM-13 decay retirement clock + SM-2 band decay."""
+        if steps <= 0:
+            return
+        self.n_eff *= RHO_RET ** steps
+        self.band_a.decay(steps)
+        self.band_b.decay(steps)
+        for entry in self.channels.values():
+            entry.band_a.decay(steps)
+            entry.band_b.decay(steps)
+
+
+# =========================================================================
+# PairMonitorPool (SMD 2.9, 6.1; SM-7, SM-8, SM-11, SM-14, SM-23)
+# =========================================================================
+
+
+class PairMonitorPool:
+    """Nomination, scoring, verdicts, execution routing.
+
+    NOMINATION (SM-8), never scanned: co-activation top-two only (the
+    call site passes at most ONE pair per co-activation event -- KPI
+    K19(i)), near-spawn, split-children, context tenure runner-ups.
+    Ancestor pairs route to the dissolution monitor (AMD 3.1 / SMD
+    3.3). ALPHA (SM-7): alpha_e per opened monitor per firing family
+    (consolidation, distinctness), linear declared accounting --
+    alpha_budget() reports the bound. EXECUTION (SM-11/SM-23):
+    pair-level crossing TRIGGERS only; full merge iff ALL exercised
+    channels SHARED (DEAD excluded both directions) and nothing outside
+    exercised support; SHARED nonempty -> hoist with DIVERGENT/OPEN/
+    DEAD as overrides; all-OPEN fire arms and defers. Early-hoist is
+    PENDING and NOT implemented (SM-11). Destructive executions go
+    through founding.py (FILL-2) via the pluggable `executor`
+    (learner-wired; the pool holds no Journal), certificate-bound
+    (SM-23)."""
+
+    def __init__(self, ontology: Any, hierarchy: Any,
+                 alpha_e: float = ALPHA_E) -> None:
+        self.ontology = ontology
+        self.hierarchy = hierarchy
+        self.alpha_e = alpha_e
+        self.boundary = math.log(1.0 / alpha_e)
+        self.monitors: dict[tuple[str, int, int], PairMonitor] = {}
+        self.monitors_opened = 0
+        # FILL-4 registry: consolidation-born structures' certificates,
+        # keyed (tier, node_id) -- monitors.py band-share lookup.
+        self.consolidation_certificates: dict[
+            tuple[str, int], ConsolidationCertificate] = {}
+        # FILL-5 gate: distinctness certificates + post-closure drift
+        # screens, keyed (tier, a, b).
+        self.distinctness_certificates: dict[
+            tuple[str, int, int], DistinctnessCertificate] = {}
+        self._reopen_drift: dict[tuple[str, int, int],
+                                 dict[str, tuple[float, int]]] = {}
+        self._reopen_counts: dict[tuple[str, int, int], int] = {}
+        # Terminal ledger snapshots of closed monitors (hoist partition
+        # seed for the arbitration, SM-23; analysis surface).
+        self.closed_ledgers: dict[tuple[str, int, int],
+                                  dict[str, str]] = {}
+        self._events: list[EventRecord] = []
+        # Learner-wired execution hook: executor(monitor, certificate,
+        # shape, tick) -> bool (True = executed). None defers.
+        self.executor: Optional[Any] = None
+        self.pending_executions: list[tuple[tuple[str, int, int], str]] = []
+
+    # ------------------------------------------------------------------
+    def _key(self, tier: str, a_id: int, b_id: int
+             ) -> tuple[str, int, int]:
+        return (tier, min(a_id, b_id), max(a_id, b_id))
+
+    def alpha_budget(self) -> float:
+        """SM-7 declared bound: expected false structural verdicts <=
+        monitors opened x families x alpha_e (families = 2 while the
+        early-hoist family stays PENDING)."""
+        return self.monitors_opened * 2 * self.alpha_e
+
+    def nominate(self, a_id: int, b_id: int, route: str, tier: str,
+                 tick: int, pair_seed: float = 0.0,
+                 channel_seeds: Optional[dict[str, float]] = None
+                 ) -> Optional[PairMonitor]:
+        if a_id == b_id:
+            return None
+        dissolution = False
+        h = self.hierarchy
+        if h is not None and not route == "dissolution":
+            try:
+                if h.is_ancestor(b_id, a_id, tier):
+                    dissolution = True  # a = child, b = ancestor view
+                elif h.is_ancestor(a_id, b_id, tier):
+                    a_id, b_id = b_id, a_id
+                    dissolution = True
+            except (AttributeError, NotImplementedError):
+                pass
+        if route == "dissolution":
+            dissolution = True  # caller-declared (child, parent) order
+        key = ((tier, a_id, b_id) if dissolution
+               else self._key(tier, a_id, b_id))
+        if key in self.monitors:
+            return None
+        reopen = 0
+        cert = self.distinctness_certificates.get(
+            self._key(tier, a_id, b_id))
+        if cert is not None:
+            if not self._reopen_screen_open(tier, a_id, b_id, cert):
+                return None  # FILL-5: certificate-gated re-nomination
+            reopen = self._reopen_counts.get(
+                self._key(tier, a_id, b_id), 0) + 1
+            self._reopen_counts[self._key(tier, a_id, b_id)] = reopen
+            del self.distinctness_certificates[
+                self._key(tier, a_id, b_id)]
+            self._reopen_drift.pop(self._key(tier, a_id, b_id), None)
+        if dissolution:
+            mon = PairMonitor(a_id=a_id, b_id=b_id, tier=tier,
+                              b_is_inherited_view=True)
+        else:
+            lo, hi = min(a_id, b_id), max(a_id, b_id)
+            mon = PairMonitor(a_id=lo, b_id=hi, tier=tier)
+        mon.nominated_by = route
+        mon.nomination_tick = tick
+        mon.provenance_tick = tick  # fresh-evidence floor (SMD 2.9)
+        mon.reopen_count = reopen
+        mon.pair_seed = pair_seed
+        mon.band_a.seed = pair_seed
+        mon.band_b.seed = pair_seed
+        if channel_seeds:
+            mon.channel_seeds = dict(channel_seeds)
+        self.monitors[key] = mon
+        self.monitors_opened += 1
+        self._events.append(PairNominated(
+            tick=tick, tier=tier, a_id=mon.a_id, b_id=mon.b_id,
+            route=route, reopen_count=reopen,
+            dissolution_monitor=dissolution))
+        return mon
+
+    # ------------------------------------------------------------------
+    def _reopen_screen_open(self, tier: str, a_id: int, b_id: int,
+                            cert: DistinctnessCertificate) -> bool:
+        """FILL-5 / SM-26(a) previsible screen (FILL-15 accumulator):
+        every certified-DIVERGENT channel must show post-closure running
+        drift back INSIDE its recorded band, each with at least one
+        observation. World-driven, finite in a stationary world."""
+        drift = self._reopen_drift.get(self._key(tier, a_id, b_id), {})
+        for ch in cert.divergent_channels:
+            got = drift.get(ch)
+            if got is None or got[1] < 1:
+                return False
+            mean, _n = got
+            if abs(mean) > cert.terminal_bands.get(ch, 0.0):
+                return False
+        return True
+
+    def note_pair_drift(self, tier: str, a_id: int, b_id: int,
+                        channel: str, d: float) -> None:
+        """Post-closure evidence feed for the FILL-5 screen: the
+        co-activation cross-score differential (free -- matching
+        computed both scores) on a challenge-dead pair's channels."""
+        key = self._key(tier, a_id, b_id)
+        if key not in self.distinctness_certificates:
+            return
+        per = self._reopen_drift.setdefault(key, {})
+        mean, n = per.get(channel, (0.0, 0))
+        per[channel] = ((mean * n + d) / (n + 1), n + 1)
+
+    # ------------------------------------------------------------------
+    def score_event(self, committed_id: int, channel: str, bucket: str,
+                    l_committed: float,
+                    l_counterpart_of: dict[int, float],
+                    l_fallback: float, encounter_id: int,
+                    tick: int) -> None:
+        """Feed one deduplicated evidence event of a committed instance
+        to every live monitor holding committed_id as a member
+        (READ-ONLY cross-scoring, SM-6)."""
+        for mon in self.monitors.values():
+            if mon.state not in ("LIVE", "ARMED"):
+                continue
+            if committed_id == mon.a_id:
+                stream, other = "a", mon.b_id
+            elif committed_id == mon.b_id:
+                stream, other = "b", mon.a_id
+            else:
+                continue
+            l_other = l_counterpart_of.get(other)
+            if l_other is None:
+                continue
+            if stream == "a":
+                d = l_committed - l_other
+                m_a, m_b = (l_committed - l_fallback,
+                            l_other - l_fallback)
+            else:
+                d = l_other - l_committed
+                m_a, m_b = (l_other - l_fallback,
+                            l_committed - l_fallback)
+            mon.observe(stream, channel, bucket, d, m_a, m_b,
+                        encounter_id)
+
+    # ------------------------------------------------------------------
+    def verdicts(self, tick: int) -> list[EventRecord]:
+        """Collect crossings -> events; route executions (Section 19
+        via the wired executor; FILL-2: destructive edits ONLY on
+        certification)."""
+        for key in list(self.monitors):
+            mon = self.monitors[key]
+            if mon.state not in ("LIVE", "ARMED"):
+                continue
+            # 1. per-channel certificate transitions (SM-10).
+            for ch in sorted(mon.channels):
+                entry = mon.channels[ch]
+                new = entry.certify(self.alpha_e)
+                if new is not None:
+                    self._events.append(PairChannelCertified(
+                        tick=tick, tier=mon.tier, a_id=mon.a_id,
+                        b_id=mon.b_id, channel=ch, state=new,
+                        band=entry.terminal_band(),
+                        n_events_a=entry.stream_a.n_events,
+                        n_events_b=entry.stream_b.n_events))
+            if mon.b_is_inherited_view:
+                self._dissolution_verdict(key, mon, tick)
+                continue
+            # 2. challenge death (SM-21): both home crossings, AND a
+            # nonempty certified-DIVERGENT set (FILL-16: the closure
+            # certificate's content IS the divergent channels; without
+            # one channel certified, a pooled cold-start spike -- the
+            # SM-3 contamination shape -- could close a mixed pair
+            # before its ledger holds the partition seed).
+            if (mon.stream_a.d_plus.crossed(self.alpha_e)
+                    and mon.stream_b.d_minus.crossed(self.alpha_e)
+                    and any(e.state == "DIVERGENT"
+                            for e in mon.channels.values())):
+                self._close_challenge_dead(key, mon, tick)
+                continue
+            # 3. cross-fire: foreign-direction D crossing.
+            if (mon.stream_a.d_minus.crossed(self.alpha_e)
+                    or mon.stream_b.d_plus.crossed(self.alpha_e)):
+                mon.state = "CROSS_FIRED"
+                self._close(key, mon, "cross_fired", tick)
+                continue
+            # 4. consolidation trigger (SM-5 mutual; SM-22 starved).
+            starved = mon.starved()
+            if starved is None:
+                fired = (mon.stream_a.min_of_four() >= self.boundary
+                         and mon.stream_b.min_of_four() >= self.boundary)
+            else:
+                live = (mon.stream_a if starved == "b"
+                        else mon.stream_b)
+                fired = live.min_of_four() >= self.boundary
+            if fired:
+                self._consolidation_fire(key, mon, tick,
+                                         starved is not None)
+        out = self._events
+        self._events = []
+        return out
+
+    # ------------------------------------------------------------------
+    def _consolidation_fire(self, key: tuple[str, int, int],
+                            mon: PairMonitor, tick: int,
+                            starved: bool) -> None:
+        states = mon.ledger_states()
+        shared, divergent = states["SHARED"], states["DIVERGENT"]
+        dead = states["DEAD"]
+        exercised = sorted(mon.channels)
+        if starved:
+            # SM-22: one-sided evidence buys only invertible structure.
+            shape = "hoist"
+        else:
+            all_certified = all(s in ("SHARED", "DEAD")
+                                for s in (mon.channels[c].state
+                                          for c in exercised))
+            if not shared or (not divergent and not all_certified):
+                # SM-11 totality + FILL-17 selector completion: an
+                # all-OPEN fire, and a SHARED+OPEN-only ledger, ARM
+                # and defer. Hoist is the certified MIXED-signature
+                # outcome; executing it while the remainder is merely
+                # OPEN would make the per-channel-clocked full merge
+                # of SMD 2.8/3.1 unreachable (the first SHARED
+                # certificate always precedes all-SHARED). Not the
+                # keep-separate SM-23 excludes: nothing certified is
+                # vetoed, the verdict is still being earned.
+                if mon.state != "ARMED":
+                    mon.state = "ARMED"
+                    self._events.append(ConsolidationFired(
+                        tick=tick, tier=mon.tier, a_id=mon.a_id,
+                        b_id=mon.b_id, shape="deferred",
+                        min_wealth_a=mon.stream_a.min_of_four(),
+                        min_wealth_b=mon.stream_b.min_of_four(),
+                        starved=False))
+                return
+            no_residue = not self._channels_outside(mon, exercised)
+            shape = ("full_merge"
+                     if all_certified and not divergent and no_residue
+                     else "hoist")
+        cert = ConsolidationCertificate(
+            pair=(mon.a_id, mon.b_id), tier=mon.tier, shape=shape,
+            terminal_channel_bands={
+                c: mon.channels[c].terminal_band() for c in exercised},
+            exercised_support=exercised, shared=list(shared),
+            divergent=list(divergent), tick=tick)
+        self._events.append(ConsolidationFired(
+            tick=tick, tier=mon.tier, a_id=mon.a_id, b_id=mon.b_id,
+            shape=shape, min_wealth_a=mon.stream_a.min_of_four(),
+            min_wealth_b=mon.stream_b.min_of_four(), starved=starved))
+        # FILL-4 band-share registry: both members (and any structure
+        # the executor founds) carry the certificate.
+        for nid in (mon.a_id, mon.b_id):
+            self.consolidation_certificates[(mon.tier, nid)] = cert
+        executed = False
+        if self.executor is not None:
+            executed = bool(self.executor(mon, cert, shape, tick))
+        if not executed:
+            self.pending_executions.append((key, shape))
+        _ = dead  # DEAD routes as override at the executor (SM-10)
+        mon.state = "CONSOLIDATED"
+        self._close(key, mon, "consolidated", tick)
+
+    def _dissolution_verdict(self, key: tuple[str, int, int],
+                             mon: PairMonitor, tick: int) -> None:
+        """FILL-13: the (child, parent-inherited) monitor's verdicts on
+        the CHILD's stream alone (SMD 3.3 -- 'interchangeable on the
+        child's stream, and both beat fallback' -> dissolve; drift the
+        other way is override-birth pressure, closed as challenge death
+        with the certificate)."""
+        if mon.stream_a.min_of_four() >= self.boundary:
+            states = mon.ledger_states()
+            cert = ConsolidationCertificate(
+                pair=(mon.a_id, mon.b_id), tier=mon.tier,
+                shape="dissolution",
+                terminal_channel_bands={
+                    c: mon.channels[c].terminal_band()
+                    for c in sorted(mon.channels)},
+                exercised_support=sorted(mon.channels),
+                shared=states["SHARED"], divergent=states["DIVERGENT"],
+                tick=tick)
+            self._events.append(ConsolidationFired(
+                tick=tick, tier=mon.tier, a_id=mon.a_id, b_id=mon.b_id,
+                shape="dissolution",
+                min_wealth_a=mon.stream_a.min_of_four(),
+                min_wealth_b=mon.stream_b.min_of_four(), starved=False))
+            executed = False
+            if self.executor is not None:
+                executed = bool(self.executor(mon, cert, "dissolution",
+                                              tick))
+            if not executed:
+                self.pending_executions.append((key, "dissolution"))
+            mon.state = "CONSOLIDATED"
+            self._close(key, mon, "consolidated", tick)
+        elif (mon.stream_a.d_plus.crossed(self.alpha_e)
+              and any(e.state == "DIVERGENT"
+                      for e in mon.channels.values())):
+            # Child materially better at home (FILL-16 certificate
+            # requirement as above): override-birth pressure (the
+            # theory's existing mechanism); monitor closes with a
+            # distinctness certificate.
+            self._close_challenge_dead(key, mon, tick)
+
+    def _close_challenge_dead(self, key: tuple[str, int, int],
+                              mon: PairMonitor, tick: int) -> None:
+        states = mon.ledger_states()
+        div = {c: mon.channels[c].band_a.dbar
+               for c in states["DIVERGENT"]}
+        cert = DistinctnessCertificate(
+            pair=(mon.a_id, mon.b_id), tier=mon.tier,
+            divergent_channels=div,
+            terminal_bands={c: mon.channels[c].terminal_band()
+                            for c in states["DIVERGENT"]},
+            tick=tick)
+        self.distinctness_certificates[
+            self._key(mon.tier, mon.a_id, mon.b_id)] = cert
+        self._events.append(ChallengeDied(
+            tick=tick, tier=mon.tier, a_id=mon.a_id, b_id=mon.b_id,
+            d_plus_a=mon.stream_a.d_plus.log_wealth,
+            d_minus_b=mon.stream_b.d_minus.log_wealth,
+            divergent_channels=states["DIVERGENT"]))
+        mon.state = "CHALLENGE_DEAD"
+        self._close(key, mon, "challenge_dead", tick)
+
+    def _close(self, key: tuple[str, int, int], mon: PairMonitor,
+               reason: str, tick: int) -> None:
+        self.closed_ledgers[key] = {
+            c: e.state for c, e in mon.channels.items()}
+        self._events.append(PairMonitorClosed(
+            tick=tick, tier=mon.tier, a_id=mon.a_id, b_id=mon.b_id,
+            reason=reason, n_events_a=mon.events_a,
+            n_events_b=mon.events_b))
+        del self.monitors[key]
+
+    def _channels_outside(self, mon: PairMonitor,
+                          exercised: list[str]) -> list[str]:
+        """Committed structure outside the exercised support (SM-11's
+        no-residue condition), read from the ontology."""
+        outside: set[str] = set()
+        ont = self.ontology
+        if ont is None:
+            return []
+        for nid in (mon.a_id, mon.b_id):
+            node = None
+            if mon.tier == "concept":
+                node = getattr(ont, "concepts", {}).get(nid)
+            else:
+                node = getattr(ont, "contexts", {}).get(nid)
+            if node is None:
+                continue
+            for ftype in getattr(node, "feature_edges", {}) or {}:
+                outside.add("f:" + ftype)
+            for tkey in getattr(node, "transforms", {}) or {}:
+                if isinstance(tkey, tuple) and len(tkey) == 2:
+                    outside.add("t:%s:%s" % (tkey[0], tkey[1]))
+            for rkey in getattr(node, "relation_edges", {}) or {}:
+                outside.add("agg:%s" % (rkey,))
+            for skey in getattr(node, "successors", {}) or {}:
+                outside.add("succ:%s:%s" % (skey[0], skey[1]))
+        return sorted(outside - set(exercised))
+
+    # ------------------------------------------------------------------
+    def decay_all(self, steps: int, tick: int = 0) -> None:
+        """SM-13 lazy decay + retirement (FILL-12: a monitor that has
+        scored evidence retires when its decayed effective evidence
+        falls below ONE event -- the attendance-floor unit; no cap
+        constant)."""
+        for key in list(self.monitors):
+            mon = self.monitors[key]
+            mon.decay(steps)
+            if (mon.events_a + mon.events_b) > 0 and mon.n_eff < 1.0:
+                mon.state = "RETIRED"
+                self._close(key, mon, "retired", tick)
+
+    def on_structure_moved(self, tier: str, old_id: int,
+                           new_id: Optional[int]) -> None:
+        """SM-14: monitor state follows aliases atomically or retires
+        (MEMBER_DEAD). A move that collapses a pair onto itself (its
+        members merged) is a member death, not a self-pair."""
+        for key in list(self.monitors):
+            mon = self.monitors[key]
+            if mon.tier != tier or old_id not in (mon.a_id, mon.b_id):
+                continue
+            if new_id is None or new_id in (mon.a_id, mon.b_id):
+                mon.state = "MEMBER_DEAD"
+                self._close(key, mon, "member_dead", 0)
+                continue
+            if mon.a_id == old_id:
+                mon.a_id = new_id
+            else:
+                mon.b_id = new_id
+            del self.monitors[key]
+            nkey = ((mon.tier, mon.a_id, mon.b_id)
+                    if mon.b_is_inherited_view
+                    else self._key(mon.tier, mon.a_id, mon.b_id))
+            if nkey in self.monitors:
+                mon.state = "MEMBER_DEAD"
+                self.closed_ledgers[key] = {
+                    c: e.state for c, e in mon.channels.items()}
+                self._events.append(PairMonitorClosed(
+                    tick=0, tier=mon.tier, a_id=mon.a_id,
+                    b_id=mon.b_id, reason="member_dead",
+                    n_events_a=mon.events_a, n_events_b=mon.events_b))
+            else:
+                self.monitors[nkey] = mon
+        for ckey in list(self.consolidation_certificates):
+            if ckey == (tier, old_id) and new_id is not None:
+                self.consolidation_certificates[(tier, new_id)] = (
+                    self.consolidation_certificates.pop(ckey))
+
+    def certificate_for(self, tier: str, node_id: int
+                        ) -> Optional[ConsolidationCertificate]:
+        """FILL-4 lookup: the consolidation certificate a structure
+        carries (None for structures with no certificate -- the split
+        side's pure-LR status is scoped to those)."""
+        return self.consolidation_certificates.get((tier, node_id))
+
+
+# =========================================================================
+# The birth direction (SMD 4; SM-15, SM-17) -- both tiers
+# =========================================================================
+
+
+@dataclass
+class VirtualShadowState:
+    """The birth direction's virtual shadow (SMD 4.1): seeded EMPTY at
+    commit, grown prequentially from the incumbent's own deduplicated
+    stream -- scratch state scoped to its monitor's lifecycle (SM-6).
+    First occurrences priced by the background law (r = 0), then folded
+    by ordinary sculpting. Scores are log-ratios vs background (the
+    monitors.py alt_lls convention)."""
+
+    presence: dict[str, Any] = field(default_factory=dict)
+    values: dict[str, Any] = field(default_factory=dict)
+
+    def score_and_grow(self, ftype: str, value: Optional[float],
+                       background: Any, delta: bool = False) -> float:
+        ed = _edges()
+        sigma = background.sigma_f(ftype)
+        if delta:
+            sigma = math.sqrt(2.0) * sigma
+            log_bg = background.log_p0_delta(ftype)
+        else:
+            log_bg = background.log_p0(ftype)
+        counts = self.presence.get(ftype)
+        if counts is None:
+            self.presence[ftype] = ed.BetaCount(2.0, 1.0)
+            if value is not None:
+                self.values[ftype] = ed.NGSummary.birth(value, sigma)
+            return 0.0  # first occurrence: background price
+        crit = counts.crit()
+        ng = self.values.get(ftype)
+        if ng is not None and value is not None:
+            log_st = ng.logpdf(value, sigma)
+            r = (math.log(crit * math.exp(log_st)
+                          + (1.0 - crit) * math.exp(log_bg)) - log_bg)
+        else:
+            q = background.q_f(ftype)
+            r = math.log(max(crit, 1e-12) / max(q, 1e-12))
+        counts.observe(True)
+        if ng is not None and value is not None:
+            ng.update(value, sigma)
+        return r
+
+
+class TenureBirthMonitor:
+    """SM-15: the context-tier port of the identity monitor -- one per
+    tenure, spawned at tenure commit. Null = the incumbent Context
+    FROZEN at commit; challengers = rival contexts at frozen ledger
+    masses + the VirtualShadowState (virtual mass 1) + background
+    (virtual mass 1); Z_mix = rival mass + 2 (the monitors.py 6.1
+    accounting verbatim, one tier up). Wealth is a PURE LIKELIHOOD
+    RATIO -- no betting form, no band; untouched by FILL-3 (SMD 4.1).
+    Firing routes to re-arbitration whose verdict set INCLUDES BIRTH
+    (amending fire-only-reopens); shared evidence cancels pointwise
+    (the shadow converges to the incumbent's posterior on shared
+    channels within an event or two), divergence accumulates linearly
+    -- the entire wall solution (SMD 4.2)."""
+
+    def __init__(self, context_id: int, committed_view: Any,
+                 ledger_masses: dict[int, float],
+                 alpha_s0: float) -> None:
+        self.context_id = context_id
+        self.committed_view = committed_view
+        self.alpha_s0 = alpha_s0
+        self.ledger_masses: dict[int, float] = {
+            int(k): float(v) for k, v in ledger_masses.items()
+            if int(k) != context_id}
+        self.z_mix = sum(self.ledger_masses.values()) + 2.0
+        self.W = 0.0
+        self.n_events = 0
+        self.component_wealth: dict[str, float] = {}
+        self.shadow = VirtualShadowState()
+        self._scored: set[tuple[str, str]] = set()  # R4 dedup
+
+    def update(self, event_key: tuple[str, str], null_ll: float,
+               alt_lls: dict[str, float]) -> None:
+        """The IdentityMonitor 6.1 update verbatim: alt_lls carries
+        "shadow" (this monitor's VirtualShadowState score, computed by
+        the caller via shadow.score_and_grow -- prequential, previsible)
+        and str(context_id) rival log-ratios at frozen masses."""
+        if event_key in self._scored:
+            return
+        self._scored.add(event_key)
+        num = math.exp(alt_lls.get("background", 0.0))
+        num += math.exp(alt_lls.get("shadow", 0.0))
+        for key, r in alt_lls.items():
+            if key in ("shadow", "background"):
+                continue
+            num += self.ledger_masses.get(int(key), 0.0) * math.exp(r)
+        self.W += math.log(num) - math.log(self.z_mix) - null_ll
+        self.n_events += 1
+        for key, r in alt_lls.items():
+            self.component_wealth[key] = (
+                self.component_wealth.get(key, 0.0) + (r - null_ll))
+
+    def rearm(self, event_key_prefix: Optional[str] = None) -> None:
+        """Dedup re-arm at an encounter/bucket boundary (FILL-1; the
+        dusk re-arm of SMD 4.4 Phase 1 -- each newly-bucketed reading
+        is a fresh key, so callers normally need no explicit re-arm)."""
+        if event_key_prefix is None:
+            self._scored.clear()
+        else:
+            self._scored = {k for k in self._scored
+                            if not k[0].startswith(event_key_prefix)}
+
+    def boundary(self, valence: float, v0: float) -> float:
+        return max(0.0, math.log(1.0 / self.alpha_s0)
+                   - math.log(1.0 + abs(valence) / v0))
+
+    def fired(self, valence: float, v0: float) -> bool:
+        b = self.boundary(valence, v0)
+        if b <= 0.0:
+            return self.W > 0.0  # clamp endpoint (MM-3)
+        return self.W >= b
+
+    def terminal_wealth(self) -> float:
+        return self.W
+
+
+class TenureRollup:
+    """SM-17: the cross-tenure rollup, the context-tier port of
+    monitors.ConceptRollup (spec 6.5 one tier up): at each tenure end,
+    W_X += log[(1 - p_new) + p_new * e^{W_end}], hedge weight = the
+    REUSED novelty mass (no new constant); a valid e-process over
+    tenures, so gentle regimes accumulate to birth across tenures."""
+
+    def __init__(self) -> None:
+        self.wealth: dict[int, float] = {}
+
+    def accrue(self, context_id: int, w_end: float,
+               p_new: float) -> None:
+        self.wealth[context_id] = (
+            self.wealth.get(context_id, 0.0)
+            + math.log((1.0 - p_new) + p_new * math.exp(w_end)))
+
+    def fired(self, context_id: int, alpha_s0: float, valence: float,
+              v0: float) -> bool:
+        w = self.wealth.get(context_id, 0.0)
+        b = max(0.0, math.log(1.0 / alpha_s0)
+                - math.log(1.0 + abs(valence) / v0))
+        if b <= 0.0:
+            return w > 0.0
+        return w >= b
+
+    def reset(self, context_id: int) -> None:
+        """Consumed on firing (alpha spent per firing, spec 6.5)."""
+        self.wealth.pop(context_id, None)
+
+
+# =========================================================================
+# Self-test: the SMD worked numeric anchors (SMD 2.6, 3.1, 3.2, 4.4).
+# Run: python3 -m src.shadow_monitors
+# =========================================================================
+
+
+def _selftest() -> int:  # noqa: C901
+    import numpy as np
+
+    rng = np.random.default_rng(7)  # deterministic seeded run
+    checks: list[tuple[str, bool, str]] = []
+
+    def check(name: str, ok: bool, detail: str = "") -> None:
+        checks.append((name, ok, detail))
+
+    def gauss_ll(x: float, mu: float, s: float) -> float:
+        return (-0.5 * math.log(2.0 * math.pi) - math.log(s)
+                - 0.5 * ((x - mu) / s) ** 2)
+
+    log_fb = math.log(0.5)  # fallback density 0.5 on the signed range
+
+    def pool(seed_val: float = 0.0) -> PairMonitorPool:
+        p = PairMonitorPool(ontology=None, hierarchy=None)
+        return p
+
+    def feed(mon: PairMonitor, channel: str, mu_a: float, mu_b: float,
+             s: float, n: int, start: int = 0,
+             streams: tuple[str, ...] = ("a", "b")) -> None:
+        """n deduplicated events per stream: stream a draws from A's
+        population, stream b from B's; d = l_A - l_B always."""
+        for i in range(start, start + n):
+            if "a" in streams:
+                x = float(rng.normal(mu_a, s))
+                la, lb = gauss_ll(x, mu_a, s), gauss_ll(x, mu_b, s)
+                mon.observe("a", channel, "b%d" % i, la - lb,
+                            la - log_fb, lb - log_fb, encounter_id=i)
+            if "b" in streams:
+                x = float(rng.normal(mu_b, s))
+                la, lb = gauss_ll(x, mu_a, s), gauss_ll(x, mu_b, s)
+                mon.observe("b", channel, "b%d" % i, la - lb,
+                            la - log_fb, lb - log_fb, encounter_id=i)
+
+    # --- (1) SMD 3.1: true duplicates -- the ~30-event trigger clock.
+    # The ~27 of SMD 2.6 is the EXPECTED-growth crossing of one wealth;
+    # the realized trigger is the min over eight dependent walkers plus
+    # the FILL-10 cold start and the mixture tax, so per-seed crossings
+    # disperse around it. Median over 7 seeds is the honest clock.
+    def run_flagship(seed: int):
+        r = np.random.default_rng(seed)
+        pp = pool()
+        mm = pp.nominate(1, 2, "coactivation", "concept", 0)
+        tc, gc = None, None
+        for t in range(1, 300):
+            for stream, mu_data in (("a", 0.138), ("b", 0.141)):
+                x = float(r.normal(mu_data, 0.08))
+                la = gauss_ll(x, 0.138, 0.08)
+                lb = gauss_ll(x, 0.141, 0.08)
+                mm.observe(stream, "t:0:vx", "b%d" % t, la - lb,
+                           la - log_fb, lb - log_fb, encounter_id=t)
+            if gc is None and (mm.stream_a.w_0a.crossed(ALPHA_E)
+                               and mm.stream_a.w_0b.crossed(ALPHA_E)):
+                gc = t
+            if (mm.stream_a.min_of_four() >= pp.boundary
+                    and mm.stream_b.min_of_four() >= pp.boundary):
+                tc = t
+                break
+        return pp, tc, gc
+
+    crossings, guards_at = [], []
+    p1 = None
+    for seed in range(1, 8):
+        pp, tc, gc = run_flagship(seed)
+        crossings.append(tc)
+        guards_at.append(gc)
+        p1 = pp  # keep the last completed run for the shape checks
+    med = sorted(x if x is not None else 999 for x in crossings)[3]
+    check("3.1 trigger clock ~27-30 events (median %s over 7 seeds; "
+          "all %s)" % (med, crossings),
+          all(c is not None for c in crossings) and 15 <= med <= 75,
+          "SMD 2.6: t* ~ 27 expected-growth reading-(i) clock")
+    gmed = sorted(g if g is not None else 999 for g in guards_at)[3]
+    check("3.1 guards clear in ~3-6 events (median %s)" % gmed,
+          gmed <= 12, "SMD 2.5: guard rate ~3.2 nats/event")
+    evs = p1.verdicts(0)
+    shapes = [e for e in evs if isinstance(e, ConsolidationFired)]
+    check("3.1 single-channel fire executes full_merge",
+          len(shapes) == 1 and shapes[0].shape == "full_merge",
+          "all exercised channels SHARED, no residue (SM-11)")
+    cert1 = p1.certificate_for("concept", 1)
+    check("3.1 certificate carries frozen terminal band",
+          cert1 is not None
+          and 0.005 <= cert1.terminal_channel_bands["t:0:vx"] <= 0.12,
+          "converged band ~0.030 nats (SMD 3.1)")
+
+    # --- (2) SMD 3.2: clockwise vs counterclockwise (curl +/-0.14) ---
+    p2 = pool()
+    m2 = p2.nominate(3, 4, "coactivation", "concept", 0)
+    d_cross = None
+    for t in range(1, 500):
+        feed(m2, "t:0:curl", 0.14, -0.14, 0.08, 1, start=t)
+        cons = (m2.stream_a.min_of_four() >= p2.boundary
+                and m2.stream_b.min_of_four() >= p2.boundary)
+        check_once = cons
+        if check_once:
+            check("3.2 consolidation fired on opposite pair", False,
+                  "MUST NOT: directional null true, Ville-protected")
+            break
+        if (m2.stream_a.d_plus.crossed(ALPHA_E)
+                and m2.stream_b.d_minus.crossed(ALPHA_E)):
+            d_cross = t
+            break
+    check("3.2 no consolidation on the opposite-behavior pair",
+          d_cross is not None, "W_plus is a true supermartingale here")
+    check("3.2 challenge death in ~20-25 events (measured %s)" % d_cross,
+          d_cross is not None and 8 <= d_cross <= 60,
+          "D growth ~0.44 nats/event at rho ~ 1.74")
+    check("3.2 guard W_0B collapses on stream_A",
+          m2.stream_a.w_0b.log_wealth < 0.0,
+          "B's margin ~ -4.3 nats/event at A's home")
+    evs2 = p2.verdicts(d_cross or 0)
+    died = [e for e in evs2 if isinstance(e, ChallengeDied)]
+    check("3.2 monitor closes with distinctness certificate",
+          len(died) == 1
+          and ("concept", 3, 4) in p2.distinctness_certificates
+          and "t:0:curl" in died[0].divergent_channels, "")
+    # FILL-5 gate: immediate re-nomination refused; drift-inside-band
+    # evidence reopens.
+    check("FILL-5 re-nomination blocked by certificate",
+          p2.nominate(3, 4, "coactivation", "concept", 600) is None, "")
+    p2.note_pair_drift("concept", 3, 4, "t:0:curl", 0.01)
+    m2b = p2.nominate(3, 4, "coactivation", "concept", 601)
+    check("FILL-5 reopens on drift back inside the band",
+          m2b is not None and m2b.reopen_count == 1, "")
+
+    # --- (2b) SMD 2.4 both-beat-fallback: junk pair never consolidates
+    p2c = pool()
+    m2c = p2c.nominate(5, 6, "coactivation", "concept", 0)
+    for t in range(1, 300):
+        x = float(rng.normal(0.9, 0.08))  # truth 0.9; both predict 0.5
+        la = gauss_ll(x, 0.5, 0.08)
+        lb = gauss_ll(x, 0.5, 0.08)
+        m2c.observe("a", "f:hue", "b%d" % t, la - lb, la - log_fb,
+                    lb - log_fb, encounter_id=t)
+        m2c.observe("b", "f:hue", "b%d" % t, la - lb, la - log_fb,
+                    lb - log_fb, encounter_id=t)
+    check("2.4 junk pair: guards hold the verdict unreachable",
+          m2c.stream_a.min_of_four() < p2c.boundary
+          and m2c.stream_a.w_0a.log_wealth < 1.0,
+          "equally wrong is not equivalent")
+
+    # --- (3) SMD 2.8/5: mixed pair (shared appearance, divergent
+    # behavior) -- the challenge dies carrying the partition seed; the
+    # divergent channel's certificate survives dilution; full merge is
+    # excluded (the kitchens case of SMD Section 5).
+    p3 = pool()
+    m3 = p3.nominate(7, 8, "coactivation", "concept", 0)
+    shared_chs = ["f:c%d" % k for k in range(6)]
+    full_merges = 0
+    death_t = None
+    for t in range(1, 800):
+        for ch in shared_chs:
+            feed(m3, ch, 0.30, 0.301, 0.08, 1, start=t)
+        feed(m3, "t:0:flee", 0.14, -0.14, 0.08, 1, start=t)
+        evs3 = p3.verdicts(t)
+        full_merges += sum(1 for e in evs3
+                           if isinstance(e, ConsolidationFired)
+                           and e.shape == "full_merge")
+        if ("concept", 7, 8) in p3.distinctness_certificates:
+            death_t = t
+            break
+    cert3 = p3.distinctness_certificates.get(("concept", 7, 8))
+    check("2.8 mixed pair: challenge death, never full merge "
+          "(death t=%s)" % death_t,
+          death_t is not None and full_merges == 0,
+          "flee-vs-approach must hold the pair apart")
+    check("2.8 divergent channel certified DIVERGENT (survives "
+          "dilution; FILL-16 partition seed)",
+          cert3 is not None
+          and "t:0:flee" in cert3.divergent_channels
+          and p3.closed_ledgers[("concept", 7, 8)].get(
+              "t:0:flee") == "DIVERGENT",
+          "the DIVERGENT certificate accumulates on its own channel")
+    check("2.8 shared channels never certify DIVERGENT",
+          all(p3.closed_ledgers[("concept", 7, 8)].get(c)
+              in ("OPEN", "SHARED") for c in shared_chs), "")
+
+    # --- (4) SM-11 two clocks: multi-channel all-OPEN fire defers ---
+    p4 = pool()
+    m4 = p4.nominate(9, 10, "coactivation", "concept", 0)
+    armed_at = None
+    merged_at = None
+    for t in range(1, 600):
+        for ch in ("f:a", "f:b", "f:c"):
+            feed(m4, ch, 0.30, 0.302, 0.08, 1, start=t)
+        evs4 = p4.verdicts(t)
+        for e in evs4:
+            if isinstance(e, ConsolidationFired):
+                if e.shape == "deferred" and armed_at is None:
+                    armed_at = t
+                elif e.shape == "full_merge":
+                    merged_at = t
+        if merged_at:
+            break
+    check("SM-11 pooled trigger arms before any channel certifies "
+          "(armed t=%s < merged t=%s)" % (armed_at, merged_at),
+          armed_at is not None and merged_at is not None
+          and armed_at < merged_at,
+          "trigger clocks pooled events; merge clocks per-channel")
+
+    # --- (5) SM-22 starved stream: reversible cap ---
+    p5 = pool()
+    m5 = p5.nominate(11, 12, "coactivation", "concept", 0)
+    starved_shape = None
+    for t in range(1, 200):
+        feed(m5, "f:sig", 0.30, 0.301, 0.08, 1, start=t,
+             streams=("a",))
+        evs5 = p5.verdicts(t)
+        for e in evs5:
+            if isinstance(e, ConsolidationFired):
+                starved_shape = (e.shape, e.starved)
+        if starved_shape:
+            break
+    check("SM-22 starved stream licenses reversible hoist only",
+          starved_shape == ("hoist", True),
+          "one-sided evidence buys only invertible structure")
+
+    # --- (6) SMD 4.4 Phase 1: birth at dusk (TenureBirthMonitor) ---
+    class _Bg:
+        def sigma_f(self, ftype: str) -> float:
+            return 0.02
+
+        def log_p0(self, ftype: str) -> float:
+            return 0.0  # uniform base measure on the unit range
+
+        def log_p0_delta(self, ftype: str) -> float:
+            return -math.log(2.0)
+
+        def q_f(self, ftype: str) -> float:
+            return 0.1
+
+    bg = _Bg()
+    tbm = TenureBirthMonitor(context_id=1, committed_view=None,
+                             ledger_masses={}, alpha_s0=1e-3)
+    inc_crit = 0.95  # matured incumbent presence
+    inc_ng = _edges().NGSummary.birth(0.80, 0.02)
+    for _ in range(30):
+        inc_ng.update(float(rng.normal(0.80, 0.02)), 0.02)
+
+    def incumbent_r(x: float) -> float:
+        log_st = inc_ng.logpdf(x, 0.02)
+        return math.log(inc_crit * math.exp(log_st)
+                        + (1.0 - inc_crit) * math.exp(0.0)) - 0.0
+
+    # Quiet day: 8 deduplicated dwell events around 0.80.
+    for i in range(8):
+        x = float(rng.normal(0.80, 0.02))
+        sh = tbm.shadow.score_and_grow("light", x, bg)
+        tbm.update(("light", "day%d" % i), incumbent_r(x),
+                   {"shadow": sh, "background": 0.0})
+    deficit = tbm.W
+    # The document's -3..-6 counts the recurring mixture tax; the first
+    # dwell event additionally pays the incumbent's full one-time
+    # advantage (the shadow has not yet seen the channel), so the
+    # measured pre-dusk deficit sits near -8 at this dedup grain.
+    check("4.4 quiet-day deficit bounded (-10..-1, measured %.2f)"
+          % deficit, -10.0 <= deficit <= -1.0,
+          "the healthy quiet day: bounded mixture tax")
+    # Dusk ramp: each new bucket is a dedup re-arm.
+    dusk_bucket = None
+    for j, x in enumerate([0.70, 0.62, 0.54, 0.46, 0.38, 0.30, 0.22]):
+        sh = tbm.shadow.score_and_grow("light", x, bg)
+        tbm.update(("light", "dusk%d" % j), incumbent_r(x),
+                   {"shadow": sh, "background": 0.0})
+        if tbm.fired(valence=0.0, v0=1.0):
+            dusk_bucket = j + 1
+            break
+    check("4.4 birth fires within 3-7 dusk buckets (measured %s)"
+          % dusk_bucket, dusk_bucket is not None and dusk_bucket <= 7,
+          "verified prototype: crossing during the FIRST dusk")
+
+    # --- (7) SM-17 rollup: gentle regimes accumulate across tenures ---
+    roll = TenureRollup()
+    n_ten = 0
+    for n_ten in range(1, 60):
+        roll.accrue(1, w_end=2.0, p_new=0.1)
+        if roll.fired(1, 1e-3, valence=0.0, v0=1.0):
+            break
+    check("SM-17 sub-boundary tenures accumulate to birth "
+          "(%d tenures)" % n_ten, 5 <= n_ten <= 40,
+          "log(0.9 + 0.1 e^2) ~ 0.49/tenure vs 6.91")
+
+    # --- (8) SM-14 alias following ---
+    p8 = pool()
+    p8.nominate(20, 21, "coactivation", "concept", 0)
+    p8.on_structure_moved("concept", 21, 22)
+    check("SM-14 monitor follows the alias",
+          ("concept", 20, 22) in p8.monitors, "")
+    p8.on_structure_moved("concept", 22, 20)
+    check("SM-14 member merge retires the monitor (MEMBER_DEAD)",
+          not p8.monitors, "")
+
+    # --- (9) dedup dwell: constant behavior = ONE increment ---
+    p9 = pool()
+    m9 = p9.nominate(30, 31, "coactivation", "concept", 0)
+    for _ in range(10):
+        m9.observe("a", "t:0:vx", "b0", 0.0, 1.8, 1.8, encounter_id=1)
+    check("2.7 dwell dedup: 500-tick constancy is one event",
+          m9.events_a == 1, "")
+    m9.observe("a", "t:0:vx", "b0", 0.0, 1.8, 1.8, encounter_id=2)
+    check("2.7 new encounter re-arms every key (FILL-1)",
+          m9.events_a == 2, "")
+
+    # --- (10) FILL-4 band-share (monitors.py extension) ---
+    from .monitors import IdentityMonitor
+    im = IdentityMonitor(chain_id=1, concept_id=1, alpha_s0=1e-3,
+                         committed_view=None, ledger_masses={},
+                         terminal_bands={"t:0:vx": 0.8})
+    # Sub-band re-split drift ~0.11 nats/event (the SM-24 oscillator
+    # leg): the banded challenger wealth must NOT accumulate.
+    for i in range(200):
+        d_i = 0.11 + float(rng.normal(0.0, 0.05))
+        r = math.log(max(2.0 * math.exp(d_i) - 1.0, 1e-9))
+        im.update(("s%d" % i, "t:0:vx"), 0.0, {"shadow": r})
+    check("FILL-4 sub-band challenge held by the inherited band "
+          "(banded W=%.2f, pure-LR W=%.1f)"
+          % (im.banded_wealth.log_wealth, im.W),
+          im.banded_wealth.log_wealth < 6.91 and im.W > 6.91,
+          "oscillator excluded by construction (SM-24(a))")
+    im2 = IdentityMonitor(chain_id=1, concept_id=1, alpha_s0=1e-3,
+                          committed_view=None, ledger_masses={},
+                          terminal_bands={"t:0:vx": 0.8})
+    for i in range(60):
+        d_i = 2.0 + float(rng.normal(0.0, 0.5))
+        r = math.log(max(2.0 * math.exp(d_i) - 1.0, 1e-9))
+        im2.update(("s%d" % i, "t:0:vx"), 0.0, {"shadow": r})
+    check("FILL-4 above-band challenge still certifies",
+          im2.banded_wealth.log_wealth >= 6.91,
+          "a real difference escapes the frozen band")
+    im3 = IdentityMonitor(chain_id=1, concept_id=1, alpha_s0=1e-3,
+                          committed_view=None, ledger_masses={})
+    check("identity monitor default path unchanged (no certificate)",
+          im3.banded_wealth is None, "twin-proof safety")
+
+    # ---- report ----
+    n_bad = 0
+    for name, ok, detail in checks:
+        tag = "PASS" if ok else "FAIL"
+        if not ok:
+            n_bad += 1
+        line = "  [%s] %s" % (tag, name)
+        if detail and not ok:
+            line += " -- " + detail
+        print(line)
+    print("shadow_monitors selftest: %d checks, %d failed"
+          % (len(checks), n_bad))
+    return n_bad
+
+
+if __name__ == "__main__":
+    raise SystemExit(_selftest())

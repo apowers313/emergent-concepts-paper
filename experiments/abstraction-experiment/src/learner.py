@@ -45,6 +45,7 @@ from .interfaces import (
     EventRecord,
     ExtractorSpec,
     FeatureMap,
+    FreshChildBorn,
     InstanceRecord,
     Interpretation,
     LearnerConfig,
@@ -96,9 +97,12 @@ class Learner:
         from .prediction import Predictor
         from .scene import SceneLayer
 
+        from . import matching as matching_mod
+
         self._acq = acquisition
         self._edges = edges
         self._merge = merge
+        self._matching = matching_mod
         self._IdentityMonitor = IdentityMonitor
         self._FrozenConceptView = FrozenConceptView
         # BUG-14 fix (round 7): the behavioral null scores with the SAME
@@ -130,6 +134,32 @@ class Learner:
         self.journal = Journal()
         self.matcher = Matcher(self.ontology, self.background)
         self.matcher._set_v0(config.v0)  # M-1 plumbing (wired round 3)
+        # Stage C (IMPL-4): hierarchy-aware matching/acquisition wiring.
+        # hierarchy.py (IMPL-1) may not be landed yet; every path below
+        # is guarded so an ontology with NO hierarchy structure behaves
+        # exactly as the carried learner (Stage A twin discipline), and
+        # mode "b-flat" (KPI W9 ablation twin) disables the machinery
+        # entirely: no fresh-child rungs, no nomination, no
+        # encounter-close arbitration -- the carried gym-experiment
+        # learner.
+        self.b_flat = config.mode == "b-flat"
+        self.hierarchy = None
+        self._arbitrate_encounter = None
+        if not self.b_flat:
+            try:  # staged build (LC-1 discipline)
+                from .hierarchy import Hierarchy, arbitrate_encounter
+                self.hierarchy = Hierarchy(self.ontology)
+                self._arbitrate_encounter = arbitrate_encounter
+            except ImportError:
+                pass
+        self.matcher._set_hierarchy(self.hierarchy)
+        self.matcher._set_hier_enabled(not self.b_flat)
+        # PairMonitorPool (IMPL-3) and the W_over dispatch target
+        # (IMPL-1; AMD 4.4/4.5 attribution split): wired by the
+        # integrator when those modules land; None = pure no-op.
+        self.pair_pool: Optional[Any] = None
+        self.on_w_over: Optional[Callable[[int, str, float, int],
+                                          None]] = None
         self.scene_layer = SceneLayer(config.m_att)
         self.ctx_matcher = ContextMatcher(self.ontology, self.background)
         self.predictor = Predictor(self.ontology, self.background)
@@ -273,6 +303,16 @@ class Learner:
                 cid0 = self.ontology.resolve(interp.concept_id)
                 tr = self._new_track(cid0, tok, t)
                 new_track = True
+            elif interp.kind == "fresh_child":
+                # AMD 5.1/5.2 rule 1 (DECISION 20): the fresh-child rung
+                # is LIKELIHOOD-IDENTICAL to matching P at token grain,
+                # so TOKEN GRAIN COMMITS TO THE KIND; the hypothesis is
+                # decided at encounter close (arbitration). The track is
+                # armed so _close_encounter runs the AMD 5.2 comparison.
+                pid0 = self.ontology.resolve(interp.parent_id)
+                tr = self._new_track(pid0, tok, t)
+                tr.fresh_child_armed = True
+                new_track = True
             else:  # "novelty" won the argmax -> one-shot concept (spec 5)
                 tr = self._acquire_novelty(tok, v, interps, nov_w, valence,
                                            t, events)
@@ -283,13 +323,28 @@ class Learner:
 
             if interp.kind != "novelty":
                 ru_id, ru_score = self._runner_up(interps, interp)
+                # CO-ACTIVATION (AMD 3 trigger; SMD 2.9 nomination
+                # condition, logged where it is computed): winner and
+                # runner-up BOTH individually outscore the reserved
+                # novelty hypothesis (the flat reserved rung, FILL-13).
+                coact = (ru_id is not None and ru_score is not None
+                         and ru_id != cid
+                         and interp.weight > nov_w and ru_score > nov_w)
                 events.append(MatchCommitted(
                     tick=t, token_idx=v.token_idx, chain_id=tr.chain_id,
                     concept_id=cid, score=interp.weight,
                     score_novelty=nov_w, runner_up_id=ru_id,
                     runner_up_score=ru_score,
                     n_candidates_scored=len(interps),
-                    via_fast_path=interp.via_fast_path))
+                    via_fast_path=interp.via_fast_path,
+                    committed_parent_id=self._matching.parent_id_of(
+                        self.ontology, cid),
+                    coactivation=coact))
+                if coact:
+                    # SM-8: at most ONE pair per co-activation event
+                    # (top two only); an ancestor pair routes to the
+                    # dissolution monitor at the pool (AMD 3.1).
+                    self._nominate_pair(cid, ru_id, "coactivation", t)
 
             self._record_confusion(interps, nov_w)
 
@@ -549,6 +604,10 @@ class Learner:
                     self._retrospective_split(concept, tr.chain_id, valence,
                                               t, events)
                     concept.W_C = 0.0  # boundary spent per firing (LC-9)
+            # FILL-1: track death ends the encounter -- run the AMD 5.2
+            # encounter-close arbitration (fresh-child birth / record
+            # routing) after the carried instance-end accounting.
+            self._close_encounter(tr, t, valence, events)
             self.tracks.remove(tr)
 
     # ------------------------------------------------------------------
@@ -751,6 +810,17 @@ class Learner:
             edge = concept.feature_edges.get(ftype)
             x = _value(tok.features, ftype)
             if edge is None:
+                # AMD 4.3 (Stage C): a channel the committed node reads
+                # through an ancestor sculpts the NEAREST HOLDER's edge,
+                # once (exactly-once, AMD 8); the override divergence
+                # accumulator advances simultaneously (AMD 4.4, via the
+                # 4.5 attribution dispatch). Flat ontologies have no
+                # ancestors and take the carried path verbatim.
+                holder = self._inherited_holder(concept, ftype)
+                if holder is not None:
+                    self._sculpt_inherited(tr, cid, holder[0], holder[1],
+                                           ftype, x)
+                    continue
                 unexplained[ftype] = x
                 continue
             sigma = self.background.sigma_f(ftype)
@@ -817,6 +887,163 @@ class Learner:
         while len(concept.instances) > self.config.retained_cap:
             concept.instances.pop(0)  # FIFO cap, IC-7
         return unexplained
+
+    # ------------------------------------------------------------------
+    # hierarchy: inherited sculpts, encounter close, nomination
+    # (Stage C, IMPL-4: AMD 4.3-4.5, 5.2; SM-8; FILL-1)
+    # ------------------------------------------------------------------
+
+    def _inherited_holder(self, concept: Any, ftype: str
+                          ) -> Optional[tuple[int, Any]]:
+        """Nearest ancestor actively holding ftype (AMD 4.1 resolution
+        order), or None. Flat concepts (no parent_link) return None
+        immediately -- the carried behavior."""
+        if getattr(concept, "parent_link", None) is None:
+            return None
+        for aid in self._matching.ancestors_of(self.ontology,
+                                               concept.concept_id):
+            node = self.ontology.concepts.get(aid)
+            if node is None:
+                continue
+            edge = node.feature_edges.get(ftype)
+            if edge is not None and edge.w_e >= 0.5:
+                return (aid, edge)
+        return None
+
+    def _sculpt_inherited(self, tr: Track, child_id: int, holder_id: int,
+                          edge: Any, ftype: str,
+                          x: Optional[float]) -> None:
+        """Sculpt an INHERITED channel's edge at its holder (AMD 4.3:
+        the update is thereby shared with every descendant), journaled
+        under the holder; and dispatch the W_over increment (AMD 4.4)
+        through the 4.5 attribution split -- inherited-channel evidence
+        is PLACEMENT evidence (IMPL-1's accumulator), never identity
+        evidence."""
+        sigma = self.background.sigma_f(ftype)
+        holder = self.ontology.concepts.get(holder_id)
+        if holder is None:
+            return
+        self._touch_edge(edge, sigma,
+                         self._founding_presence(holder, ftype))
+        q_f = self.background.q_f(ftype)
+        log_ratio = math.log(max(edge.presence.crit(), 1e-300) / q_f)
+        if x is not None and edge.ng is not None:
+            log_ratio += (edge.ng.logpdf(x, sigma)
+                          - self.background.log_p0(ftype))
+        pre_w = self._edges.provenance_update(edge, log_ratio)
+        self.journal.record_edge(tr.chain_id, holder_id,
+                                 ("feature", ftype, "w_e", edge),
+                                 pre_w, None)
+        pre = edge.presence.observe(True)
+        self.journal.record_edge(tr.chain_id, holder_id,
+                                 ("feature", ftype, "presence",
+                                  edge.presence),
+                                 pre, True)
+        if x is not None and edge.ng is not None:
+            pre_ng = edge.ng.update(x, sigma)
+            self.journal.record_edge(tr.chain_id, holder_id,
+                                     ("feature", ftype, "ng", edge.ng),
+                                     pre_ng, x)
+        if self.on_w_over is not None and x is not None:
+            self.on_w_over(child_id, ftype, x, holder_id)
+
+    def _nominate_pair(self, a_id: int, b_id: int, route: str,
+                       t: int) -> None:
+        """SM-8 nomination feed: hand ONE pair to the PairMonitorPool
+        (IMPL-3). The pool owns admissibility routing (ancestor pairs
+        become dissolution monitors, AMD 3.1 / SMD 3.3); no-op until it
+        is wired, and always under the b-flat ablation."""
+        if self.pair_pool is None or self.b_flat:
+            return
+        a = self.ontology.resolve(a_id)
+        b = self.ontology.resolve(b_id)
+        if a == b:
+            return
+        self.pair_pool.nominate(a, b, route=route, tier="concept",
+                                tick=t)
+
+    def _close_encounter(self, tr: Track, t: int, valence: float,
+                         events: list[EventRecord]) -> None:
+        """FILL-1 encounter close, matching/acquisition share: the
+        AMD 5.2 arbitration for tracks committed at a parent (or armed
+        with the fresh-child hypothesis). Uses IMPL-1's
+        hierarchy.arbitrate_encounter when landed; the staged fallback
+        is acquisition.arbitrate_encounter_records (MOD-1). A
+        fresh-child win births the child from the encounter record
+        (never sculpting P's shared edges -- the record moves); an
+        existing-child win routes the record to that child. No-op for
+        flat commits (no children, not armed): the carried behavior."""
+        if self.b_flat:
+            return
+        cid = self.ontology.resolve(tr.concept_id)
+        concept = self.ontology.concepts.get(cid)
+        if concept is None:
+            return
+        has_children = bool(self._matching.live_children_of(
+            self.ontology, cid))
+        if not has_children and not getattr(tr, "fresh_child_armed",
+                                            False):
+            return
+        if self._arbitrate_encounter is not None:
+            verdict = self._arbitrate_encounter(
+                tr, cid, 0.0, self.ontology, self.background,
+                self.journal, t)
+        else:
+            verdict = self._acq.arbitrate_encounter_records(
+                tr, cid, self.ontology, self.background, valence,
+                self.config.v0)
+        tr.fresh_child_armed = False
+        if verdict is None:
+            return
+        records = self._acq.encounter_records(concept, tr)
+        if verdict.winner_kind == "fresh_child" and records:
+            child = self._acq.acquire_fresh_child(
+                concept, self.ontology, self.background, self.journal,
+                tr.chain_id, t, records,
+                tuple(getattr(verdict, "override_channels", ())))
+            # The founding record lives ONCE, at the child (AMD 5.2:
+            # divergent observations never sculpt P's shared edges).
+            self._acq.route_records_to_child(concept, child, records,
+                                             self.config.retained_cap)
+            # Ledger accounting (LC-4, atomic pair; R5-G-1): N1~
+            # increment + founding attendance, plus the localized
+            # novelty sub-ledger where IMPL-1 has landed it.
+            ledger = self.ontology.concept_ledger
+            ledger.on_created(child.concept_id)
+            self._att_clock += 1
+            ledger.on_first_binding(child.concept_id, self.active_context)
+            self.journal.record_ledger_event(tr.chain_id,
+                                             child.concept_id,
+                                             self.active_context)
+            on_child = getattr(ledger, "on_child_created", None)
+            if callable(on_child):
+                on_child(cid, child.concept_id)
+            tr.concept_id = child.concept_id
+            p_new_under = getattr(ledger, "p_new_under", None)
+            p_new_p = (p_new_under(cid) if callable(p_new_under)
+                       else ledger.p_new())
+            events.append(FreshChildBorn(
+                tick=t, tier="concept", parent_id=cid,
+                child_id=child.concept_id, chain_id=tr.chain_id,
+                shadow_score=verdict.s_fresh_child,
+                log_p_new_parent=math.log(p_new_p),
+                overrides_at_birth=sorted(child.feature_edges)))
+            # SM-8 near-spawn: every acquisition nominates (newborn,
+            # runner-up); an ancestor partner (P itself) becomes the
+            # child's dissolution monitor at the pool.
+            partner = getattr(verdict, "nominate_partner", cid)
+            self._nominate_pair(child.concept_id, partner, "near_spawn",
+                                t)
+        elif (verdict.winner_kind == "child"
+                and verdict.winner_id is not None and records):
+            child = self.ontology.concepts.get(
+                self.ontology.resolve(verdict.winner_id))
+            if child is not None:
+                self._acq.route_records_to_child(
+                    concept, child, records, self.config.retained_cap)
+                tr.concept_id = child.concept_id
+        # winner "parent": the record stays at the kind (rule 3: ties
+        # never write into a child).
 
     def _touch_edge(self, edge: Any, sigma: float,
                     founding: Optional[tuple[float, float]] = None) -> None:
@@ -1548,6 +1775,13 @@ class Learner:
         commit normally. (Whole-chain gating was tried and starves the
         null; no gating at all lets mixed tenures blob the incumbent --
         both observed in 300/800-tick probes and recorded.)"""
+        # FILL-1 (Stage C): an episode close ends EVERY live track's
+        # encounter; the AMD 5.2 arbitration runs BEFORE the journal
+        # commits so the journal commits under the winner. Surviving
+        # tracks begin a fresh encounter. Flat commits no-op inside.
+        for tr in list(self.tracks):
+            self._close_encounter(tr, t, valence, events)
+            tr.encounter_start_tick = t
         mon = self.ctx_monitor
         if mon is not None and mon.terminal_wealth() > 0.0:
             won = mon.shadow_won_value_keys()

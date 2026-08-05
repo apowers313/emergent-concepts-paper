@@ -31,6 +31,7 @@ from typing import Any, Optional
 import numpy as np
 
 from .gym_api import strip_and_shuffle
+from .sidecars import SidecarWriter
 from .interfaces import (
     EventRecord,
     Gym,
@@ -87,6 +88,12 @@ def _structure_counts(learner: Any) -> dict:
             live_tf += n
             live_c += 1
     live_k = sum(1 for k in ont.contexts.values() if k.alias_of is None)
+    # KPI W10 hierarchy telemetry (additive; getattr-guarded so the
+    # carried pre-hierarchy graph and the StubLearner still count 0).
+    parents_c = sum(1 for c in ont.concepts.values()
+                    if c.alias_of is None and getattr(c, "child_ids", None))
+    parents_k = sum(1 for k in ont.contexts.values()
+                    if k.alias_of is None and getattr(k, "child_ids", None))
     return {
         "live_concepts": live_c,
         "live_contexts": live_k,
@@ -94,6 +101,8 @@ def _structure_counts(learner: Any) -> dict:
         "total_transforms": total_tf,
         "relationship_nodes": len(ont.relationships),
         "timeline_entries": len(ont.timeline.entries),
+        "concept_parents": parents_c,
+        "context_parents": parents_k,
     }
 
 
@@ -280,6 +289,11 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
         from .trace import TraceWriter
         tracer = TraceWriter(run_dir, gym, learner, config)
 
+    # KPI W1/W2/W3/W4 ground-truth sidecars (sidecars.py): pure logging
+    # from GymScene truth -- consumes no RNG, mutates nothing; events/
+    # truth/ontology stay byte-identical (W10 discipline, twin-proven).
+    sidecars = SidecarWriter(run_dir, config.gym_name, gym)
+
     rng = np.random.default_rng(config.harness_seed)
     scene = gym.reset(config.gym_seed)
     pending: Optional[dict] = None
@@ -320,6 +334,7 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
                     tf.write(json.dumps(
                         _fill_true_next(pending, scene.true_state)) + "\n")
                 learner_tick = _learner_tick(out, scene.tick)
+                sidecars.on_tick(scene, truth_toks, learner_tick)
                 if tracer is not None:
                     tracer.record(learner_tick, scene, learner_scene,
                                   truth_toks, out)
@@ -361,6 +376,7 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
             signal.signal(sig, handler)
         if tracer is not None:
             tracer.close()  # flushed even on truncation (R6-T-1)
+        sidecars.close()    # sidecars flushed even on truncation
 
     # BUG-5: the ontology is dumped even on SIGTERM/SIGINT truncation.
     ontology = learner.dump_ontology()
@@ -406,12 +422,16 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "learner; events.jsonl is byte-identical "
                              "with or without it.")
     parser.add_argument("--config", default="as-written",
-                        choices=["as-written", "prototype"],
-                        help="learner configuration (R6-C-1): "
+                        choices=["as-written", "prototype", "b-flat"],
+                        help="learner configuration (R6-C-1; KPI W9): "
                              "'as-written' = theory-as-written (default; "
                              "headline runs); 'prototype' = the rounds "
                              "3-5 prototype mechanisms (audit probes "
-                             "only)")
+                             "only); 'b-flat' = the W9 ablation twin -- "
+                             "abstraction, pair monitors and the birth "
+                             "branch disabled (the carried gym-"
+                             "experiment learner; the K19/K23-K25 "
+                             "baseline)")
     parser.add_argument("--dedup", default="per-bucket",
                         choices=["per-bucket", "strict"],
                         help="spec 6.1 R4(b) behavioral-dedup reading "

@@ -62,6 +62,10 @@ try:
 except ImportError:  # edges.py not built yet; fall back to the contract
     from .interfaces import BetaCount, NGSummary, ValueEdge
 
+# Hierarchy containers (interfaces Section 18; AMD 2.4 / 10.1).
+# hierarchy.py imports siblings lazily only, so this import is acyclic.
+from .hierarchy import InheritanceLink, TenureRecord
+
 
 # =========================================================================
 # Node species (interfaces section 7; spec 1.1)
@@ -113,12 +117,23 @@ class Concept:
     feature_edges: dict[str, ValueEdge] = field(default_factory=dict)
     transforms: dict[tuple[int, str], Transform] = field(default_factory=dict)
     instances: list[InstanceRecord] = field(default_factory=list)
-    provenance: str = "spawn"  # spawn | split | merge (spec E8 tag)
+    provenance: str = "spawn"  # spawn | split | merge | hoist (E8 + AMD 2.4)
     provenance_counterpart: Optional[int] = None
     provenance_tick: int = 0
     W_C: float = 0.0  # rollup wealth (spec 6.5)
     pair_wealth: dict[tuple[str, str], float] = field(default_factory=dict)
     alias_of: Optional[int] = None
+    # ---- hierarchy extension (interfaces Section 18; AMD 2.4, 4.1) ----
+    # parent_link is None for roots; child_ids lists live children only.
+    # A child's OWN feature_edges/transforms ARE its overrides; channels
+    # it does not hold read through the nearest-ancestor walk
+    # (hierarchy.Hierarchy.effective_edge). kind_records is the KIND-
+    # LEVEL record store (AMD 2.4 / DECISION 21): observations committed
+    # AT this node itself; parent-level record evidence is the lazy
+    # union of the children's stores plus this one (nothing copied).
+    parent_link: Optional[InheritanceLink] = None
+    child_ids: list[int] = field(default_factory=list)
+    kind_records: list[InstanceRecord] = field(default_factory=list)
 
 
 @dataclass
@@ -223,6 +238,17 @@ class ContextNode:
     provenance_counterpart: Optional[int] = None
     provenance_tick: int = 0
     alias_of: Optional[int] = None
+    # ---- hierarchy extension, one tier up (interfaces Section 18;
+    # AMD 10.1-10.2). A SITUATION-KIND is any Context with children
+    # (ruling #5 one tier up; no new node species). tenure_records is
+    # the retained tenure store at the R4-deduplicated grain (AMD
+    # DECISION 23 declared default); kind_tenures is the kind-level
+    # tenure store (tenures committed AT this node itself, AMD 2.4 one
+    # tier up). Channel roster per FILL-9 (no scene-value channels).
+    parent_link: Optional[InheritanceLink] = None
+    child_ids: list[int] = field(default_factory=list)
+    kind_tenures: list[TenureRecord] = field(default_factory=list)
+    tenure_records: list[TenureRecord] = field(default_factory=list)
 
     # -- derived membership (ruling #11; round 5 remediation R1) ---------
 
@@ -467,6 +493,12 @@ class AttendanceLedger:
         # shared clock; merge transfers preserve the sum), so the local
         # normalizer is n~_X + 2 and needs no separate maintenance.
         self._contexts: dict[int, dict[str, Any]] = {}
+        # parent_id -> {"n_raw", "n_stamp", "n1_raw", "n1_stamp"}: the
+        # per-parent LOCALIZED NOVELTY sub-ledgers (interfaces Section
+        # 20; AMD 5.1 / DECISION 7) -- the same species as the
+        # per-context localization above, falling back to the enclosing
+        # scope when young; folded on dissolution (AMD 7.3 item 4).
+        self._parents: dict[int, dict[str, Any]] = {}
         # Incrementally maintained normalizer Z (spec E4/6.1; BUG-2 fix,
         # round 2): epoch cache. _z_dirty is set by every ledger mutation
         # that touches Z's terms (register, attendance boost, merge
@@ -792,6 +824,128 @@ class AttendanceLedger:
             if entry.get("n1_ctx") == absorbed_ctx:
                 entry["n1_ctx"] = survivor_ctx
 
+    # -- localized novelty under a parent (interfaces Section 20;
+    #    AMD 5.1 / DECISION 7; fold rule AMD 7.3 item 4) ----------------
+
+    def _parent_entry(self, parent_id: int) -> dict[str, Any]:
+        ent = self._parents.get(parent_id)
+        if ent is None:
+            ent = {"n_raw": 0.0, "n_stamp": self.clock.events,
+                   "n1_raw": 0.0, "n1_stamp": self.clock.events}
+            self._parents[parent_id] = ent
+        return ent
+
+    def p_new_under(self, parent_id: int) -> float:
+        """The reserved novelty mass LOCALIZED under parent P (AMD 5.1):
+        hierarchically smoothed (N1~_P + 2*p_new)/(n~_P + 2), the same
+        form as p_new_in_context -- an empty/young sub-ledger falls
+        back smoothly to the enclosing (global) scope."""
+        p_global = self.p_new()
+        ent = self._parents.get(parent_id)
+        if ent is None:
+            return p_global
+        n_p = self._decayed(ent["n_raw"], ent["n_stamp"])
+        n1_p = max(0.0, self._decayed(ent["n1_raw"], ent["n1_stamp"]))
+        return (n1_p + 2.0 * p_global) / (n_p + 2.0)
+
+    def on_child_created(self, parent_id: int, child_id: int) -> None:
+        """A fresh child born under P: singleton mass into P's
+        sub-ledger, keyed to recency (the on_created discipline scoped
+        to the parent). The child's GLOBAL registration stays the
+        ordinary on_created call -- one increment per node creation,
+        exactly once (AMD 7.3 item 4)."""
+        ent = self._parent_entry(parent_id)
+        ent["n1_raw"] = max(0.0, self._decayed(ent["n1_raw"],
+                                               ent["n1_stamp"])) + 1.0
+        ent["n1_stamp"] = self.clock.events
+
+    def on_child_attendance(self, parent_id: int,
+                            repeat: bool = False) -> None:
+        """One attendance event of a child under P (called by the tick
+        loop alongside on_first_binding; does NOT advance the shared
+        clock -- the global call did). repeat=True (second-ever
+        attendance of that child) removes singleton mass, mirroring
+        the global N1~ rule."""
+        ent = self._parent_entry(parent_id)
+        ent["n_raw"] = self._decayed(ent["n_raw"], ent["n_stamp"]) + 1.0
+        ent["n_stamp"] = self.clock.events
+        if repeat:
+            ent["n1_raw"] = max(
+                0.0, self._decayed(ent["n1_raw"], ent["n1_stamp"]) - 1.0)
+            ent["n1_stamp"] = self.clock.events
+
+    def fold_into_parent_scope(self, parent_id: int,
+                               enclosing_id: Optional[int] = None) -> None:
+        """Dissolution of parent P: its localized sub-ledger folds into
+        the ENCLOSING scope (AMD 7.3 item 4 / 10.7 item 13) -- the
+        grandparent's sub-ledger when one exists, else the global
+        ledger (whose masses already contain these events; the bucket
+        is localization only, so folding to global = dropping it)."""
+        ent = self._parents.pop(parent_id, None)
+        if ent is None or enclosing_id is None:
+            return
+        enc = self._parent_entry(enclosing_id)
+        enc["n_raw"] = (self._decayed(enc["n_raw"], enc["n_stamp"])
+                        + self._decayed(ent["n_raw"], ent["n_stamp"]))
+        enc["n_stamp"] = self.clock.events
+        enc["n1_raw"] = (
+            max(0.0, self._decayed(enc["n1_raw"], enc["n1_stamp"]))
+            + max(0.0, self._decayed(ent["n1_raw"], ent["n1_stamp"])))
+        enc["n1_stamp"] = self.clock.events
+
+    # -- attendance apportionment at hoist (MOD-1: AMD DECISION 22
+    #    remedy (ii), amending 7.3 item 4's "a hoist moves no
+    #    attendance") -------------------------------------------------
+
+    def apportion_to_parent(self, parent_id: int,
+                            child_ids: list[int]) -> None:
+        """CONSERVED attendance transfer at hoist (MOD-1). Each child
+        transfers HALF of its decayed attendance mass (global and
+        per-context) to the newborn parent: under the DECISION-2
+        uniform structural placement prior (1/2, 1/2), each historical
+        attendance event is equally attributable to the kind and to
+        the child, and mass-splitting counts each event once, on one
+        node, in expectation -- no new constant. Totals are exactly
+        preserved (n~, per-context n~_X, and every sum of a~ masses);
+        the parent's own att bookkeeping receives the children's
+        halves so its N1~ status follows the ordinary >= 2 rule."""
+        parent = self._structures.get(parent_id)
+        if parent is None:
+            parent = self._register(parent_id, n1_held=False)
+        moved_att = 0
+        for cid in child_ids:
+            ent = self._structures.get(cid)
+            if ent is None:
+                continue
+            a_now = self._decayed(ent["a_raw"], ent["a_stamp"])
+            half = a_now / 2.0
+            ent["a_raw"] = a_now - half
+            ent["a_stamp"] = self.clock.events
+            parent["a_raw"] = self._decayed(
+                parent["a_raw"], parent["a_stamp"]) + half
+            parent["a_stamp"] = self.clock.events
+            t = ent["att"] // 2
+            ent["att"] -= t
+            moved_att += t
+            for ctx in self._contexts.values():
+                loc = ctx["a"].get(cid)
+                if loc is None:
+                    continue
+                l_now = self._decayed(loc[0], loc[1])
+                l_half = l_now / 2.0
+                loc[0] = l_now - l_half
+                loc[1] = self.clock.events
+                ploc = ctx["a"].get(parent_id)
+                if ploc is None:
+                    ctx["a"][parent_id] = [l_half, self.clock.events]
+                else:
+                    ploc[0] = self._decayed(ploc[0], ploc[1]) + l_half
+                    ploc[1] = self.clock.events
+        parent["att"] += moved_att
+        if parent["att"] >= 2:
+            self._remove_n1_contribution(parent)
+        self._z_dirty = True  # membership + mass transfer (BUG-2 cache)
+
     # -- dump (for Ontology.dump) ----------------------------------------
 
     def _dump(self) -> dict:
@@ -826,6 +980,16 @@ class AttendanceLedger:
                     },
                 }
                 for cid, c in self._contexts.items()
+            },
+            # Localized novelty sub-ledgers (interfaces Section 20).
+            "parents": {
+                str(pid): {
+                    "n_p": self._decayed(e["n_raw"], e["n_stamp"]),
+                    "n1_p": max(0.0, self._decayed(e["n1_raw"],
+                                                   e["n1_stamp"])),
+                    "p_new_under": self.p_new_under(pid),
+                }
+                for pid, e in self._parents.items()
             },
         }
 

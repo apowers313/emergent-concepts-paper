@@ -1,13 +1,22 @@
-"""BINDING CONTRACT for the gym experiment (architecture.md Section 1).
+"""BINDING CONTRACT for the abstraction + shadow-monitor experiment
+(architecture.md Section 1).
 
 Pure dataclasses and typed signatures ONLY -- no logic. Every module
 under src/ must expose exactly the public classes and signatures declared
 here (private helpers are free; changing a public signature requires
 editing this file first). Docstrings cite the governing source:
-  "spec"  = tmp/matching-clean-room/architecture-spec.md
-  "arch"  = tmp/gym-experiment/architecture.md
-  "IC-n"  = tmp/gym-experiment/implementation-choices.md entry n
-  "I-n"   = proposals/critic-verdict.md Section 5 interface change n
+  "spec"   = research/matching-clean-room/architecture-spec.md
+  "arch"   = experiments/gym-experiment/architecture.md (carried)
+  "IC-n"   = experiments/gym-experiment/implementation-choices.md entry n
+  "I-n"    = gym-experiment proposals/critic-verdict.md interface change n
+  "AMD"    = research/abstraction-mechanism-draft.md (section / DECISION n)
+  "SMD"    = research/shadow-monitor-merging-draft.md (section / SM-n)
+  "KPI"    = experiments/abstraction-experiment/kpi-charter.md
+  "FILL-n" = experiments/abstraction-experiment/modification-ledger.md
+
+Sections 1-17 are the carried gym-experiment contract (unchanged except
+where a field addition is explicitly cited). Sections 18-24 are the
+abstraction + shadow-monitor extension.
 
 Ground-truth isolation (arch Section 6): LearnerScene is the ONLY input
 type the learner may consume, and gym_api.strip_and_shuffle is its ONLY
@@ -222,6 +231,13 @@ class MatchCommitted(EventRecord):
     runner_up_score: Optional[float] = None
     n_candidates_scored: int = 0
     via_fast_path: bool = False
+    # Hierarchy additions (KPI K6 level-correctness; additive):
+    # committed_parent_id = the committed concept's parent at commit
+    # time (None for roots); coactivation = winner and runner-up BOTH
+    # beat the reserved novelty hypothesis (AMD 3 trigger; the
+    # nomination condition of SMD 2.9, logged where it is computed).
+    committed_parent_id: Optional[int] = None
+    coactivation: bool = False
 
 
 @dataclass
@@ -279,11 +295,19 @@ class ContextAcquired(EventRecord):
 
 @dataclass
 class PredictedChannel:
-    """One channel of an emitted prediction (arch 3.1)."""
+    """One channel of an emitted prediction (arch 3.1).
+
+    provenance/holder_id (KPI W10, K25(v) inherited-provenance
+    counterfactual): which node's structure produced this channel --
+    "own" (the committed node's own edge/transform), "inherited" (an
+    ancestor's, holder_id = that ancestor), or "fallback" (rungs
+    L5/L6). Additive; defaults preserve old readers."""
 
     type: str
     predicted_delta: float
     pred_scale: float
+    provenance: str = "own"  # own | inherited | fallback
+    holder_id: Optional[int] = None
 
 
 @dataclass
@@ -724,6 +748,17 @@ class Concept:
     W_C: float = 0.0  # rollup wealth (spec 6.5)
     pair_wealth: dict[tuple[str, str], float] = field(default_factory=dict)
     alias_of: Optional[int] = None
+    # ---- hierarchy extension (AMD 2.4, 4.1; Section 18 below) ----
+    # parent_link is None for roots. child_ids lists live children only.
+    # A child's OWN feature_edges/transforms ARE its overrides; every
+    # channel it does not hold reads through the nearest-ancestor walk
+    # (hierarchy.effective_edge). kind_records is the parent's KIND-LEVEL
+    # record store (AMD 2.4 / DECISION 21): observations committed AT
+    # this node itself; parent-level record evidence is the lazy union
+    # of the children's stores plus this one (nothing copied).
+    parent_link: Optional["InheritanceLink"] = None
+    child_ids: list[int] = field(default_factory=list)
+    kind_records: list[InstanceRecord] = field(default_factory=list)
 
 
 @dataclass
@@ -748,6 +783,16 @@ class ContextNode:
     successors: dict[tuple[Optional[str], int], BetaCount] = field(default_factory=dict)
     significance: Optional[ValueEdge] = None
     alias_of: Optional[int] = None
+    # ---- hierarchy extension, one tier up (AMD 10.1-10.2; Section 18).
+    # A SITUATION-KIND is any Context with children (ruling #5 one tier
+    # up; no new node species). kind_tenures is the kind-level tenure
+    # store (AMD 10.2). Channel roster per AMD DECISION 24; tenure
+    # records at the R4-deduplicated grain (AMD DECISION 23, declared
+    # default).
+    parent_link: Optional["InheritanceLink"] = None
+    child_ids: list[int] = field(default_factory=list)
+    kind_tenures: list["TenureRecord"] = field(default_factory=list)
+    tenure_records: list["TenureRecord"] = field(default_factory=list)
 
 
 class AttendanceLedger:
@@ -859,7 +904,12 @@ class Journal:
 @dataclass
 class Interpretation:
     """One entry of a token's interpretation set (spec 3.1): kind is
-    "concept" (fresh instance), "track" (continuation), or "novelty"."""
+    "concept" (fresh instance), "track" (continuation), "novelty", or
+    "fresh_child" (AMD 5.1: the reserved hypothesis's per-parent rung,
+    w = log p_new_P + LLR(P; g) + log(1 + |v|/v0); parent_id names P).
+    A fresh_child interpretation NEVER commits at token grain -- it is
+    degenerate with matching P there (AMD 5.1) and is decided at
+    encounter close by hierarchy.arbitrate_encounter (AMD 5.2)."""
 
     kind: str
     weight: float
@@ -867,6 +917,7 @@ class Interpretation:
     track_id: Optional[int] = None
     via_fast_path: bool = False
     components: dict[str, float] = field(default_factory=dict)
+    parent_id: Optional[int] = None  # fresh_child only (AMD 5.1)
 
 
 class Matcher:
@@ -1342,3 +1393,1003 @@ def persistence_baseline(run_dir: str) -> dict:
     per channel under the IC-2 confirm rule; returns success rates PER
     CHANNEL and per kind class (arch 3.3)."""
     ...
+
+
+# =========================================================================
+# 18. hierarchy.py -- parent/child structure, inheritance, overrides,
+#     placement (AMD 2.4, 4, 5.3, 6, 7; owner: IMPL-1)
+# =========================================================================
+
+
+@dataclass
+class InheritanceLink:
+    """The inheritance edge P -> child (AMD 2.4): a PresenceEdge founded
+    at (2,1) and EXEMPT from sculpting (the tex rules inheritance
+    relationships are not sculpted). Created/destroyed ONLY by the
+    journaled transactions of Section 19. provenance is the
+    action-provenance tag the fresh-evidence rule reads (AMD 7.2):
+    created_by in {hoist, adoption, fresh_child, bifurcation};
+    counterpart = the pair/event id that created it."""
+
+    parent_id: int
+    presence: BetaCount = field(default_factory=BetaCount)  # frozen (2,1)
+    created_tick: int = 0
+    created_by: str = "hoist"
+    counterpart: Optional[int] = None
+
+
+@dataclass
+class TenureRecord:
+    """One retained context tenure (AMD 10.1 / DECISION 23, declared
+    default): the R4-DEDUPLICATED channel observations of one committed
+    context spell -- one observation per channel per tenure (first
+    binding / first resolution) plus at most one further increment per
+    type per NEW delta bucket. Never per-scene. channel keys use the
+    Section 21 channel_key() convention."""
+
+    start_tick: int
+    end_tick: int
+    context_id: int
+    presences: dict[str, bool] = field(default_factory=dict)
+    values: dict[str, list[float]] = field(default_factory=dict)
+    transform_outcomes: dict[str, list[float]] = field(default_factory=dict)
+    count_rungs: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class EtaAccumulator:
+    """Self-measured hysteresis width (AMD 7.2; spec ledger convention):
+    eta = running mean absolute per-encounter increment of the guarded
+    statistic, kept PER GUARDED BOUNDARY, never shared. Multiplier 1x is
+    the inherited declared convention."""
+
+    mean_abs_increment: float = 0.0
+    n: int = 0
+
+    def eta(self) -> float: ...
+
+    def observe(self, increment: float) -> None: ...
+
+
+@dataclass
+class OverrideAccumulator:
+    """W_over(child, channel) (AMD 4.4): running prequential divergence
+    of the child's own observations against the LEAVE-ONE-OUT inherited
+    predictive (AMD DECISION 6 as drafted: ancestor posterior minus the
+    tested child's own journaled contributions, decay events interleaved
+    in journal order). OVERRIDE BORN iff W > +eta; RETIRES iff, after
+    birth, W < -eta. No novelty price; dead zone only. Feeds M_i via
+    NEGATED increments (AMD 4.4 (a)/(b): birth freezes the accrued
+    deficit into M_i; recomputation over the current channel set is
+    forbidden)."""
+
+    child_id: int
+    channel: str
+    w_over: float = 0.0
+    born: bool = False
+    eta_acc: EtaAccumulator = field(default_factory=EtaAccumulator)
+    provenance_tick: int = 0
+
+
+@dataclass
+class MembershipAdvantage:
+    """M_i (AMD 4.4 / 5.3): the NEGATION of the W_over stream summed
+    over the child's inherited channels, override-birth deficits
+    retained. EVICT to ROOT iff M_i < -eta_evict (its own self-measured
+    band), event-driven (episode close that advanced M_i; override
+    birth), fresh-evidence-ruled, taking PRECEDENCE over dissolution
+    when both are licensed (AMD 5.3)."""
+
+    child_id: int
+    m: float = 0.0
+    eta_acc: EtaAccumulator = field(default_factory=EtaAccumulator)
+    provenance_tick: int = 0
+
+
+@dataclass
+class PlacementStat:
+    """P_c (AMD 7.1): per (parent, channel) running pooled-vs-per-child
+    marginal difference over the FULL sibling set plus the parent's
+    kind-level store. HOIST UP iff P_c > +eta_c; DEVOLVE iff
+    P_c < -eta_c; else keep. Non-holders price absences through their
+    own Beta chains (the hair configuration). Reversible edits: fire
+    from this record statistic per FILL-2 (SM-1(b))."""
+
+    parent_id: int
+    channel: str
+    p_c: float = 0.0
+    eta_acc: EtaAccumulator = field(default_factory=EtaAccumulator)
+
+
+class Hierarchy:
+    """Effective-structure resolution and hierarchy state (AMD 4.1).
+
+    RESOLUTION ORDER (binding, both tiers): a node's effective edge set
+    for scoring/prediction is its OWN edges plus, for every channel it
+    does not hold, the NEAREST ancestor's edge on that channel (walk
+    parent_link upward; first holder wins; an override SHADOWS the
+    parent edge, never adds to it). Transforms and successor edges walk
+    (node, K) then (parent, K) ... before the generic fallback ladder
+    (prediction rung L4 is this walk, no longer structurally empty).
+    Match score factorizes LLR(child) = LLR(parent) + override terms
+    (AMD 4.1); one parent evaluation is shared by all siblings, and the
+    candidate scan uses the admissible bound-and-verify descent of
+    AMD 9.1 item 5 (B_P cached per parent, recomputed only on override
+    birth/retirement, q_f replaced by its retention-cap lower bound)."""
+
+    def __init__(self, ontology: Ontology) -> None: ...
+
+    def effective_edge(self, node_id: int, channel: str,
+                       tier: str = "concept"
+                       ) -> Optional[tuple[int, ValueEdge]]:
+        """(holder_id, edge) for the most specific holder, else None."""
+        ...
+
+    def effective_transform(self, concept_id: int, context_id: int,
+                            transform_type: str
+                            ) -> Optional[tuple[int, Transform]]:
+        """Walk (C,K), (parent(C),K), ... (AMD 4.1); None -> fallback."""
+        ...
+
+    def ancestors(self, node_id: int, tier: str = "concept") -> list[int]: ...
+
+    def is_ancestor(self, a_id: int, b_id: int,
+                    tier: str = "concept") -> bool:
+        """Pair-admissibility input (AMD 3.1: ancestor pairs are
+        EXCLUDED from the sameness test; they route to the dissolution
+        monitor / placement machinery)."""
+        ...
+
+    def descent_bound(self, parent_id: int) -> float:
+        """B_P: cached admissible max override gain over children
+        (AMD 9.1 item 5)."""
+        ...
+
+    def sculpt_target(self, node_id: int, channel: str,
+                      tier: str = "concept") -> int:
+        """Where a committed observation lands (AMD 4.3): the most
+        specific EXISTING edge holder for this channel -- own override
+        else nearest ancestor holder else node_id itself (birth-table
+        acquisition at the committed node). Exactly-once rule
+        (AMD 8)."""
+        ...
+
+
+def arbitrate_encounter(track: Track, parent_id: int, shadow_llr: float,
+                        ontology: Ontology, background: Background,
+                        journal: Journal, tick: int) -> "EncounterVerdict":
+    """AMD 5.2 encounter-close arbitration: compare (i) each existing
+    child of P on override terms + track continuity, (ii) P itself,
+    (iii) fresh child of P at log p_new_P + shadow(record) + valence.
+    Scored on likelihood + override terms ONLY -- the draft's stated
+    5.2 form; per FILL-7 (AMD DECISION 22) the TOKEN argmax keeps the
+    tempered attendance prior as written, no apportionment, and the K6
+    misroute detector monitors the resulting attendance-gap trap.
+    TIES NEVER WRITE INTO A CHILD (AMD 5.2 rule 3): unseparated tokens
+    commit at P. The journal commits under the winner; a fresh-child
+    win folds the divergent record as the founding record with
+    overrides founded by replay where the 4.4 band is already
+    cleared."""
+    ...
+
+
+@dataclass
+class EncounterVerdict:
+    """Result of arbitrate_encounter (AMD 5.2)."""
+
+    winner_kind: str  # child | parent | fresh_child
+    winner_id: Optional[int] = None
+    s_winner: float = 0.0
+    s_parent: float = 0.0
+    s_fresh_child: float = 0.0
+
+
+# =========================================================================
+# 19. merge.py / founding.py -- three-way sameness, four-way root-parent,
+#     founding transactions (AMD 2, 5.3, 6; owner: IMPL-2). VERDICT
+#     ROUTING per FILL-2 (SMD SM-1(b) reversibility asymmetry):
+#       REVERSIBLE edits -- hoist, devolve, adoption, eviction, override
+#         birth/retirement -- MAY fire from these record comparisons
+#         (and from monitor certification).
+#       DESTRUCTIVE edits -- merge (H_pool execution), dissolution --
+#         fire ONLY on Section 21 monitor certification; the record
+#         verdict for them is logged as pressure (ThreeWayResult with
+#         executed=False), never executed directly.
+# =========================================================================
+
+
+@dataclass
+class ChannelMarginal:
+    """Per-channel conjugate marginals (AMD 2.2): ml_sep = two-chain,
+    ml_pool = pooled, both replayed from the declared founding priors
+    over the pair's retained records (R4 grain). placement reads the
+    winning partition: SHARED iff ml_pool >= ml_sep (AMD 2.4)."""
+
+    channel: str
+    ml_sep: float = 0.0
+    ml_pool: float = 0.0
+
+
+@dataclass
+class ThreeWayResult:
+    """AMD 2.3 verdict record. S_sep = log ML_sep; S_pool = log ML_pool
+    + price; S_part = log ML_part - price, with log ML_part the
+    placement marginal sum_c [logsumexp(ml_pool(c), ml_sep(c)) - log 2]
+    (FILL-6 / AMD DECISION 2: marginal, not per-channel argmax); price
+    = log(1/p_new) - log(1 + |v|/v0). verdict in {sep, pool, part,
+    adopt}; incumbent retained inside the per-boundary dead zones
+    (three EtaAccumulators per pair); third-placed-incumbent near-ties
+    resolve to the REVERSIBLE verdict (part over pool, AMD 2.3 /
+    DECISION 11). executed=False when routing (FILL-2) withholds
+    execution (destructive verdicts; cross-parented H_part pressure,
+    AMD DECISION 18)."""
+
+    a_id: int
+    b_id: int
+    tier: str = "concept"
+    s_sep: float = 0.0
+    s_pool: float = 0.0
+    s_part: float = 0.0
+    s_adopt: Optional[float] = None  # root-parent four-way (AMD 5.3)
+    verdict: str = "sep"
+    channels: list[ChannelMarginal] = field(default_factory=list)
+    shared: list[str] = field(default_factory=list)
+    override: list[str] = field(default_factory=list)
+    price: float = 0.0
+    executed: bool = False
+
+
+@dataclass
+class PairComparisonState:
+    """Persistent per-pair incremental state (AMD 3): cached score
+    decomposition, three per-boundary EtaAccumulators, fresh-evidence
+    provenance (evidence accrued after the action a reversal would
+    reverse). Keyed (tier, min_id, max_id); follows aliases (AMD 7.3
+    item 8)."""
+
+    a_id: int
+    b_id: int
+    tier: str = "concept"
+    channels: dict[str, ChannelMarginal] = field(default_factory=dict)
+    eta_sep_pool: EtaAccumulator = field(default_factory=EtaAccumulator)
+    eta_sep_part: EtaAccumulator = field(default_factory=EtaAccumulator)
+    eta_pool_part: EtaAccumulator = field(default_factory=EtaAccumulator)
+    provenance_tick: int = 0
+
+
+def three_way_comparison(a_id: int, b_id: int, ontology: Ontology,
+                         background: Background,
+                         state: PairComparisonState,
+                         valence: float, v0: float,
+                         tier: str = "concept") -> ThreeWayResult:
+    """AMD 2 (concept tier) / AMD 10.2 (context tier), under the AMD 3.1
+    admissibility rules: ancestor pairs REJECTED (route to dissolution
+    monitor); sibling pairs restricted to the override-channel basis
+    (an H_part win founds an INTERMEDIATE parent, AMD DECISION 17);
+    cross-parented pairs sep/pool only with H_part pressure logged
+    (DECISION 18); root-parent pairs get the four-way argmax with
+    S_adopt = log ML_part (no price), which dominates H_part
+    (AMD 5.3)."""
+    ...
+
+
+# ---- founding transactions (founding.py). Each is ATOMIC, JOURNALED
+# with exact inverse, and performs the FULL re-accounting list of
+# AMD 7.3 items 1-8 (+ 9-13 at the context tier, AMD 10.7) plus SMD
+# SM-14 (monitor state follows aliases). Founding states are the pinned
+# SEQUENTIAL FLOORED REPLAY (AMD 2.4 / DECISION 4): the verbatim tex
+# update datum-by-datum in record order with the beta floor enforced at
+# every step, from the declared founding priors.
+
+
+def sequential_floored_replay(values: list[float], sigma_f: float
+                              ) -> NGSummary:
+    """The pinned founding replay (AMD 2.4). Closed form (xbar, n,
+    1/2 + n/2, sigma_f^2 + S/2) only in the no-floor-contact case;
+    where they disagree the sequential replay wins."""
+    ...
+
+
+def apply_hoist(result: ThreeWayResult, ontology: Ontology,
+                background: Background, journal: Journal,
+                tick: int) -> "HoistEvent":
+    """Found parent P over (A, B) per AMD 2.4: SHARED channels replayed
+    pooled onto P and REMOVED from children (journaled moves); OVERRIDE
+    channels untouched, P silent; shared transforms re-keyed (P, K);
+    inheritance links at (2,1) sculpting-exempt; P born with empty
+    kind-level store; ledger +1 node from ONE call site; a hoist moves
+    NO attendance (AMD 7.3 item 4, per FILL-7 the DECISION-22 gap is
+    accepted and monitored). Context tier: relationship-node pooling
+    with aliases per AMD 10.2. When fired by a monitor, the SM-23
+    certificate pin binds the partition on certified support."""
+    ...
+
+
+def apply_adoption(root_id: int, parent_id: int, result: ThreeWayResult,
+                   ontology: Ontology, journal: Journal,
+                   tick: int) -> "AdoptionEvent":
+    """AMD 5.3: root I becomes P's child; channels pooling with P's
+    read through P (I's copies journal-moved), divergent channels stay
+    as overrides. No node created or destroyed, no price; dead zone +
+    fresh-evidence rule only."""
+    ...
+
+
+def apply_eviction(child_id: int, ontology: Ontology, journal: Journal,
+                   tick: int) -> "EvictionEvent":
+    """AMD 5.3 reversal by journal inversion: inheritance link removed;
+    inherited channels refounded as own edges by sequential replay over
+    the child's records where they carry mass; destination ROOT,
+    always. Fired by MembershipAdvantage band crossing."""
+    ...
+
+
+def apply_dissolution(child_id: int, ontology: Ontology,
+                      journal: Journal, tick: int) -> "DissolutionEvent":
+    """AMD 6 execution, DESTRUCTIVE: fires ONLY on the child-vs-parent
+    monitor's consolidation certificate (Section 21; FILL-2). Child's
+    records fold into the parent's lazy union; overrides replay into
+    parent channels where they carried mass; identity becomes an alias
+    (episodic references survive); ledger -1 node. A parent left with
+    fewer than two children devolves to the last child by journal
+    inversion (AMD DECISION 10)."""
+    ...
+
+
+def apply_merge_certified(survivor_id: int, absorbed_id: int,
+                          certificate: "ConsolidationCertificate",
+                          ontology: Ontology, journal: Journal,
+                          tick: int) -> MergeEvent:
+    """Full merge, DESTRUCTIVE: only from an all-SHARED no-residue
+    certificate (SMD 2.8 / SM-11 / SM-23). Carried spec-8.3
+    re-accounting (alias, ledger N1~ restore) plus SM-14."""
+    ...
+
+
+def apply_devolve(parent_id: int, channel: str, ontology: Ontology,
+                  journal: Journal, tick: int) -> "DevolveEvent":
+    """AMD 7.1: parent's edge on c pushes down to the children that
+    carry it; fired by PlacementStat band crossing (reversible)."""
+    ...
+
+
+# =========================================================================
+# 20. Acquisition extension -- the reserved ladder with fresh-child rungs
+#     (AMD 5.1, 10.5; owner: IMPL-4 in acquisition.py/matching.py)
+# =========================================================================
+
+# Smallest-structure-first escape ladder, extended (AMD DECISION 8/26):
+#   edge < transform < fresh-child concept < concept
+#        < fresh-child context < root context
+ESCAPE_LADDER: tuple[str, ...] = (
+    "edge", "transform", "fresh_child_concept", "concept",
+    "fresh_child_context", "context",
+)
+
+
+class LocalizedNovelty:
+    """Per-parent reserved novelty mass p_new_P (AMD 5.1 / DECISION 7):
+    an attendance sub-ledger of the existing per-context localization
+    species, falling back to the enclosing scope when young; folds into
+    the enclosing scope on dissolution (AMD 7.3 item 4). Implemented on
+    AttendanceLedger; declared here as contract."""
+
+    def p_new_under(self, parent_id: int) -> float: ...
+
+    def on_child_created(self, parent_id: int, child_id: int) -> None: ...
+
+    def fold_into_parent_scope(self, parent_id: int) -> None: ...
+
+
+# =========================================================================
+# 21. pair_monitors.py -- the shadow-monitor family (SMD 2, 4, 5;
+#     owner: IMPL-3). Conventions frozen by ledger: FILL-3 = SM-3
+#     reading (i) model-scoped null (every quoted clock is a
+#     reading-(i) clock); FILL-4 = SM-24(a) band-share; FILL-5 =
+#     SM-26(a) certificate-gated re-nomination. alpha_e = 1e-3
+#     (boundary 6.91 nats), reused lifetime false-split rate (SM-7).
+#     Channel keys: "f:<type>" features, "r:<type>" relations,
+#     "t:<ctx_id>:<type>" transforms under a context key (per-channel
+#     ledgers are naturally per-(channel, context-key), SM-12);
+#     context tier: "agg:<rel_key>", "rung:<concept>:<j>",
+#     "succ:<action>:<dest>", "tx:<concept>:<type>".
+# =========================================================================
+
+
+@dataclass
+class BandAccumulator:
+    """SMD 2.3 / SM-2: previsible running mean of d (dbar) and running
+    CENTERED mean absolute deviation |d_i - dbar_(i-1)|, both decaying
+    on the edge-statistics effective-evidence schedule. Delta_t = 1.0 x
+    centered MAD (declared unit). Seeded IN NATS at 0.798 x floor/scale
+    (scale = the LARGER member predictive scale at nomination) until
+    real events accrue; the seed decays out on the ordinary schedule."""
+
+    dbar: float = 0.0
+    centered_mad: float = 0.0
+    n_eff: float = 0.0
+    seed: float = 0.0
+
+    def delta(self) -> float: ...
+
+    def observe(self, d: float) -> None: ...
+
+
+@dataclass
+class BettingWealth:
+    """One e-process wealth (SMD 2.5): betting supermartingale with
+    Robbins normal-mixture over lambda; variance accumulator = running
+    empirical variance of past payoffs, noise-floored. Valid under the
+    FILL-3 model-scoped (sub-Gaussian at self-measured payoff scale)
+    null. log_wealth crosses log(1/alpha_e) = 6.91 to certify."""
+
+    log_wealth: float = 0.0
+    payoff_var: float = 0.0
+    n: int = 0
+
+    def bet(self, payoff: float) -> None: ...
+
+    def crossed(self, alpha_e: float) -> bool: ...
+
+
+@dataclass
+class StreamWealths:
+    """The six wealths of ONE stream (SMD 2.4): consolidation quadruple
+    W_plus (null E[d]>=+Delta), W_minus (null E[d]<=-Delta), guards
+    W_0A (null E[m_A]<=0), W_0B (null E[m_B]<=0); distinctness pair
+    D_plus (null E[d]<=+Delta), D_minus (null E[d]>=-Delta).
+    Consolidation trigger = min of the quadruple over the boundary on
+    BOTH streams (SM-5, mutual, no budget split)."""
+
+    w_plus: BettingWealth = field(default_factory=BettingWealth)
+    w_minus: BettingWealth = field(default_factory=BettingWealth)
+    w_0a: BettingWealth = field(default_factory=BettingWealth)
+    w_0b: BettingWealth = field(default_factory=BettingWealth)
+    d_plus: BettingWealth = field(default_factory=BettingWealth)
+    d_minus: BettingWealth = field(default_factory=BettingWealth)
+    n_events: int = 0
+
+
+@dataclass
+class ChannelLedgerEntry:
+    """Per exercised channel (SMD 2.8 / SM-10): its own six wealths per
+    stream, its own two DEAD mirrors (against E[m_A]>=0 / E[m_B]>=0,
+    pooled across streams, per channel ONLY), and its OWN band
+    accumulators per stream (per-channel wealths bet against
+    per-channel bands, never the pair aggregate). state: OPEN ->
+    SHARED (own min-of-four crossed on BOTH streams) | DIVERGENT (a D
+    wealth crossed) | DEAD (both mirrors crossed). OPEN/DEAD route to
+    override at execution; DEAD excluded from the all-SHARED condition
+    in both directions."""
+
+    channel: str
+    stream_a: StreamWealths = field(default_factory=StreamWealths)
+    stream_b: StreamWealths = field(default_factory=StreamWealths)
+    band_a: BandAccumulator = field(default_factory=BandAccumulator)
+    band_b: BandAccumulator = field(default_factory=BandAccumulator)
+    dead_mirror_a: BettingWealth = field(default_factory=BettingWealth)
+    dead_mirror_b: BettingWealth = field(default_factory=BettingWealth)
+    state: str = "OPEN"  # OPEN | SHARED | DIVERGENT | DEAD
+
+
+# PairMonitor lifecycle states (SMD 2.9 / SM-13; no timeout exists):
+PAIR_MONITOR_STATES: tuple[str, ...] = (
+    "LIVE",            # accumulating
+    "ARMED",           # pair-level trigger crossed, ledger not yet
+                       # executable (all-OPEN deferral, SM-11)
+    "CONSOLIDATED",    # consolidation executed (shape per ledger)
+    "CHALLENGE_DEAD",  # mutual distinctness certified (D_plus on A's
+                       # stream AND D_minus on B's)
+    "CROSS_FIRED",     # foreign-direction D crossing -> handed to
+                       # re-arbitration family
+    "MEMBER_DEAD",     # a member merged/dissolved/evicted from under it
+    "RETIRED",         # decay retirement (effective-evidence schedule)
+)
+
+
+@dataclass
+class PairMonitor:
+    """The equivalence monitor for one nominated pair (SMD 2).
+
+    SHADOW FORM (SM-4): LIVE-COMMITTED CROSS-SCORING -- each side
+    scores the other's deduplicated stream with its CURRENT committed
+    state; READ-ONLY (SM-6): cross-scoring writes nothing. No
+    monitor-private predictive state exists: only wealths, bands,
+    dedup keys, provenance. stream_a = events of instances committed to
+    a_id; stream_b likewise. DEDUP (SMD 2.7): the same R4 evidence-event
+    rule as the identity monitors, re-armed per encounter (FILL-1
+    boundary); dedup_seen holds (stream, channel, bucket) keys for the
+    CURRENT encounter per stream. events_a/events_b count events since
+    nomination (starved-stream detection: SM-22 -- one stream empty
+    since nomination licenses AT MOST the reversible absorb/hoist from
+    the live stream's four corners, never destructive merge).
+    reopen_gate: FILL-5 / SM-26(a) -- after CHALLENGE_DEAD, re-nominate
+    only when the certified-DIVERGENT channels' running drift is
+    observed back inside the band (previsible screen); reopen_count is
+    retained provenance. Ancestor pairs are NEVER PairMonitor members
+    at peer grain -- the (child, parent-inherited) DISSOLUTION monitor
+    (SMD 3.3) is a PairMonitor with b_is_inherited_view=True, whose
+    consolidation verdict routes to apply_dissolution and whose
+    directional drift the other way is override birth."""
+
+    a_id: int
+    b_id: int
+    tier: str = "concept"  # concept | context
+    b_is_inherited_view: bool = False  # dissolution monitor (SMD 3.3)
+    state: str = "LIVE"
+    stream_a: StreamWealths = field(default_factory=StreamWealths)
+    stream_b: StreamWealths = field(default_factory=StreamWealths)
+    band_a: BandAccumulator = field(default_factory=BandAccumulator)
+    band_b: BandAccumulator = field(default_factory=BandAccumulator)
+    channels: dict[str, ChannelLedgerEntry] = field(default_factory=dict)
+    dedup_seen: set[tuple[str, str, str]] = field(default_factory=set)
+    events_a: int = 0
+    events_b: int = 0
+    nominated_by: str = "coactivation"  # coactivation | near_spawn |
+                                        # split_child | tenure_runner_up
+    nomination_tick: int = 0
+    provenance_tick: int = 0  # fresh-evidence floor for reversals
+    reopen_count: int = 0
+    n_eff: float = 0.0  # decay clock (retirement)
+
+
+@dataclass
+class ConsolidationCertificate:
+    """Closure record of a consolidation verdict (SMD 2.3/2.8):
+    terminal PER-CHANNEL bands (FROZEN constants -- the FILL-4 /
+    SM-24(a) band-share quantity the split side inherits), exercised
+    support, wealth values, executed shape. Consolidation-born
+    structures carry this; identity-monitor challenges against them run
+    the banded D_plus betting form IN PLACE OF the pure-LR challenger
+    wealth (monitors.py contract)."""
+
+    pair: tuple[int, int]
+    tier: str = "concept"
+    shape: str = "hoist"  # full_merge | hoist | parent_with_children
+    terminal_channel_bands: dict[str, float] = field(default_factory=dict)
+    exercised_support: list[str] = field(default_factory=list)
+    shared: list[str] = field(default_factory=list)
+    divergent: list[str] = field(default_factory=list)
+    tick: int = 0
+
+
+@dataclass
+class DistinctnessCertificate:
+    """Closure record of CHALLENGE_DEATH (SM-21): the certified
+    DIVERGENT channels with terminal drift and band -- the FILL-5
+    re-nomination screen reads these."""
+
+    pair: tuple[int, int]
+    tier: str = "concept"
+    divergent_channels: dict[str, float] = field(default_factory=dict)
+    terminal_bands: dict[str, float] = field(default_factory=dict)
+    tick: int = 0
+
+
+class PairMonitorPool:
+    """Nomination, scoring, verdicts, execution routing (SMD 2.9, 6.1).
+
+    NOMINATION (SM-8), never scanned: co-activation top-two only (<= 1
+    pair per co-activation event -- KPI K19(i) spawn invariant),
+    near-spawn, automatic split-child monitors, context tenure
+    runner-ups. Ancestor pairs route to the dissolution monitor.
+    ALPHA (SM-7): alpha_e per opened monitor per firing family, same-
+    family accounting only. EXECUTION (SM-11/SM-23): pair-level
+    crossing TRIGGERS only; full merge iff ALL exercised channels
+    SHARED and nothing outside exercised support; SHARED nonempty ->
+    hoist with DIVERGENT/OPEN/DEAD as overrides; all-OPEN fire arms
+    and defers. Early-hoist is PENDING and NOT implemented (SM-11).
+    SM-23 binds arbitration: keep-separate is not in the verdict set;
+    SHARED must pool; DIVERGENT must remain overrides; record freedom
+    covers OPEN/unexercised residue, DEAD routing, founding detail."""
+
+    def __init__(self, ontology: Ontology, hierarchy: Hierarchy,
+                 alpha_e: float = 1e-3) -> None: ...
+
+    def nominate(self, a_id: int, b_id: int, route: str, tier: str,
+                 tick: int) -> Optional[PairMonitor]: ...
+
+    def score_event(self, committed_id: int, channel: str, bucket: str,
+                    l_committed: float, l_counterpart_of: dict[int, float],
+                    l_fallback: float, encounter_id: int,
+                    tick: int) -> None:
+        """Feed one deduplicated evidence event of a committed instance
+        to every live monitor holding committed_id as a member.
+        l_counterpart_of[x] = x's live-committed cross-score of this
+        event (read-only). Differential increments are free on
+        co-activation events (matching computed both scores)."""
+        ...
+
+    def verdicts(self, tick: int) -> list["EventRecord"]:
+        """Collect crossings -> ConsolidationFired / ChallengeDied /
+        CrossFired events; route executions per Section 19."""
+        ...
+
+    def on_structure_moved(self, tier: str, old_id: int,
+                           new_id: Optional[int]) -> None:
+        """SM-14: monitor state follows aliases atomically or retires
+        (MEMBER_DEAD)."""
+        ...
+
+
+@dataclass
+class VirtualShadowState:
+    """The birth direction's virtual shadow (SMD 4.1): a structure
+    seeded EMPTY at commit and grown prequentially from the incumbent's
+    own deduplicated stream -- scratch state scoped to its monitor's
+    lifecycle (SM-6; retired/restarted with it). First occurrences
+    priced by the background law, then folded by ordinary sculpting."""
+
+    presence: dict[str, BetaCount] = field(default_factory=dict)
+    values: dict[str, NGSummary] = field(default_factory=dict)
+
+
+class TenureBirthMonitor:
+    """SM-15: the context-tier port of the identity monitor -- one per
+    tenure, spawned at tenure commit; null = incumbent Context FROZEN
+    at commit; challengers = rival contexts at ledger masses + the
+    VirtualShadowState + background. Wealth is a PURE LIKELIHOOD RATIO
+    (no betting form, no band; untouched by FILL-3). Firing routes to
+    re-arbitration whose verdict set INCLUDES BIRTH (amending
+    fire-only-reopens); the ContextRearbitration event carries the
+    verdict. SM-17 rollup: at tenure end, terminal wealth folds into a
+    per-context cross-tenure accumulator hedged by the reused novelty
+    mass, so gentle regimes accumulate to birth across tenures."""
+
+    def __init__(self, context_id: int, committed_view: Any,
+                 ledger_masses: dict[int, float],
+                 alpha_s0: float) -> None: ...
+
+    def update(self, event_key: tuple[str, str], null_ll: float,
+               alt_lls: dict[str, float]) -> None: ...
+
+    def fired(self, valence: float, v0: float) -> bool: ...
+
+    def terminal_wealth(self) -> float: ...
+
+
+# =========================================================================
+# 22. New event records (KPI W10; arch 3.1 extension). Structural
+#     events carry tier ("concept" | "context") -- analysis keys alias
+#     maps by (tier, id), never by bare id (the BUG-11 lesson).
+# =========================================================================
+
+
+@dataclass
+class HoistEvent(EventRecord):
+    """AMD 2.4 founding transaction executed (H_part win or certified
+    hoist). fired_by: record | monitor (FILL-2 routing evidence)."""
+
+    ev: ClassVar[str] = "hoist"
+    tier: str = "concept"
+    parent_id: int = 0
+    child_a: int = 0
+    child_b: int = 0
+    shared_channels: list[str] = field(default_factory=list)
+    override_channels: list[str] = field(default_factory=list)
+    s_sep: float = 0.0
+    s_pool: float = 0.0
+    s_part: float = 0.0
+    price: float = 0.0
+    fired_by: str = "record"
+
+
+@dataclass
+class DevolveEvent(EventRecord):
+    """AMD 7.1 channel pushed down (P_c < -eta_c)."""
+
+    ev: ClassVar[str] = "devolve"
+    tier: str = "concept"
+    parent_id: int = 0
+    channel: str = ""
+    receiving_children: list[int] = field(default_factory=list)
+
+
+@dataclass
+class ChannelHoisted(EventRecord):
+    """AMD 7.1 re-hoist of one channel (P_c > +eta_c), with override
+    founding by replay for children clearing the 4.4 band (the hair
+    example; KPI K13)."""
+
+    ev: ClassVar[str] = "channel_hoisted"
+    tier: str = "concept"
+    parent_id: int = 0
+    channel: str = ""
+    p_c: float = 0.0
+    eta_c: float = 0.0
+    overrides_founded: list[int] = field(default_factory=list)
+
+
+@dataclass
+class AdoptionEvent(EventRecord):
+    """AMD 5.3 adoption (four-way argmax, S_adopt wins)."""
+
+    ev: ClassVar[str] = "adoption"
+    tier: str = "concept"
+    parent_id: int = 0
+    child_id: int = 0
+    s_adopt: float = 0.0
+    s_sep: float = 0.0
+
+
+@dataclass
+class EvictionEvent(EventRecord):
+    """AMD 5.3 eviction to root (M_i < -eta_evict)."""
+
+    ev: ClassVar[str] = "eviction"
+    tier: str = "concept"
+    parent_id: int = 0
+    child_id: int = 0
+    m_i: float = 0.0
+    eta_evict: float = 0.0
+
+
+@dataclass
+class DissolutionEvent(EventRecord):
+    """AMD 6 dissolution, monitor-certified (FILL-2). alias child ->
+    parent (KPI 2.4 alias discipline)."""
+
+    ev: ClassVar[str] = "dissolution"
+    tier: str = "concept"
+    parent_id: int = 0
+    child_id: int = 0
+    certificate_pair: tuple[int, int] = (0, 0)
+
+
+@dataclass
+class OverrideBorn(EventRecord):
+    """AMD 4.4 override birth (W_over > +eta_c); replay-founded."""
+
+    ev: ClassVar[str] = "override_born"
+    tier: str = "concept"
+    child_id: int = 0
+    channel: str = ""
+    w_over: float = 0.0
+    eta_c: float = 0.0
+
+
+@dataclass
+class OverrideRetired(EventRecord):
+    """AMD 4.4 override retirement (post-birth W_over < -eta_c);
+    triggers a dissolution-monitor evaluation (AMD 6)."""
+
+    ev: ClassVar[str] = "override_retired"
+    tier: str = "concept"
+    child_id: int = 0
+    channel: str = ""
+    w_over: float = 0.0
+
+
+@dataclass
+class FreshChildBorn(EventRecord):
+    """AMD 5.2 encounter-close fresh-child birth (KPI K1, K6, K25)."""
+
+    ev: ClassVar[str] = "fresh_child_born"
+    tier: str = "concept"
+    parent_id: int = 0
+    child_id: int = 0
+    chain_id: int = 0
+    shadow_score: float = 0.0
+    log_p_new_parent: float = 0.0
+    overrides_at_birth: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PairNominated(EventRecord):
+    """SMD 2.9 nomination (KPI K19(i) spawn invariant audits this
+    stream: <= 1 pair per co-activation event)."""
+
+    ev: ClassVar[str] = "pair_nominated"
+    tier: str = "concept"
+    a_id: int = 0
+    b_id: int = 0
+    route: str = "coactivation"
+    reopen_count: int = 0
+    dissolution_monitor: bool = False
+
+
+@dataclass
+class PairChannelCertified(EventRecord):
+    """SMD 2.8 per-channel certificate transition OPEN -> SHARED /
+    DIVERGENT / DEAD (KPI K17 confusion matrix input)."""
+
+    ev: ClassVar[str] = "pair_channel_certified"
+    tier: str = "concept"
+    a_id: int = 0
+    b_id: int = 0
+    channel: str = ""
+    state: str = "SHARED"
+    band: float = 0.0
+    n_events_a: int = 0
+    n_events_b: int = 0
+
+
+@dataclass
+class ConsolidationFired(EventRecord):
+    """SMD 2.4 pair-level consolidation trigger crossing. executed
+    shape may be deferred (SM-11 all-OPEN arm)."""
+
+    ev: ClassVar[str] = "consolidation_fired"
+    tier: str = "concept"
+    a_id: int = 0
+    b_id: int = 0
+    shape: str = "deferred"  # full_merge | hoist | deferred
+    min_wealth_a: float = 0.0
+    min_wealth_b: float = 0.0
+    starved: bool = False  # SM-22 reversible-only path
+
+
+@dataclass
+class ChallengeDied(EventRecord):
+    """SMD 2.4 mutual distinctness certified; monitor closes."""
+
+    ev: ClassVar[str] = "challenge_died"
+    tier: str = "concept"
+    a_id: int = 0
+    b_id: int = 0
+    d_plus_a: float = 0.0
+    d_minus_b: float = 0.0
+    divergent_channels: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PairMonitorClosed(EventRecord):
+    """SM-13 lifecycle closure, every route (KPI K19 monitor-population
+    accounting)."""
+
+    ev: ClassVar[str] = "pair_monitor_closed"
+    tier: str = "concept"
+    a_id: int = 0
+    b_id: int = 0
+    reason: str = "consolidated"  # consolidated | challenge_dead |
+                                  # cross_fired | member_dead | retired
+    n_events_a: int = 0
+    n_events_b: int = 0
+
+
+@dataclass
+class ContextBirthByMonitor(EventRecord):
+    """SM-15 birth branch of the tenure monitor's re-arbitration (KPI
+    K26): the night-context route. Distinct from ContextAcquired
+    (flat-argmax zero-overlap birth, retained per SMD 6.1 rule 3)."""
+
+    ev: ClassVar[str] = "context_birth_by_monitor"
+    context_id: int = 0
+    incumbent_id: int = 0
+    terminal_wealth: float = 0.0
+    boundary: float = 0.0
+    via_rollup: bool = False  # SM-17 cross-tenure accumulation
+
+
+ABSTRACTION_EVENT_TYPES: tuple[type, ...] = (
+    HoistEvent, DevolveEvent, ChannelHoisted, AdoptionEvent,
+    EvictionEvent, DissolutionEvent, OverrideBorn, OverrideRetired,
+    FreshChildBorn, PairNominated, PairChannelCertified,
+    ConsolidationFired, ChallengeDied, PairMonitorClosed,
+    ContextBirthByMonitor,
+)
+
+ALL_EVENT_TYPES = ALL_EVENT_TYPES + ABSTRACTION_EVENT_TYPES
+
+
+# =========================================================================
+# 23. Sidecar schemas (KPI Section 7; harness-side ONLY -- written by
+#     harness.py/gyms from ground truth; the learner never sees them.
+#     Owner: IMPL-5. Each serializes as one JSONL line per record.)
+# =========================================================================
+
+
+@dataclass
+class NoveltyLogEntry:
+    """KPI W1 world-novelty log. novelty_class per charter F-3:
+    new-kind | new-individual-of-known-kind | duplicate-respawn."""
+
+    tick: int
+    object_id: str
+    kind: str
+    novelty_class: str
+    replaced_id: Optional[str] = None
+
+
+@dataclass
+class TruthSidecarRecord:
+    """KPI W1 per-tick truth sidecar (truth_sidecar.jsonl): situation
+    type + INSTANCE id (W5), generative regime class, encounter/tenure
+    boundary marks (G7 audits read these), novelty entries, per-token
+    kind lineage chain (token object_id -> kind -> super-kind, aligned
+    with truth.jsonl idx order)."""
+
+    tick: int
+    situation_type: str = ""
+    situation_instance: str = ""
+    regime_class: str = ""
+    tenure_boundary: bool = False
+    encounter_ends: list[str] = field(default_factory=list)  # object ids
+    novelty: list[NoveltyLogEntry] = field(default_factory=list)
+    token_kind_lineage: list[list[str]] = field(default_factory=list)
+
+
+@dataclass
+class HierarchyLevelTemplate:
+    """KPI W2: one level of the generative hierarchy. Channels shared
+    at this level vs divergent below it, with separations in noise
+    units (sigma_f), derived from the generative trait specs."""
+
+    level_name: str  # e.g. "kind", "super_kind"
+    members: list[str] = field(default_factory=list)  # kind/sublabel ids
+    shared_channels: dict[str, float] = field(default_factory=dict)
+    divergent_channels: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class HierarchySidecar:
+    """KPI W2 hierarchy sidecar (hierarchy_truth.json, once per run):
+    the world's true level structure (individual -> kind -> super-kind
+    where present) with per-level channel templates. Serves K7, K10
+    depth, K12, K17, K20."""
+
+    levels: list[HierarchyLevelTemplate] = field(default_factory=list)
+    kind_of: dict[str, str] = field(default_factory=dict)  # child -> parent
+
+
+@dataclass
+class DuplicateEventRecord:
+    """KPI W3 true-duplicate event sidecar (duplicates.jsonl): typed
+    log of duplicate-creating events. kind_of_event: fuzzit-respawn |
+    lineage-succession | scheduled-re-encounter | tier2-recurrence."""
+
+    tick: int
+    kind_of_event: str
+    object_ids: list[str] = field(default_factory=list)
+    prior_id: Optional[str] = None
+
+
+@dataclass
+class RegimeSidecarRecord:
+    """KPI W4 regime sidecar (regime.jsonl, per tick): generative
+    regime class, schedule parameters, per-channel modulation
+    magnitudes in noise units, visibility_class (in-theory-visible =
+    carried by relations/transforms; scene-only = invisible under
+    FILL-9's theory-as-written channel roster -- K18(iii)/K26 judge
+    in-theory-visible regimes only), phase-independent control kinds,
+    wall-size variant id."""
+
+    tick: int
+    regime_class: str
+    schedule_params: dict[str, float] = field(default_factory=dict)
+    channel_modulation_sigma: dict[str, float] = field(default_factory=dict)
+    visibility_class: str = "in-theory-visible"
+    control_kinds: list[str] = field(default_factory=list)
+    wall_variant: str = ""
+
+
+@dataclass
+class PairOracleRecord:
+    """KPI W8 pair oracle (pair_oracle.json, per run): generative pair
+    classification for K15/K16/K17. pair_class: SAME-OBJECT |
+    SAME-KIND-DISTINCT-above-band | SAME-KIND-DISTINCT-sub-band |
+    UNRELATED; divergent_channels flags per-object divergent-channel
+    existence (vacuousness = empty)."""
+
+    a_object: str
+    b_object: str
+    pair_class: str
+    divergent_channels: list[str] = field(default_factory=list)
+
+
+# =========================================================================
+# 24. Encounter boundary (FILL-1) -- the binding prerequisite (SMD 2.7 /
+#     SM-9: the consolidation guarantee is CONDITIONAL on encounters
+#     ending; AMD 9.2 item 2 / DECISION 27).
+# =========================================================================
+
+# CONCEPT TIER: an encounter is the life of one track (chain). It ENDS
+# when the track dies (unbound > G = 1 consecutive snapshots, IC-18) or
+# at episode close (committed-context change, IC-1), whichever first.
+# Every monitor dedup set (identity, pair, W_over) re-arms at that
+# boundary; encounter-close machinery (AMD 5.2 arbitration, M_i
+# evaluation, journal commit) runs there.
+# CONTEXT TIER: a tenure ends exactly when the committed context
+# changes (AMD 10.5). A context-monitor fire that re-elects the SAME
+# incumbent does NOT close the tenure (the smaller reading of AMD
+# DECISION 27; FILL-1 records both choices).

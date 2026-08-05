@@ -4,6 +4,22 @@
 Public surface (binding contract): IdentityMonitor, rearbitrate,
 ConceptRollup. Everything else is a private helper.
 
+IMPL-3 extensions (additive; the spec-6 identity monitors are intact
+and the default path is unchanged -- twin-proof safe):
+  (a) FILL-4 / SM-24(a) BAND-SHARE: challenges against consolidation-
+      born structures (those carrying a ConsolidationCertificate) run
+      the banded D_plus BETTING e-process (shadow_monitors.BettingWealth
+      with the certificate's FROZEN per-channel terminal band as the
+      required margin) IN PLACE OF the pure-LR challenger wealth --
+      never a margin subtracted inside a pure likelihood ratio (Jensen;
+      SMD 2.9/SM-24). Enabled by passing terminal_bands (the FILL-4
+      certificate lookup) to IdentityMonitor; None = pure LR as today.
+  (b) AMD 4.5 / DECISION 14 attribution helper attribute_resolution():
+      disconfirmation of an INHERITED prediction feeds W_over (IMPL-1);
+      disconfirmation of an OVERRIDE (own structure) feeds the identity
+      monitor; fallback-rung resolutions feed neither. The learner
+      (IMPL-4) computes the split and dispatches on this rule.
+
 Sibling learner modules (edges.py) are imported LAZILY inside functions
 so that `import src.monitors` succeeds during the parallel staged build;
 at runtime the canonical edges.py implementations are used for all
@@ -60,7 +76,18 @@ class IdentityMonitor:
     """
 
     def __init__(self, chain_id: int, concept_id: int, alpha_s0: float,
-                 committed_view: Any, ledger_masses: dict[int, float]) -> None:
+                 committed_view: Any, ledger_masses: dict[int, float],
+                 terminal_bands: "Optional[dict[str, float]]" = None) -> None:
+        # FILL-4 band-share (additive, default None = unchanged): the
+        # committed structure's ConsolidationCertificate terminal
+        # per-channel bands, frozen constants. Channels the certificate
+        # never exercised carry band 0 (the betting form with no
+        # margin).
+        self.terminal_bands = terminal_bands
+        self.banded_wealth: Any = None
+        if terminal_bands is not None:
+            from .shadow_monitors import BettingWealth  # lazy sibling
+            self.banded_wealth = BettingWealth()
         self.chain_id = chain_id
         self.concept_id = concept_id
         self.alpha_s0 = alpha_s0
@@ -106,7 +133,14 @@ class IdentityMonitor:
                 continue
             mass = self.ledger_masses.get(int(key), 0.0)
             num += mass * math.exp(r)
-        self.W += math.log(num) - math.log(self.z_mix) - null_ll
+        increment = math.log(num) - math.log(self.z_mix) - null_ll
+        self.W += increment
+        if self.banded_wealth is not None:
+            # FILL-4: bet the SAME challenger increment against the
+            # channel's frozen terminal band (the D_plus form of SMD
+            # 2.4 with the inherited band, SM-24(a)).
+            band = self.terminal_bands.get(event_key[1], 0.0)
+            self.banded_wealth.bet(increment - band)
         self.n_events += 1
         for key, r in alt_lls.items():
             self.component_wealth[key] = (
@@ -127,12 +161,19 @@ class IdentityMonitor:
                    - math.log(1.0 + abs(valence) / v0))
 
     def fired(self, valence: float, v0: float) -> bool:
+        if self.banded_wealth is not None:
+            # FILL-4: on certificate-carrying structures the banded
+            # betting wealth IS the challenger wealth; the pure-LR W
+            # remains observable state but never fires (SM-24(a) scope).
+            w = self.banded_wealth.log_wealth
+        else:
+            w = self.W
         b = self.boundary(valence, v0)
         if b <= 0.0:
             # Clamp endpoint (spec 6.2): fires on the first POSITIVE
             # increment, not on the starting wealth of 0 (MM-3).
-            return self.W > 0.0
-        return self.W >= b
+            return w > 0.0
+        return w >= b
 
     def terminal_wealth(self) -> float:
         """W_end: wealth after the last resolved evidence event; no
@@ -143,6 +184,26 @@ class IdentityMonitor:
         """Channels whose net shadow-vs-null sign over the encounter's
         deduplicated events favors the shadow (spec 6.3; MM-4)."""
         return [c for c, s in sorted(self._shadow_signs.items()) if s > 0]
+
+
+def attribute_resolution(provenance: str) -> str:
+    """AMD 4.5 / DECISION 14 attribution rule under inheritance: one
+    failure feeds exactly one accumulator. Returns
+      "w_over"   -- the prediction came from an INHERITED channel
+                    (provenance "inherited"): evidence about PLACEMENT,
+                    feeds W_over(child, channel) via IMPL-1;
+      "identity" -- the child's OWN edge/transform predicted
+                    (provenance "own"): feeds the ruling-#13 identity
+                    monitor exactly as today;
+      "none"     -- fallback-ladder rungs (provenance "fallback"): no
+                    committed structure testified, neither accumulator.
+    The learner (IMPL-4) reads PredictedChannel.provenance and
+    dispatches on this rule."""
+    if provenance == "inherited":
+        return "w_over"
+    if provenance == "own":
+        return "identity"
+    return "none"
 
 
 # =========================================================================

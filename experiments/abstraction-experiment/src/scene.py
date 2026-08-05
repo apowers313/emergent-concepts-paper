@@ -301,3 +301,19 @@ class SceneLayer:
         IC-1); their instance-end handling (prediction expiry, terminal
         wealth, journal) is the learner's duty per IC-18."""
         return [t for t in tracks if t.unbound_snapshots > self._track_gap]
+
+    # -- FILL-1: the concept-tier encounter boundary -------------------
+
+    def encounter_ends(self, tracks: list[Track],
+                       episode_closed: bool) -> list[Track]:
+        """FILL-1 (interfaces Section 24): an encounter is the life of
+        one track; it ENDS at track death (unbound > G) or at episode
+        close (committed-context change / IC-1 valve), whichever first.
+        Returns the tracks whose encounters end NOW so the tick loop
+        can run encounter-close machinery (AMD 5.2 arbitration, dedup
+        re-arm, M_i / W_over evaluation) exactly once per boundary. On
+        an episode close EVERY live track's encounter closes (surviving
+        tracks then begin a fresh encounter)."""
+        if episode_closed:
+            return list(tracks)
+        return self.dead_tracks(tracks)
