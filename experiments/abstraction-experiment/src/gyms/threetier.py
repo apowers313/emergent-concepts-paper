@@ -107,6 +107,18 @@ _DEFAULTS: dict = {
     "orbit_turn": 0.14,         # |dphi|/tick; sign = kind (guard case)
     "walker_speed": 0.030,      # exact shared walker chord step length
     "walker_radius": 0.10,      # walker loop radius (excursion bound)
+    # HARD-VARIANT knobs (threetier_hard.py; REM-9 / wave-1 D-8). All
+    # 0.0 in the base world and the wall variants: on the zero path NO
+    # policy-RNG draw is made, so base runs are byte-identical to the
+    # pre-knob module. Amplitudes are i.i.d. per-tick GENERATIVE
+    # variation (world physics beyond declared sensor noise, the GC
+    # trait-jitter pattern) -- the generative LAW stays stationary, so
+    # K21 churn attribution is unaffected (unlike the rejected
+    # spring-meander design's persistent unlogged flips).
+    "flicker_hue": 0.0,         # per-tick hue jitter sd around the kind mean
+    "flicker_size": 0.0,        # per-tick size jitter sd around the indiv mean
+    "turn_jitter": 0.0,         # per-tick orbiter dphi jitter sd (rad)
+    "stride_jitter": 0.0,       # per-tick walker stride jitter sd
 }
 
 # Per-token channels: (lo, hi, sigma_f); quantization_step None for all
@@ -173,7 +185,8 @@ class _Obj:
     __slots__ = ("oid", "kind", "super_kind", "x", "y", "ax", "ay",
                  "hue", "size", "shape", "mover",
                  "phi", "turn", "speed",        # exact-circle movers
-                 "prev_x", "prev_y", "h_now", "curl_true")
+                 "prev_x", "prev_y", "h_now", "curl_true",
+                 "hue_now", "size_now")         # flickered instantaneous
 
     def __init__(self, oid: str, kind: str,
                  anchor: tuple[float, float], size: float) -> None:
@@ -192,6 +205,8 @@ class _Obj:
         self.prev_x, self.prev_y = anchor
         self.h_now = 0.0
         self.curl_true = 0.0
+        self.hue_now = self.hue        # == hue unless flicker_hue > 0
+        self.size_now = self.size      # == size unless flicker_size > 0
 
 
 class ThreeTierGym:
@@ -312,6 +327,7 @@ class ThreeTierGym:
         new.prev_x, new.prev_y = old.prev_x, old.prev_y
         new.phi, new.turn, new.speed = old.phi, old.turn, old.speed
         new.h_now, new.curl_true = old.h_now, old.curl_true
+        new.hue_now, new.size_now = old.hue_now, old.size_now
         self._objs[new.oid] = new
         idx = self._order.index(old_oid)
         self._order[idx] = new.oid
@@ -340,23 +356,46 @@ class ThreeTierGym:
             events.append(WorldEvent(name="BREEZE_END"))
 
         boost = self.breeze_boost(self._tick)
+        fl_h = self.cfg["flicker_hue"]
+        fl_s = self.cfg["flicker_size"]
+        t_j = self.cfg["turn_jitter"]
+        s_j = self.cfg["stride_jitter"]
         for o in self._objs.values():
             o.prev_x, o.prev_y = o.x, o.y
+            # HARD variant only (amplitudes 0.0 in base + wall
+            # variants; no draw on the zero path): i.i.d. per-tick
+            # generative flicker around the exact trait means. The
+            # flickered value IS the tick's true value (true_state
+            # reports it); observation adds sensor noise on top.
+            if fl_h > 0.0:
+                lo, hi, _ = _CHANNELS["hue"]
+                o.hue_now = float(np.clip(
+                    o.hue + self._rng_policy.normal(0.0, fl_h), lo, hi))
+            if fl_s > 0.0:
+                lo, hi, _ = _CHANNELS["size"]
+                o.size_now = float(np.clip(
+                    o.size + self._rng_policy.normal(0.0, fl_s), lo, hi))
             if not o.mover:
                 continue
-            # Exact circle: phase advances by the exact turn (no policy
-            # jitter -- observed curl variability is the declared sensor
-            # noise, the worked 3.5-sigma case). Walkers in breeze
+            # Exact circle: phase advances by the exact turn (base: no
+            # policy jitter -- observed curl variability is the declared
+            # sensor noise, the worked 3.5-sigma case; HARD adds i.i.d.
+            # turn/stride jitter, stationary law). Walkers in breeze
             # advance by the boosted chord (stride 0.030 -> 0.030 +
             # boost, the shared regime signature, W4).
             if o.super_kind == "orbiter":
                 r = self.cfg["orbit_radius"]
                 dphi = o.turn
+                if t_j > 0.0:
+                    dphi += float(self._rng_policy.normal(0.0, t_j))
             else:
                 r = self.cfg["walker_radius"]
                 sign = 1.0 if o.turn > 0.0 else -1.0
-                dphi = sign * 2.0 * math.asin(
-                    (o.speed + boost) / (2.0 * r))
+                stride = o.speed + boost
+                if s_j > 0.0:
+                    stride = max(0.0, stride + float(
+                        self._rng_policy.normal(0.0, s_j)))
+                dphi = sign * 2.0 * math.asin(stride / (2.0 * r))
             o.phi = _wrap(o.phi + dphi)
             o.x = o.ax + r * math.cos(o.phi)
             o.y = o.ay + r * math.sin(o.phi)
@@ -388,9 +427,9 @@ class ThreeTierGym:
             for ch in _CHANNEL_ORDER:
                 lo, hi, noise = _CHANNELS[ch]
                 if ch == "hue":
-                    true = o.hue
+                    true = o.hue_now
                 elif ch == "size":
-                    true = o.size
+                    true = o.size_now
                 elif ch == "shape":
                     true = o.shape
                 elif ch == "speed":
@@ -442,7 +481,8 @@ class ThreeTierGym:
         # Noiseless truth for ALL live individuals (I2 audit).
         true_state: dict[str, dict[str, float]] = {}
         for o in self._objs.values():
-            entry = {"hue": o.hue, "size": o.size, "shape": o.shape,
+            entry = {"hue": o.hue_now, "size": o.size_now,
+                     "shape": o.shape,
                      "speed": math.hypot(o.x - o.prev_x, o.y - o.prev_y)}
             if o.mover:
                 entry["hx"] = math.cos(o.h_now)

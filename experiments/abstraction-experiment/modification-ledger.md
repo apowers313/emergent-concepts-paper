@@ -1033,3 +1033,54 @@ FILL-31 K6 population and A5(d) realization -- analysis-side
   HOW IT WORKS: kpi.k6_kind_landing population filter and clause
     (iv).
   STATUS: implemented
+
+--------------------------------------------------------------------------
+Entries below appended by the WAVE-1 REMEDIATION round (2026-08-05),
+remediating audits/wave1-evaluation.md REM-1..REM-9. Numbering
+continues the single global sequence.
+
+FILL-32 threetier-hard prediction-power gym variant + variant-aware
+hierarchy truth (REM-9 / wave-1 D-8; gym design within ground-truth
+honesty, charter 1.4 power remedy)
+  MOTIVATION: D-8 -- on base threetier both learner arms sit at a
+    ~98.6% prediction-confirm ceiling, so K24(i)/K25(i) found 0-3
+    untied pairs per run and the discriminative prediction clauses
+    cannot bite; K25's richer supply (OW, GC) was cost-truncated.
+    Charter 1.4 prescribes harder worlds / more cases, never relaxed
+    clauses.
+  WHY IT SHOULD WORK: adding i.i.d. per-tick GENERATIVE variation
+    (world physics beyond declared sensor noise, the GC trait-jitter
+    pattern FILL-10 already prices via its jitter terms) pulls confirm
+    off the ceiling for any predictor that has not converged to the
+    generative mean, while a kind-level mean-holder keeps confirming:
+    expected non-confirm on a flickered channel rises 0.046 -> 0.371
+    (converged mean-holder) vs 0.527 (persistence-style carry), so
+    ~0.5 of paired case-channels become untied instead of ~0. Halving
+    molt_period doubles the transfer/duplicate case supply. Ground
+    truth is UNCHANGED IN STRUCTURE (same 3x2x2 hierarchy, same
+    shared/divergent classification at every level -- all jitter-
+    charged separations stay >= 1 noise unit; guard pair stays above
+    the converged band at E[d]=4.90 vs band 2.50; kind-level foundings
+    stay affordable at +4.1 net nats vs the 3-nat price), and the
+    variation is i.i.d. around fixed means so the generative law stays
+    stationary (K21 churn attribution unaffected -- categorically
+    unlike the rejected spring-meander nonstationarity).
+  HOW IT WORKS: src/gyms/threetier.py gains four zero-default world
+    constants (flicker_hue, flicker_size, turn_jitter, stride_jitter;
+    NO policy-RNG draw on the zero path, so base + wall variants are
+    unchanged); src/gyms/threetier_hard.py registers gym name
+    threetier-hard with HARD_OVERRIDES = flicker 2 x sigma_f on
+    hue/size, turn_jitter 0.5 x sigma_f(curl), stride_jitter
+    1 x sigma_f(speed), molt_period 750 -- every amplitude a small
+    documented multiple of a declared world constant (no tuned
+    thresholds); sidecars.py _hierarchy_threetier is parameterized by
+    the variant overrides and _HIERARCHY_BUILDERS_FULL routes
+    threetier-hard to jitter-charged FILL-10 separations (wall
+    variants stay on the base builder: breeze_scale touches no
+    template). Expected effect sizes are re-derived from the world
+    constants in the threetier_hard self-test and recorded in
+    proposals/gym-hierarchy.md Section 2b.
+  STATUS: implemented (self-tests: threetier, threetier_hard,
+    sidecars all pass; confirmation run in the FILL entry's citing
+    wave notes -- see waves/wall-model-r5.md and the REM-9
+    confirmation probe)

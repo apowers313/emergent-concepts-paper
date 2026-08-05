@@ -116,6 +116,24 @@ class _Terminated(Exception):
         self.signum = signum
 
 
+class _WallCapReached(Exception):
+    """REM-8(a)/REM-5(c) wave-1 CV-4 fix: the wave-1 external pace-cap
+    poller died and three runs overran their 3 h cap by 2 h 16 m. The
+    harness now enforces its OWN wall cap (--max-wall-seconds): the run
+    loop checks elapsed wall time once per tick and truncates through
+    the same clean-dump path as a SIGTERM (ontology.json, sidecars,
+    trace, timing all flushed), so self-truncation cannot outlive the
+    run process. Overrun is bounded by one tick's duration. Exit code
+    143 (= 128 + SIGTERM) is kept so existing truncation tooling
+    recognizes the run as truncated; TRUNCATION-NOTE.md and the
+    ontology's harness_wall_cap_seconds field distinguish self-cap
+    from an external kill."""
+
+    def __init__(self, elapsed: float) -> None:
+        super().__init__(elapsed)
+        self.elapsed = elapsed
+
+
 # =========================================================================
 # Serialization (arch 3.1: dataclasses.asdict + the ev tag; the
 # MergeEvent field lam is serialized as "lambda" per interfaces Section 4)
@@ -245,7 +263,8 @@ class StubLearner:
 
 
 def run_experiment(gym: Gym, config: RunConfig, run_dir: str,
-                   trace: bool = False) -> None:
+                   trace: bool = False,
+                   max_wall_seconds: Optional[float] = None) -> None:
     """Build the real learner and run (interfaces run_experiment).
     src.learner is imported lazily so the harness module itself imports
     before the learner module exists (staged build, arch Section 5)."""
@@ -253,11 +272,13 @@ def run_experiment(gym: Gym, config: RunConfig, run_dir: str,
 
     learner = Learner(gym.extractor_registry(), gym.relation_registry(),
                       config.learner)
-    _run_loop(gym, learner, config, run_dir, trace=trace)
+    _run_loop(gym, learner, config, run_dir, trace=trace,
+              max_wall_seconds=max_wall_seconds)
 
 
 def _run_loop(gym: Gym, learner: Any, config: RunConfig,
-              run_dir: str, trace: bool = False) -> None:
+              run_dir: str, trace: bool = False,
+              max_wall_seconds: Optional[float] = None) -> None:
     """The shared loop: any object with the Learner surface (tick,
     dump_ontology) can drive it (StubLearner for stage 0)."""
     os.makedirs(run_dir, exist_ok=True)
@@ -321,10 +342,20 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
             pass  # not the main thread; keep default delivery
 
     truncated_signum: Optional[int] = None
+    wall_cap_elapsed: Optional[float] = None
+    loop_start = time.time()
     try:
         with open(events_path, "w") as ef, open(truth_path, "w") as tf, \
                 open(timing_path, "w") as gf:
             for _ in range(config.ticks):
+                # In-harness pace enforcement (CV-4 / REM-5(c)): the
+                # check runs BEFORE the tick, so the cap can overrun by
+                # at most one tick's wall time; the dump path below is
+                # the SIGTERM-clean one.
+                if max_wall_seconds is not None:
+                    elapsed = time.time() - loop_start
+                    if elapsed >= max_wall_seconds:
+                        raise _WallCapReached(elapsed)
                 learner_scene, truth_toks = strip_and_shuffle(scene, rng)
                 out = learner.tick(learner_scene)
                 for ev in out.events:
@@ -371,6 +402,9 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
                     _fill_true_next(pending, scene.true_state)) + "\n")
     except _Terminated as term:
         truncated_signum = term.signum
+    except _WallCapReached as cap:
+        truncated_signum = signal.SIGTERM  # SIGTERM-clean dump path
+        wall_cap_elapsed = cap.elapsed
     finally:
         for sig, handler in prev_handlers.items():
             signal.signal(sig, handler)
@@ -382,8 +416,26 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
     ontology = learner.dump_ontology()
     if truncated_signum is not None:
         ontology["harness_truncated_at_tick"] = done
+    if wall_cap_elapsed is not None:
+        ontology["harness_wall_cap_seconds"] = max_wall_seconds
+        ontology["harness_wall_elapsed_seconds"] = round(
+            wall_cap_elapsed, 3)
     with open(os.path.join(run_dir, "ontology.json"), "w") as f:
         json.dump(ontology, f, indent=2)
+    if wall_cap_elapsed is not None:
+        note = ("TRUNCATION-NOTE: run self-truncated at its wall cap "
+                "(REM-5(c)/CV-4 in-harness pace enforcement).\n"
+                "cap_seconds: {}\nelapsed_seconds: {}\n"
+                "truncated_at_tick: {}\nconfigured_ticks: {}\n"
+                "ontology.json, sidecars, timing.jsonl flushed "
+                "(SIGTERM-clean dump path).\n".format(
+                    max_wall_seconds, round(wall_cap_elapsed, 3), done,
+                    config.ticks))
+        with open(os.path.join(run_dir, "TRUNCATION-NOTE.md"), "w") as f:
+            f.write(note)
+        print("run reached wall cap {} s at tick {}; ontology.json "
+              "dumped to {}".format(max_wall_seconds, done, run_dir))
+        raise SystemExit(128 + signal.SIGTERM)
     if truncated_signum is not None:
         print("run interrupted by signal {} at tick {}; ontology.json "
               "dumped to {}".format(truncated_signum, done, run_dir))
@@ -432,6 +484,15 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "branch disabled (the carried gym-"
                              "experiment learner; the K19/K23-K25 "
                              "baseline)")
+    parser.add_argument("--max-wall-seconds", type=float, default=None,
+                        help="in-harness wall-clock cap (REM-5(c), "
+                             "wave-1 CV-4): the run loop checks elapsed "
+                             "time each tick and self-truncates through "
+                             "the SIGTERM-clean dump path (ontology/"
+                             "sidecars/timing flushed, TRUNCATION-"
+                             "NOTE.md written, exit 143). Replaces the "
+                             "external pace-cap poller as the "
+                             "enforcement mechanism; default: no cap.")
     parser.add_argument("--dedup", default="per-bucket",
                         choices=["per-bucket", "strict"],
                         help="spec 6.1 R4(b) behavioral-dedup reading "
@@ -461,9 +522,11 @@ def main(argv: Optional[list[str]] = None) -> str:
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),
                               gym.relation_registry(), config.learner)
-        _run_loop(gym, learner, config, run_dir, trace=args.trace)
+        _run_loop(gym, learner, config, run_dir, trace=args.trace,
+                  max_wall_seconds=args.max_wall_seconds)
     else:
-        run_experiment(gym, config, run_dir, trace=args.trace)
+        run_experiment(gym, config, run_dir, trace=args.trace,
+                       max_wall_seconds=args.max_wall_seconds)
     print(run_dir)
     return run_dir
 

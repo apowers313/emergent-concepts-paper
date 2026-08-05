@@ -8,6 +8,10 @@ world), src/gyms/threetier_wallhalf.py / threetier_walldouble.py (the
 W4 wall-size variants). Sidecar schemas are interfaces.py Section 23;
 derivation conventions are ledgered as FILL-10.
 
+AMENDED 2026-08-05 (wave-1 remediation REM-9): Section 2b adds the
+threetier-hard prediction-power variant (src/gyms/threetier_hard.py,
+ledger FILL-32).
+
 --------------------------------------------------------------------------
 ## 1. What the existing gyms truly generate (W2a)
 --------------------------------------------------------------------------
@@ -112,12 +116,73 @@ declared in _DEFAULTS/_CHANNELS/_KINDS and readable by auditors from
 config.json (registries) and this record. None enters the learner.
 
 --------------------------------------------------------------------------
+## 2b. ThreeTier-HARD -- the prediction-power variant (REM-9, 2026-08-05)
+--------------------------------------------------------------------------
+
+MOTIVATION (audits/wave1-evaluation.md D-8 / REM-9): base threetier is
+too easy at the prediction grain -- both the as-written learner and its
+B-FLAT twin sit at a ~98.6% confirm ceiling, so K24(i)/K25(i) found
+0-3 untied pairs per run. Charter 1.4's remedy is harder worlds / more
+cases, never relaxed clauses. threetier-hard is registered as ITS OWN
+GYM NAME (--gym threetier-hard) with GROUND TRUTH UNCHANGED IN
+STRUCTURE: same 12 individuals, same 3x2x2 hierarchy, same
+shared/divergent channel CLASSIFICATION at every level, same
+molt/rotation/breeze schedules and regime visibility. Only within-law
+variation is added -- i.i.d. per-tick, means fixed, so the generative
+LAW stays stationary and K21 churn attribution is untouched (unlike
+the rejected spring-meander design's persistent unlogged flips).
+
+World-constant overrides (src/gyms/threetier_hard.py HARD_OVERRIDES;
+each amplitude a small documented multiple of a declared constant,
+never a learner knob):
+
+  flicker_hue  = 2 x sigma_f(hue)  = 0.04   appearance noise floor
+  flicker_size = 2 x sigma_f(size) = 0.04   (GC trait-jitter pattern)
+  turn_jitter  = 0.5 x sigma_f(curl) = 0.04 rad/tick, orbiters
+  stride_jitter = 1 x sigma_f(speed) = 0.002, walkers
+  molt_period  = 750 (base 1500): doubled duplicate/transfer supply
+
+EXPECTED EFFECT SIZES from the constants (re-derived in the module
+self-test; shape deliberately untouched as the super-kind anchor):
+
+  effective per-observation sd (sigma_f units): hue/size 2.24,
+    curl(orb) 1.12, curl(walker) 1.03, speed(walker) 1.41,
+    speed(orb) 1.56, shape 1.00.
+  ceiling pull (illustrative 2-sigma confirm rule, flickered channel):
+    converged mean-holder non-confirm 0.371 vs 0.046 base (~8x);
+    persistence-style carry 0.527; expected untied fraction per paired
+    case-channel ~0.51 (vs ~0 measured at the wave-1 ceiling). Cold
+    nodes converge their bands against 2.24 sigma_f real variation, so
+    the early-n window where inherited structure can win is widened --
+    exactly where K25 scores.
+  template separations (FILL-10, jitter-charged; sidecars.py derives
+    them variant-aware): size individual 6.0 -> 2.68; hue sibling
+    kinds 10 -> 4.47 (standers 5 -> 2.24); orbiter curl guard
+    3.5 -> 3.13; walker individual curl 7.5 -> 7.27; root shape 15
+    unchanged; root speed min 4.18 -> ~3.2. Every divergent channel
+    stays >= 1 noise unit: no classification flips.
+  guard pair at effective curl scale 0.0894: E[d] = +4.90 nats/event,
+    sd[d] = 3.13, converged band 2.50 -- still must-not-merge (K15).
+  founding grain (draft 2.3 at effective scales): kind-level foundings
+    keep >= +4.1 net nats vs the 3-nat illustrative node price
+    (same-kind hoists stay affordable); super-kind foundings tighten
+    to +3.00 (orbiter), +3.10 (walker), +3.44 (stander) -- at or above
+    the price, orbiter marginal by design.
+  regime wall: base 4 sigma_f boost = 2.83 EFFECTIVE units on walker
+    speed -- visible but no longer saturating (a 100-tick breeze spell
+    still pools to ~28 sd of the mean).
+  supply: 2 molts / 2000 ticks, ~26 per 20k; each individual still
+    collects ~48 completed encounters per 9000-tick molt cycle vs the
+    ~27-30-event certificate clocks (equivalence-clock supply intact).
+
+--------------------------------------------------------------------------
 ## 3. CLI and artifacts
 --------------------------------------------------------------------------
 
   python3 -m src.harness --gym threetier            # base wall (4 sigma)
   python3 -m src.harness --gym threetier-wallhalf   # 2 sigma
   python3 -m src.harness --gym threetier-walldouble # 8 sigma
+  python3 -m src.harness --gym threetier-hard       # REM-9 power variant
   python3 -m src.harness --gym <any> --config b-flat  # W9 ablation twin
 
 Every run dir gains hierarchy_truth.json (W2), truth_sidecar.jsonl

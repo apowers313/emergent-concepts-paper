@@ -142,21 +142,43 @@ def _hierarchy_mule() -> HierarchySidecar:
 # -- W2(b): ThreeTier (true 3-level; templates derived from the tables) ---
 
 
-def _hierarchy_threetier() -> HierarchySidecar:
+def _hierarchy_threetier(
+        overrides: Optional[dict] = None) -> HierarchySidecar:
+    """Base threetier and its variants. `overrides` = the variant's
+    world-constant overrides (threetier-hard); the FILL-10 separation
+    form charges each member's generative per-tick jitter, which is 0
+    everywhere in the base world and nonzero only under the hard
+    variant's flicker/turn/stride amplitudes."""
     from .gyms.threetier import (
         _CHANNELS, _DEFAULTS, _KINDS, _SIZE_OFFSETS, _SUPERS,
     )
 
+    cfg = dict(_DEFAULTS)
+    if overrides:
+        cfg.update(overrides)
+
     def sig(ch: str) -> float:
         return _CHANNELS[ch][2]
 
-    r_w = _DEFAULTS["walker_radius"]
-    v_w = _DEFAULTS["walker_speed"]
+    r_w = cfg["walker_radius"]
+    v_w = cfg["walker_speed"]
     walker_curl = 2.0 * math.asin(v_w / (2.0 * r_w))
-    orbit_speed = 2.0 * _DEFAULTS["orbit_radius"] \
-        * math.sin(_DEFAULTS["orbit_turn"] / 2.0)
+    orbit_speed = 2.0 * cfg["orbit_radius"] \
+        * math.sin(cfg["orbit_turn"] / 2.0)
     speed_of = {"orbiter": orbit_speed, "walker": v_w, "stander": 0.0}
-    size_sep = _sep(_SIZE_OFFSETS[0], _SIZE_OFFSETS[1], sig("size"))
+    # Per-channel generative jitters (0 in base; hard variant only).
+    j_hue = cfg["flicker_hue"]
+    j_size = cfg["flicker_size"]
+    j_curl_orb = cfg["turn_jitter"]           # dphi jitter -> curl
+    j_curl_wlk = cfg["stride_jitter"] \
+        / (r_w * math.sqrt(1.0 - (v_w / (2.0 * r_w)) ** 2))
+    j_speed = {"orbiter": (cfg["orbit_radius"]
+                           * math.cos(cfg["orbit_turn"] / 2.0)
+                           * cfg["turn_jitter"]),
+               "walker": cfg["stride_jitter"],
+               "stander": 0.0}
+    size_sep = _sep(_SIZE_OFFSETS[0], _SIZE_OFFSETS[1], sig("size"),
+                    j_size, j_size)
 
     levels: list[HierarchyLevelTemplate] = []
     kind_of: dict[str, str] = {}
@@ -173,7 +195,8 @@ def _hierarchy_threetier() -> HierarchySidecar:
         elif sk == "walker":
             # Circulation sign is the individual trait (+-walker_curl).
             divergent["curl"] = round(
-                _sep(+walker_curl, -walker_curl, sig("curl")), 3)
+                _sep(+walker_curl, -walker_curl, sig("curl"),
+                     j_curl_wlk, j_curl_wlk), 3)
         levels.append(HierarchyLevelTemplate(
             level_name=f"kind:{kind}",
             members=[f"{kind}#0", f"{kind}#1"],
@@ -187,11 +210,13 @@ def _hierarchy_threetier() -> HierarchySidecar:
         if _SUPERS[sk][1]:
             shared["speed"] = 0.0
         divergent = {"hue": round(
-            _sep(_KINDS[a][1], _KINDS[b][1], sig("hue")), 3)}
+            _sep(_KINDS[a][1], _KINDS[b][1], sig("hue"),
+                 j_hue, j_hue), 3)}
         if sk == "orbiter":
             # The flagship guard pair: +-orbit_turn at sigma_f(curl).
             divergent["curl"] = round(
-                _sep(_KINDS[a][2], _KINDS[b][2], sig("curl")), 3)
+                _sep(_KINDS[a][2], _KINDS[b][2], sig("curl"),
+                     j_curl_orb, j_curl_orb), 3)
         elif sk == "walker":
             shared["curl"] = 0.0              # same +-sign population
         levels.append(HierarchyLevelTemplate(
@@ -201,11 +226,12 @@ def _hierarchy_threetier() -> HierarchySidecar:
     # Root level: the three super-kinds (dynamics families).
     supers = list(_SUPERS)
     hue_min = min(
-        _sep(_KINDS[a][1], _KINDS[b][1], sig("hue"))
+        _sep(_KINDS[a][1], _KINDS[b][1], sig("hue"), j_hue, j_hue)
         for a in _KINDS for b in _KINDS
         if _KINDS[a][0] != _KINDS[b][0])
     speed_min = min(
-        _sep(speed_of[x], speed_of[y], sig("speed"))
+        _sep(speed_of[x], speed_of[y], sig("speed"),
+             j_speed[x], j_speed[y])
         for i, x in enumerate(supers) for y in supers[i + 1:])
     shape_min = min(
         _sep(_SUPERS[x][0], _SUPERS[y][0], sig("shape"))
@@ -230,6 +256,11 @@ def _hierarchy_objectworld() -> HierarchySidecar:
     return HierarchySidecar(levels=[], kind_of={})
 
 
+def _hierarchy_threetier_hard() -> HierarchySidecar:
+    from .gyms.threetier_hard import HARD_OVERRIDES
+    return _hierarchy_threetier(HARD_OVERRIDES)
+
+
 _HIERARCHY_BUILDERS = {
     "gridcreatures": _hierarchy_gridcreatures,
     "mule": _hierarchy_mule,
@@ -237,10 +268,21 @@ _HIERARCHY_BUILDERS = {
     "objectworld": _hierarchy_objectworld,
 }
 
+# Variants whose world-constant overrides CHANGE the template numbers
+# (checked before the base collapse; wall variants only scale the
+# breeze, which no template reads, so they stay on the base builder).
+_HIERARCHY_BUILDERS_FULL = {
+    "threetier_hard": _hierarchy_threetier_hard,
+}
+
 
 def hierarchy_truth(gym_name: str) -> HierarchySidecar:
     """The W2 hierarchy sidecar for a gym (variants share their base
-    world's generative hierarchy)."""
+    world's generative hierarchy; variants with template-changing
+    overrides get their own builder)."""
+    full = _HIERARCHY_BUILDERS_FULL.get(gym_name.replace("-", "_"))
+    if full is not None:
+        return full()
     base = _base_gym(gym_name)
     builder = _HIERARCHY_BUILDERS.get(base)
     return builder() if builder else HierarchySidecar()
@@ -577,4 +619,24 @@ if __name__ == "__main__":
     # Variants share the base hierarchy.
     assert hierarchy_truth("threetier-wallhalf").levels[-1].level_name \
         == "root"
+
+    # threetier-hard (REM-9): same structure, jitter-charged
+    # separations (FILL-10: generative per-tick jitter enters the sd).
+    hh = hierarchy_truth("threetier-hard")
+    assert [tl.level_name for tl in hh.levels] == names
+    hb = {tl.level_name: tl for tl in hh.levels}
+    for ln in names:
+        assert sorted(hb[ln].shared_channels) \
+            == sorted(by_name[ln].shared_channels), ln
+        assert sorted(hb[ln].divergent_channels) \
+            == sorted(by_name[ln].divergent_channels), ln
+    g_hard = hb["super_kind:orbiter"].divergent_channels["curl"]
+    assert 3.0 < g_hard < 3.5, g_hard          # guard 3.5 -> 3.13
+    sz_hard = hb["kind:waltzer"].divergent_channels["size"]
+    assert 2.5 < sz_hard < 3.0, sz_hard        # size 6.0 -> 2.68
+    # Every divergent channel keeps its class (>= 1 noise unit).
+    assert all(v >= 1.0 for tl in hh.levels
+               for v in tl.divergent_channels.values())
+    print(f"threetier-hard templates: structure identical, guard "
+          f"{g_hard}, size {sz_hard}, all divergent >= 1 unit")
     print("self-test OK")
