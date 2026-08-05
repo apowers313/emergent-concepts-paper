@@ -228,7 +228,7 @@ def _alias_resolver_tiered(events: list[dict], tier: str,
     id (no alias). Used by src/kpi.py before every clustering
     statistic.
 
-    STATE-ALIAS FALLBACK (wave-1 D-5 forensics, FILL-33): the AMD
+    STATE-ALIAS FALLBACK (wave-1 D-5 forensics, FILL-36): the AMD
     DECISION-10 devolve-to-last-child inside merge.apply_dissolution
     aliases the under-two-children parent INTO its last child in
     ontology state WITHOUT emitting any event, so an event-only
