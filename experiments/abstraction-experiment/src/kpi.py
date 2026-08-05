@@ -2780,8 +2780,9 @@ def k17_confusion_matrix(bundle: RunBundle, ctx: dict) -> dict:
     if not closures:
         return _kpi_result("K17", [_clause(
             "*", NOT_EXERCISED, "no monitor closures logged")])
-    if not bundle.sidecars["pair_oracle"]:
-        return _kpi_result("K17", [_ne("i", "W8 pair oracle")])
+    if _oracle(bundle) is None:
+        return _kpi_result("K17", [_ne(
+            "i", "W8 pair oracle (REM6-FILL-1)")])
     rows: dict[str, dict[str, int]] = {}
     for c in closures:
         cls = _pair_class(bundle, c["a_res"], c["b_res"])
