@@ -1488,7 +1488,15 @@ BASE-THEORY-RELEVANT, flag for the final report)
     7.3(a); failed inherited channels route per FILL-36(c). BASE-
     THEORY NOTE for the final report: the per-prediction reading is a
     natural mis-reading of spec 7.2 -- the tex/spec may want
-    per-channel totality stated explicitly.
+    per-channel totality stated explicitly. CHOSEN-READING FLAG
+    (gate-r5 N-1, 2026-08-05): the per-channel ladder consults ONLY
+    the primary own rung before falling to L4/L5/L6 -- a channel not
+    covered at the primary rung skips the child's own L2/L3
+    consultation for that channel. L2's single-argmax form makes a
+    per-channel L2 genuinely ambiguous, so this is a chosen reading
+    of spec 7.2's per-channel totality (the alternative -- per-channel
+    consultation of L2/L3 before L4 -- exists and was not taken);
+    surfaced here for the author rather than silently chosen.
   STATUS: implemented (self-tested in prediction.py; confirmed on
     2000-tick threetier twins runs/rem3-threetier-t2000-s1[-bflat]:
     all seven channels emit through end of run on BOTH configs,
@@ -1622,6 +1630,33 @@ D-5 forensics; AMENDS FILL-29's audit basis and touches the charter
     amendment inherits this entry's basis.
   STATUS: implemented (kpi --self-test 17/17; forensic evidence
     audits/d5-k11-forensics.py -> d5-k11-forensics-out.txt)
+  AMENDED (wave-2 prep, gate-r5 R-2, 2026-08-05): the owed EMIT-SIDE
+    GAP is CLOSED. merge.apply_dissolution's DECISION-10 branch now
+    records the fold on the dissolution event itself via three
+    ADDITIVE default-valued fields (interfaces.DissolutionEvent:
+    devolved_parent_id / devolved_into_id / devolved_channels; None
+    on non-devolve dissolutions and absent from pre-change
+    artifacts), with devolved_channels enumerated from the parent's
+    stores in the FILL-11 channel-key vocabulary (the FILL-35
+    enumeration, merge._devolved_channel_list), captured BEFORE the
+    devolve empties them. Pure logging proven by the byte-identity
+    twin discipline: runs/r2-devolve-twin-{pre,post}-gc-t1000-s1
+    (same build both sides except this edit; gridcreatures 1000
+    ticks seed 1, PYTHONHASHSEED=0) -- truth.jsonl, ontology.json,
+    truth_sidecar.jsonl, pair_oracle.json, duplicates.jsonl,
+    hierarchy_truth.json, regime.jsonl, config.json byte-identical;
+    events.jsonl 31751 = 31751 lines with exactly the 64 dissolution
+    lines differing and ONLY by the additive fields (comparator
+    runs/r2-devolve-twin-compare.py -> r2-devolve-twin-compare-
+    out.txt, 0 failures). The fields are exercised (20 devolve-
+    carrying dissolutions in the post run, matching the 20 state-
+    only aliases counted in the pre-change gate-scale artifacts),
+    and every recorded devolve cross-checks against an ontology
+    state alias -- the analysis-side state-alias fallback is now a
+    pure cross-check on post-change artifacts, exactly as this
+    entry's HOW promised. Self-tests on the amended build: merge 0
+    failures, kpi 17/17, hierarchy 0 failures, shadow_monitors
+    30/30. AUTHOR ITEMS (a)/(b) above stand unchanged.
 
 FILL-29 AMENDMENT (REM8, D-5 forensics): the sanctioned-origin
 enumeration omitted a JOURNALED origin -- merge.apply_channel_hoist
