@@ -3222,17 +3222,43 @@ def k22_oscillation(bundle: RunBundle, ctx: dict) -> dict:
             continue
         seqs.setdefault(key, []).append(ev)
     reversals = []
+    reversal_pairs = []          # (prior event, reversing event)
     cycles = 0
     for key, seq in seqs.items():
         for i in range(1, len(seq)):
             if (seq[i - 1]["ev"], seq[i]["ev"]) in _REVERSAL_PAIRS:
                 reversals.append((key, seq[i]))
+                reversal_pairs.append((seq[i - 1], seq[i]))
                 if i >= 2 and (seq[i - 2]["ev"], seq[i - 1]["ev"]) \
                         in _REVERSAL_PAIRS:
                     cycles += 1
-    # (a) fresh-evidence-rule violations need W10 provenance tags.
-    clauses.append(_ne("a", "W10 action-provenance evidence counts "
-                       "(fresh-evidence-rule audit)"))
+    # (a) fresh-evidence-rule audit (C3(a)) from the W10 evidence_n
+    # action-provenance stamps (REM6-FILL-2): every reversal-capable
+    # structural event carries its boundary's OWN deduplicated
+    # evidence count at fire; a reversal whose count did not advance
+    # past its counterpart's fired on ZERO fresh evidence -- a direct
+    # rule violation. Zero violations required.
+    tagged = [(p, c) for p, c in reversal_pairs
+              if p.get("evidence_n") is not None
+              and c.get("evidence_n") is not None]
+    untagged = len(reversal_pairs) - len(tagged)
+    if not reversal_pairs:
+        clauses.append(_clause(
+            "a", PASS, "zero reversals; fresh-evidence rule "
+            "unviolated by construction"))
+    elif not tagged:
+        clauses.append(_ne("a", "W10 evidence_n action-provenance "
+                           "stamps (REM6-FILL-2; pre-REM-6 artifacts)"))
+    else:
+        viols = sum(1 for p, c in tagged
+                    if c["evidence_n"] - p["evidence_n"] <= 0)
+        min_gap = min(c["evidence_n"] - p["evidence_n"]
+                      for p, c in tagged)
+        clauses.append(_clause(
+            "a", PASS if (viols == 0 and untagged == 0) else FAIL,
+            "{} zero-fresh-evidence reversals of {} audited "
+            "(min evidence gap {}; {} unstamped reversals)".format(
+                viols, len(tagged), min_gap, untagged)))
     # (b) gap growth on boundaries with >= 3 reversals, gaps in the
     # boundary's own commit-evidence units.
     flagged_b = 0
