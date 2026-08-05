@@ -384,7 +384,12 @@ the notes leave the pre-variance-estimate regime unstated)
     Welford estimator only; v0 = the first estimate, floored at the
     float64-hygiene 2^-52; V accumulates the previsible running
     estimate thereafter.
-  STATUS: implemented
+  STATUS: implemented; AMENDED by W3R-FILL-2 (wave-3 cure round) under
+    route flag "b" -- the length is now DERIVED from alpha_e instead
+    of the fixed sub-1-percent tail. At alpha_e = 1e-3 the derivation
+    lands on the SAME value (5), so route "b" is behavior-identity at
+    the campaign alpha; the amendment replaces the constant's
+    justification, not its value.
 
 FILL-15 band-seed mixing form -- SM-2 says the seed "decays out on the
 ordinary schedule" but not how it mixes with measured fluctuation
@@ -951,7 +956,12 @@ INT-FILL-7 nomination band seeds = 0 at the tick-loop call sites
     for any later call site that knows its channels.
   HOW IT WORKS: learner._nominate_pair and the context call sites pass
     no seeds (pool default 0.0).
-  STATUS: implemented
+  STATUS: implemented; AMENDED by W3R-FILL-1 (wave-3 cure round) under
+    route flag "a" -- the "costs clock, not validity" rationale was
+    contradicted by direct measurement in two consecutive rounds
+    (rem124: early terminal DIVERGENT at 3-12 events; wave-2 mule-s1:
+    1654 DIVERGENT certificates at n_a+n_b <= 12). Route "a" off
+    reproduces this entry exactly.
 
 INT-FILL-8 tenure-record retention rules (AMD DECISION 23 at the tick
 loop)
@@ -1948,3 +1958,180 @@ reversal-capable structural events and the K22(a) / K16(iv) audits
     against a prior eviction, though AMD 5.3 makes eviction
     fresh-evidence-ruled; the audit now sees exactly this.
   STATUS: implemented
+
+--------------------------------------------------------------------------
+Wave-3 cure round (2026-08-05): the five untried full-merge
+reachability routes (wave-2 evaluation Section 5 / registry Q-1
+remaining routes (a)-(c) + the two named author-reading routes). Each
+is a SEPARATE ledger entry under its own LearnerConfig.routes letter
+(harness --routes), independently ablatable; --routes "" reproduces
+the wave-2 gated build. Entries chosen as READINGS of ambiguous text
+are AUTHOR-FLAGGED: implemented for measurement, adoption is the
+author's call (charter D2(b)).
+--------------------------------------------------------------------------
+
+W3R-FILL-1 (route "a") SM-2 band seeding realized at pair-monitor
+nomination -- amends INT-FILL-7's seed-0 shortcut [W2R-1]
+  MOTIVATION: wave-2 4.1 -- 1654 DIVERGENT certificates at n_a+n_b <=
+    12 events on the mule Qa instrument; terminal, document-lawful,
+    merge-blocking; INT-FILL-7's recorded rationale ("costs clock,
+    not validity") contradicted by measurement in two consecutive
+    rounds.
+  WHY IT SHOULD WORK: SM-2's 0.798 x floor/scale seed exists exactly
+    to price early fluctuation before a variance estimate stabilizes;
+    FILL-15's pseudo-event mixing is already implemented and
+    self-tested; with a seeded band a 3-12-event crossing is
+    impossible by construction while the frozen 27-event clock is
+    unchanged (the seed decays out on the ordinary schedule; F-8
+    intact -- no clock re-derivation).
+  HOW IT WORKS: learner._route_a_channel_seeds derives per-channel
+    seeds at concept-tier nomination exactly as SM-2 states --
+    band_seed(sigma_f, scale) with scale = the LARGER of the two
+    members' committed predictive scales (sqrt of the feature edge's
+    NG predictive_scale2); channels with no committed scale on either
+    member, and ALL channels at the context/dissolution call sites
+    (exercised channels unknown there), fall back to the
+    founding-noise pair seed band_seed(floor, floor) = 0.798
+    (learner._route_a_seed -- SM-2's own young-pair regime, scale =
+    floor, no new constant). Wired through the existing pair_seed /
+    channel_seeds parameters (INT-FILL-7 kept them plumbed).
+  STATUS: implemented (wave-3 cure round; validated in the w3cure-*
+    census)
+
+W3R-FILL-2 (route "b") FILL-14 cold-start length DERIVED from alpha_e
+-- amends FILL-14's fixed five [W2R-3]
+  MOTIVATION: wave-2 4.1 -- the five-event Welford floor still admits
+    the measured first-bet variance underestimates (FILL-14's own
+    recorded risk realized at scale); its "sub-1-percent" tail level
+    was itself an undeclared constant.
+  WHY IT SHOULD WORK: FILL-14's chi-square arithmetic generalizes
+    with no free constant: (1) c_star = the smallest variance-
+    underestimate factor that lets ONE typical-scale payoff fake a
+    first-bet boundary crossing, solved from the wealth's own closed
+    form (c/4 - 0.5 log 2 + log(2 Phi(sqrt(c/2))) = log(1/alpha_e);
+    c_star ~ 26.2 at alpha_e = 1e-3); (2) n_star = the smallest
+    estimator count for which drawing that severe an underestimate is
+    itself an alpha_e-consistent event (chi-square lower tail <=
+    alpha_e). Both stages own their constants in alpha_e.
+  HOW IT WORKS: shadow_monitors.cold_start_len(alpha_e) (bisection +
+    regularized incomplete gamma, cached); BettingWealth.cold_start
+    field; pool/monitor plumbing applies it at creation only.
+    MEASURED RESULT: n_star = 5 at alpha_e = 1e-3 (chi2_5 tail at
+    5/26.2 = 7.9e-4 <= 1e-3; chi2_4 = 2.8e-3 fails) -- the derived
+    value EQUALS FILL-14's frozen five, so route "b" is
+    behavior-identity at the campaign alpha and the wave-2 driving
+    quantity is NOT attributable to the cold-start length. Kept as a
+    route for ablation honesty and for any alpha_e change.
+  STATUS: implemented (behavior-identity at alpha_e = 1e-3, derivation
+    recorded)
+
+W3R-FILL-3 (route "c") AMD 3.1 familiarity floor at certificate
+terminalization [W2R-2 reading 1] -- AUTHOR-FLAGGED READING
+  MOTIVATION: wave-2 4.1 -- 2690 one-sided DIVERGENT certificates on
+    mule-s1 (one stream EMPTY; narrative exhibit: pair (5,9) f:hy
+    DIVERGENT at n_a=0/n_b=7, tick 16); a stream never drawn cannot
+    testify to distinctness or sameness, yet its certificate is
+    terminal and merge-blocking.
+  WHY IT SHOULD WORK: AMD 3.1 already defines the theory's own
+    evidence floor (a kind exists at >= 2 familiar individuals;
+    familiarity = a closed encounter), and INT-FILL-1/INT-FILL-2
+    already read it as the pair-grain and reversal-licensing unit (no
+    new constant). Read at the certificate grain: no per-channel
+    certificate may terminalize while EITHER stream's event count on
+    that channel is below 2. Kills the one-sided class entirely; a
+    supply-adequate pair loses at most 2 events of clock.
+  HOW IT WORKS: ChannelLedgerEntry.certify(alpha_e, floor);
+    PairMonitorPool.familiarity_floor = 2 under route "c"; the floor
+    exempts dissolution monitors (FILL-17: the b-side is a VIEW of
+    the same population, not a second stream -- the both-streams
+    reading would bar dissolution by construction).
+  AUTHOR-DECISION: this is the queued registry author item 9 (AMD 3.1
+    onto SM-8/SMD 2.8). The floor at CERTIFICATE TERMINALIZATION is
+    the smallest reading that touches the measured driver; the
+    alternative (floor at NOMINATION) would starve the near-spawn
+    route wholesale. Numbers attached for the decision: wave-2
+    one-sided count above; wave-3 census one-sided counts in the
+    cure-round report.
+  STATUS: implemented (route-flagged; adoption pending author)
+
+W3R-FILL-4 (route "d") FILL-1 dedup grain at the monitor:
+outcome-change re-arm [W2R-2 reading 4] -- AUTHOR-FLAGGED READING
+  MOTIVATION: wave-2 4.1 -- INTERNAL starvation on rotation worlds:
+    100 percent of base-threetier consolidation fires are starved
+    deferrals while the K14 G7 audit shows world-side supply >= the
+    27-event clock on 143-152 pairs per run; the monitor's
+    once-per-(stream, channel, bucket)-per-encounter grain collapses
+    the supply the world provides.
+  WHY IT SHOULD WORK: SMD 2.7's dwell-honesty sentence prices a
+    CONSTANT behavior at one increment; a bucket REVISITED after the
+    channel's outcome has CHANGED is a fresh distinguishable
+    agreement ("distinct outcome buckets" in world terms), not dwell.
+    Under this reading an outcome change re-arms the (stream,
+    channel) scored-bucket set within the encounter; unchanged
+    outcomes still deduplicate, so agreement still cannot ratchet by
+    sitting still.
+  HOW IT WORKS: PairMonitor.dedup_rearm + last_bucket bookkeeping in
+    observe(); pool-level switch under route "d". FILL-1's encounter
+    re-arm is unchanged; the amendment only adds the within-encounter
+    outcome-change re-arm.
+  AUTHOR-DECISION: registry author item 8 (whether the deduplicated
+    per-channel accrual is the intended reading of SMD 2.7/SM-9's
+    conditional guarantee). This is the smallest reading that
+    reconciles the G7 world-side count with the monitor's accrual;
+    the alternative (keep the strict grain and declare rotation-world
+    starvation lawful) leaves K14 unreachable on those worlds.
+  STATUS: implemented (route-flagged; adoption pending author)
+
+W3R-FILL-5 (route "e") FILL-34 scope extended to DECLARED
+regime-modulated feature channels [W2R-2 reading 3] -- AUTHOR-FLAGGED
+READING
+  MOTIVATION: wave-2 4.1 / FILL-34's own queued scope limit (i): GC
+    f:light (the one sidecar-listed regime-modulated channel) is the
+    single largest SAME-OBJECT DIVERGENT channel (1442 of 5741 on
+    gc-s2) and blocks every fuzzit-respawn full merge; the REM-4
+    conditioning could not touch FEATURE channels.
+  WHY IT SHOULD WORK: the same like-for-like principle FILL-34
+    applies to transforms: a phase-split true-duplicate pair earns
+    f:light DIVERGENT out of the regime difference, not the identity.
+    The learner cannot know which features are regime-modulated, so
+    the set is a GYM-DECLARED measurement characteristic
+    (ExtractorSpec.regime_modulated -- exactly the channel set the W4
+    sidecar publishes in channel_modulation_sigma; declared like
+    sigma_f, not per-tick ground truth). For a marked channel the
+    comparison is scoreable only between members holding membership
+    evidence under the CURRENT committed context (ruling #11 derived
+    membership -- theory-owned per-condition presence bookkeeping);
+    an unscoreable counterpart is omitted (the FILL-34 deferral),
+    never manufactured into DIVERGENT.
+  HOW IT WORKS: learner._feed_pool_features under route "e":
+    _holds_under_condition(cid, kid) reads member ladders + relation
+    aggregations of the resolved committed context; marked channels
+    with an unscoreable committed member are skipped, unscoreable
+    counterparts return None (PairMonitorPool already omits them).
+    Gyms mark: gridcreatures light; threetier speed, curl; mule and
+    objectworld none (mirrors sidecars._regime exactly).
+  AUTHOR-DECISION: registry author-queue item 2 (FILL-34 scope (i)).
+    The declared-marker route needs no machinery the theory does not
+    own AT SCORING TIME, but the marker itself is an endowment
+    declaration -- whether the endowment may carry per-channel
+    regime-modulation flags is the author's surface.
+  STATUS: implemented (route-flagged; adoption pending author)
+
+W3R-GYM-1 SupplyProven duplicate-certification mini-world [W2R-4
+route (d)] -- gym + instrument work, no mechanism content
+  MOTIVATION: wave-2 4.1(e) -- no existing world provably supplies 27
+    deduplicated events per exercised channel per stream at the
+    monitor's grain inside the wall; the 6.2 endgame needs a world
+    where a zero census is a mechanism result, not a supply result.
+  WHY IT SHOULD WORK: proposals/gym-supplyproven.md Section 2 -- the
+    re-encounter schedule (48-tick cycle), the dedup floor (>= 1
+    event per channel per encounter for static channels), and the
+    sub-band offset lattice (max 1.0 sigma_f < 1.6 sigma_f) give
+    supply >= clock BY CONSTRUCTION within 2000 ticks and true-
+    duplicate pairs at the certificate grain by the SMD 2.3 identity.
+  HOW IT WORKS: src/gyms/supplyproven.py (6 statics, 2 kinds, 3
+    channels, interleaved 4-of-6 rotating attention); the module
+    smoke asserts the schedule, the >= 32 dedup floor, and the
+    sub-band lattice on every run.
+  STATUS: implemented (validated: first organic certified full merges
+    of the campaign, K15-clean -- wave-3 cure round census)
