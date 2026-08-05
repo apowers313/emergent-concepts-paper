@@ -5,6 +5,22 @@ matching-clean-room spec, abstraction draft, shadow-monitor draft), and every
 filling of a decision their registers leave open. Format per mission-brief.md.
 The final report must include every entry with STATUS != rejected.
 
+NUMBERING REPAIR (gate-R3 finding B-4, 2026-08-04): two implementer series
+had collided on FILL-10/11/12. The KPI-implementer series is RENUMBERED into
+the single global sequence; the sidecars/abstraction-core series keeps its
+numbers. Mapping (old KPI-series name -> new name):
+  FILL-10 (derived-clock crossing arithmetic)  -> FILL-25
+  FILL-11 (analysis-side ground-truth conventions) -> FILL-26
+  FILL-12 (B-APP baseline determinism)         -> FILL-27
+All code citations updated (kpi.py cites FILL-25/26/27; sidecars.py,
+hierarchy.py, merge.py, learner.py cite the first series). Four miscited
+bare numbers found during the repair were also corrected in code:
+acquisition.py/matching.py cited "FILL-10" for the MOD-1 apportionment
+(now MOD-1); hierarchy.py/merge.py cited "FILL-10" for the record-tier
+channel keys (now FILL-11); merge.py cited "FILL-11" for the w_e pooling
+convention (now FILL-12). INT-FILL-3 is reclassified INT-MOD-3 (gate-R3
+finding B-7; no code citations existed).
+
 Seeded by the ARCHITECT at scaffold time (R2 start). All entries below are
 FILLINGS of open register items -- smallest reasonable choices -- not
 modifications. Charter rule 2.6: these are frozen before the first wave;
@@ -32,7 +48,7 @@ AMD 9.2 item 2, DECISION 27; the F6/F10 open family)
     there. CONTEXT TIER -- a tenure ends exactly when the committed
     context changes; a monitor fire that re-elects the same incumbent
     does NOT close the tenure (the smaller reading of AMD DECISION 27).
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-2 verdict routing -- SM-1 scope = option (b) REVERSIBILITY
 ASYMMETRY
@@ -53,7 +69,7 @@ ASYMMETRY
     destructive record verdicts are logged as pressure
     (executed=False). founding.py's destructive transactions accept
     only Section-21 certificates (SM-23 binding on certified support).
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-3 betting null scope -- SM-3 = reading (i) MODEL-SCOPED NULL
   MOTIVATION: the wealth construction must pick a null scope before
@@ -68,7 +84,7 @@ FILL-3 betting null scope -- SM-3 = reading (i) MODEL-SCOPED NULL
   HOW IT WORKS: BettingWealth uses the variance-adaptive Robbins
     normal-mixture form; certificates record the sub-Gaussian scope
     declaration; the birth direction (pure LR) is untouched.
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-4 split/merge null coherence -- SM-24 = option (a) BAND-SHARE
   MOTIVATION: without a choice, a stationary sub-band real difference
@@ -86,7 +102,7 @@ FILL-4 split/merge null coherence -- SM-24 = option (a) BAND-SHARE
     place of the pure-LR challenger wealth for challenges against
     certificate-carrying structures (never a margin subtracted inside
     a pure LR).
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-5 re-nomination damping -- SM-26 = option (a) CERTIFICATE-GATED
   MOTIVATION: permanent runner-up pairs (day/night after the hoist)
@@ -103,7 +119,7 @@ FILL-5 re-nomination damping -- SM-26 = option (a) CERTIFICATE-GATED
     the pair again only when the DistinctnessCertificate's certified-
     DIVERGENT channels show running drift back inside their recorded
     bands; reopen_count is retained provenance.
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-6 H_part scoring form -- AMD DECISION 2 = the PLACEMENT MARGINAL
   MOTIVATION: the three-way comparison cannot be coded without picking
@@ -116,7 +132,7 @@ FILL-6 H_part scoring form -- AMD DECISION 2 = the PLACEMENT MARGINAL
   HOW IT WORKS: merge.three_way_comparison computes log ML_part as the
     placement-marginal sum; the founding partition reads SHARED iff
     ml_pool >= ml_sep (AMD 2.4).
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-7 attendance priors in arbitration -- AMD DECISION 22 = option (i)
 ACCEPT THE CONDITIONED CLAIM, as written
@@ -135,7 +151,7 @@ ACCEPT THE CONDITIONED CLAIM, as written
     arbitrate_encounter scores children/parent/fresh-child on
     likelihood + override terms + track continuity only; a hoist moves
     no attendance.
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-8 context co-activation cadence -- AMD DECISION 25 = spec 4.1
 reading (argmax at every snapshot close)
@@ -151,7 +167,7 @@ reading (argmax at every snapshot close)
   HOW IT WORKS: contexts.py leaves the argmax cadence unchanged;
     tenure runner-up nomination reads winner/runner-up from every
     snapshot's argmax, deduplicated per tenure by pair.
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-9 scene-level channels -- AMD DECISION 28 / SM-16 = NOT ADMITTED
 (theory as written)
@@ -170,7 +186,7 @@ FILL-9 scene-level channels -- AMD DECISION 28 / SM-16 = NOT ADMITTED
     scene-value edges; gyms record visibility_class per regime;
     scene-only-regime worlds are reported UNTESTABLE-by-design, never
     FAIL.
-  STATUS: proposed
+  STATUS: implemented (gate-R3 B-5 status repair: verified load-bearing in the audited build)
 
 FILL-10 gym ground-truth derivation conventions -- W1/W2/W3/W4 sidecar
 fields the charter requires but no source document defines a rule for
@@ -590,7 +606,8 @@ declared narrowings
     record retains P; live-hierarchy tick-loop run shows kind commits
     then birth then child commits)
 
-FILL-10 derived-clock crossing arithmetic -- SMD 2.5/2.6 quotes its
+FILL-25 (formerly KPI-series FILL-10; see NUMBERING REPAIR)
+derived-clock crossing arithmetic -- SMD 2.5/2.6 quotes its
 clocks approximately ("t* ~ 27", "~215 at rho 0.5", "~3-6 guard");
 the charter (F-8) requires EXACT pre-registered clocks
   MOTIVATION: KPI T5 latency verdicts and the wave manifest need one
@@ -610,7 +627,8 @@ the charter (F-8) requires EXACT pre-registered clocks
     carry; scoring re-derives and flags mismatches (F-8 violation).
   STATUS: implemented
 
-FILL-11 analysis-side ground-truth conventions -- D-FAM encounter
+FILL-26 (formerly KPI-series FILL-11; see NUMBERING REPAIR)
+analysis-side ground-truth conventions -- D-FAM encounter
 segmentation grain and the statistical seed (charter 2.2 requires
 "seeded" without fixing the seed; Lens A D-FAM says "attended spans
 separated by absence" without the gap grain)
@@ -629,7 +647,8 @@ separated by absence" without the gap grain)
     bootstrap rngs: default_rng(harness_seed + 20260804), 10k draws.
   STATUS: implemented
 
-FILL-12 B-APP baseline determinism -- Lens C 0.3 defines B-APP
+FILL-27 (formerly KPI-series FILL-12; see NUMBERING REPAIR)
+B-APP baseline determinism -- Lens C 0.3 defines B-APP
 (online k-means, k = true kind count, running mean per-tick delta)
 without init, scaling, or scoring detail
   MOTIVATION: the baseline must be exactly reproducible and
@@ -645,6 +664,12 @@ without init, scaling, or scoring detail
   HOW IT WORKS: src/kpi.py b_app_prediction(); per-(tick, object,
     channel) outcomes retained for paired sign tests against the
     learner and B-FLAT twin on identical row sets.
+  DECLARED INPUT NARROWING (gate-R3 B-6): B-APP clusters and scores
+    on truth.jsonl GENERATIVE channel values, not the noisy attended
+    stream the learner sees. This favors the baseline (its centers
+    and residuals are noise-free), i.e. it is CONSERVATIVE against
+    the learner in every K23/K25 comparison; declared here rather
+    than silent.
   STATUS: implemented
 
 --------------------------------------------------------------------------
