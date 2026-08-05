@@ -2623,11 +2623,16 @@ def k15_no_subkind_merge(bundle: RunBundle, ctx: dict) -> dict:
                 "i", r["verdict"], "destructive merges of above-band "
                 "pairs (SM-25 decay-confounded exclusions need A4 "
                 "traces): " + r["detail"]))
-        # (ii) modal closure never consolidation.
+        # (ii) modal closure never consolidation (FILL-21 deferrals are
+        # ARMED continuation, not closures -- reported, never modal).
         modal_kinds: dict[str, int] = {}
+        n_deferred = 0
         for a, b in above:
             for c in closures_of.get((min(a, b), max(a, b)), []):
                 if c["ev"] in ("challenge_died", "consolidation_fired"):
+                    if str(c.get("shape")) in _K17_NON_VERDICT_SHAPES:
+                        n_deferred += 1
+                        continue
                     key = c["ev"] + ":" + str(c.get("shape", ""))
                     modal_kinds[key] = modal_kinds.get(key, 0) + 1
         if modal_kinds:
@@ -2635,10 +2640,13 @@ def k15_no_subkind_merge(bundle: RunBundle, ctx: dict) -> dict:
             ok = not top.startswith("consolidation_fired:full_merge")
             clauses.append(_clause(
                 "ii", PASS if ok else FAIL,
-                "modal closure {} over {}".format(top, modal_kinds)))
+                "modal closure {} over {} ({} deferrals reported, "
+                "non-verdict)".format(top, modal_kinds, n_deferred)))
         else:
-            clauses.append(_clause("ii", UNDERPOWERED,
-                                   "no closures among above-band pairs"))
+            clauses.append(_clause(
+                "ii", UNDERPOWERED,
+                "no closures among above-band pairs ({} deferrals "
+                "reported, non-verdict)".format(n_deferred)))
     return _kpi_result("K15", clauses)
 
 
@@ -2885,11 +2893,6 @@ def k17_confusion_matrix(bundle: RunBundle, ctx: dict) -> dict:
         clauses.append(_clause("iii", r["verdict"],
                                "destructive off-diagonal cells: "
                                + r["detail"]))
-    if not clauses:
-        clauses.append(_clause(
-            "*", NOT_EXERCISED,
-            "all {} closures are non-verdict deferrals".format(
-                len(closures))))
     return _kpi_result("K17", clauses, notes)
 
 
@@ -2905,6 +2908,8 @@ def k18_false_fire(bundle: RunBundle, ctx: dict) -> dict:
         for c in _monitor_closures(bundle):
             if c["ev"] != "consolidation_fired":
                 continue
+            if str(c.get("shape")) in _K17_NON_VERDICT_SHAPES:
+                continue   # FILL-21 deferral: ARMED, not a fire verdict
             n_consol_family += 1
             if _pair_class(bundle, c["a_res"], c["b_res"]) \
                     == "SAME-KIND-DISTINCT-above-band":
