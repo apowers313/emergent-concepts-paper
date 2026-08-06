@@ -1946,6 +1946,78 @@ def three_way_comparison(a_id: int, b_id: int, ontology: Ontology,
         price=price, executed=False)
 
 
+def three_way_prequential(a_id: int, b_id: int, tier: str, klass: str,
+                          marginals: list[ChannelMarginal],
+                          ledger: Any, state: PairComparisonState,
+                          valence: float, v0: float) -> ThreeWayResult:
+    """RU-VAR-1 (--consolidation runnerup): the SAME AMD 2.3 three-way
+    comparison principle -- identical price (log(1/p_new) tempered by
+    valence), identical FILL-6 placement marginal, identical
+    per-boundary self-measured dead zones and the DECISION-11
+    reversible tie-break -- evaluated over PREQUENTIAL channel
+    marginals (the runner-up monitors' accumulated forward log-loss
+    sums) instead of record replays. The caller supplies, per channel:
+    ml_sep = each member's own forward ll on its own committed
+    stream(s); ml_pool = the counterpart's forward ll on the same
+    stream(s) (the pooled hypothesis' prequential proxy: the other's
+    structure adequate here), summed over the directions that hold
+    records (RU-FILL-1). Ancestor pairs never reach this path
+    (nomination routes them to the dissolution monitor) and adopt is
+    not scored (root-parent pairs are ancestor pairs at nomination;
+    the executor has no adopt shape). The verdict block below mirrors
+    three_way_comparison's verbatim. executed is ALWAYS False here
+    (FILL-2: executors set it)."""
+    s_sep = 0.0
+    s_pool_ml = 0.0
+    s_part_ml = 0.0
+    for cm in marginals:
+        state.channels[cm.channel] = cm
+        s_sep += cm.ml_sep
+        s_pool_ml += cm.ml_pool
+        s_part_ml += _log2sumexp(cm.ml_pool, cm.ml_sep) - math.log(2.0)
+
+    p_new = ledger.p_new()
+    price = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
+    s_pool = s_pool_ml + price
+    s_part = s_part_ml - price
+
+    for key, diff, acc in (("sep_pool", s_pool - s_sep, state.eta_sep_pool),
+                           ("sep_part", s_part - s_sep, state.eta_sep_part),
+                           ("pool_part", s_part - s_pool,
+                            state.eta_pool_part)):
+        prev = state._prev_diffs.get(key)
+        if prev is not None:
+            acc.observe(diff - prev)
+        state._prev_diffs[key] = diff
+
+    scores = {"sep": s_sep, "pool": s_pool, "part": s_part}
+    allowed = ["sep", "pool", "part"]
+    if klass == "cross_parented":
+        allowed = ["sep", "pool"]  # DECISION 18: H_part pressure only
+    incumbent = "sep"
+    cleared = [k for k in allowed if k != incumbent
+               and scores[k] > scores[incumbent]
+               + _eta_for(state, incumbent, k)]
+    if not cleared:
+        verdict = incumbent
+    else:
+        cleared.sort(key=lambda k: scores[k], reverse=True)
+        verdict = cleared[0]
+        if len(cleared) >= 2:
+            k1, k2 = cleared[0], cleared[1]
+            if abs(scores[k1] - scores[k2]) <= _eta_for(state, k1, k2):
+                rank = {"part": 2, "sep": 1, "pool": 0}
+                verdict = k1 if rank[k1] >= rank[k2] else k2
+
+    shared = [cm.channel for cm in marginals if cm.ml_pool >= cm.ml_sep]
+    override = [cm.channel for cm in marginals if cm.ml_pool < cm.ml_sep]
+    return ThreeWayResult(
+        a_id=a_id, b_id=b_id, tier=tier, s_sep=s_sep, s_pool=s_pool,
+        s_part=s_part, s_adopt=None, verdict=verdict,
+        channels=list(marginals), shared=shared, override=override,
+        price=price, executed=False)
+
+
 # -------------------------------------------------------------------------
 # Founding replays (AMD 2.4 / DECISION 4, pinned)
 # -------------------------------------------------------------------------

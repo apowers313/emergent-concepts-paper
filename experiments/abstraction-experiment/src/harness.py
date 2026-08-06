@@ -294,6 +294,8 @@ def _run_loop(gym: Gym, learner: Any, config: RunConfig,
     # Wave-3 cure routes surfaced top-level (also learner.routes) so
     # auditors and the ablation census never infer them from behavior.
     cfg["routes"] = config.learner.routes
+    # RU-VAR-1: surface the consolidation variant top-level too.
+    cfg["consolidation"] = config.learner.consolidation
     # IC-25: registries and action space recorded so analysis.py has
     # sigma_f / R_f / quantization waivers per channel without the gym.
     cfg["extractors"] = [dataclasses.asdict(s)
@@ -501,6 +503,18 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "e = FILL-34 scope to declared regime-"
                              "modulated feature channels (W3R-FILL-5). "
                              "Default '' = the wave-2 gated build.")
+    parser.add_argument("--consolidation", default="pairwise",
+                        choices=["pairwise", "runnerup"],
+                        help="peer-consolidation variant (RU-VAR-1, "
+                             "AUTHOR-FLAGGED): 'pairwise' = the SMD-2 "
+                             "pair-monitor certificate path (default; "
+                             "byte-identical current build); "
+                             "'runnerup' = parallel ruling-#13 "
+                             "runner-up adequacy monitors + the "
+                             "three-way comparison over prequential "
+                             "records at encounter closes (concept "
+                             "tier; dissolution and the context tier "
+                             "keep the pairwise species).")
     parser.add_argument("--max-wall-seconds", type=float, default=None,
                         help="in-harness wall-clock cap (REM-5(c), "
                              "wave-1 CV-4): the run loop checks elapsed "
@@ -533,9 +547,10 @@ def main(argv: Optional[list[str]] = None) -> str:
     config = RunConfig(gym_name=args.gym, gym_seed=gym_seed,
                        harness_seed=harness_seed, ticks=args.ticks,
                        stage_tag=args.stage_tag,
-                       learner=LearnerConfig(mode=args.config,
-                                             dedup=args.dedup,
-                                             routes=args.routes))
+                       learner=LearnerConfig(
+                           mode=args.config, dedup=args.dedup,
+                           routes=args.routes,
+                           consolidation=args.consolidation))
     gym = build_gym(args.gym, args.ticks)
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),

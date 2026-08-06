@@ -39,6 +39,7 @@ from typing import Any, Callable, Optional
 
 from .interfaces import (
     Bifurcation,
+    ConsolidationFired,
     ContextAcquired,
     ContextBirthByMonitor,
     ContextMatched,
@@ -78,6 +79,17 @@ def _present_types(features: FeatureMap) -> list[str]:
 def _value(features: FeatureMap, ftype: str) -> Optional[float]:
     pv = features.get(ftype)
     return pv[1] if pv is not None and pv[0] else None
+
+
+class _RuPairShim:
+    """RU-VAR-1: the minimal pair surface the FILL-2 executor and the
+    FILL-35 residue enumeration read (tier, a_id, b_id) when a
+    prequential verdict -- not a PairMonitor -- carries the fire."""
+
+    def __init__(self, tier: str, a_id: int, b_id: int) -> None:
+        self.tier = tier
+        self.a_id = a_id
+        self.b_id = b_id
 
 
 class Learner:
@@ -145,6 +157,13 @@ class Learner:
         # = the wave-2 gated build. Each letter is independently
         # ablatable; wiring happens after the pool is created below.
         self.routes: set[str] = set(config.routes or "")
+        # RU-VAR-1 (AUTHOR-FLAGGED variant; --consolidation): "pairwise"
+        # (default) = the current build; "runnerup" = concept-tier peer
+        # consolidation via parallel ruling-#13 runner-up adequacy
+        # monitors + the three-way comparison over prequential records
+        # at encounter closes (readings in RU-FILL-1).
+        self.consolidation: str = getattr(config, "consolidation",
+                                          "pairwise")
         # Route "e" (W3R-FILL-5, AUTHOR-FLAGGED): the gym-DECLARED
         # regime-modulated feature channels (ExtractorSpec
         # .regime_modulated -- the same set the W4 sidecar publishes;
@@ -202,6 +221,11 @@ class Learner:
         self._placement_moves: dict[tuple[int, str],
                                     tuple[str, int]] = {}
         self.pair_states = merge.PairStateRegistry()
+        # RU-VAR-1: a SEPARATE eta registry for the prequential verdict
+        # path (its per-evaluation increments live on a different
+        # scale than the record route's -- the BUG-1 lesson applied).
+        self.ru_pair_states = merge.PairStateRegistry()
+        self._ru_last_eval: dict[tuple[int, int], int] = {}
         self._deferred_events: list[EventRecord] = []
         self._pool_moves: list[tuple[str, int, Optional[int]]] = []
         self._pool_clock: int = 0
@@ -231,6 +255,13 @@ class Learner:
                     self.pair_pool.familiarity_floor = 2
                 if "d" in self.routes:
                     self.pair_pool.dedup_rearm = True
+                # RU-VAR-1: reroute concept-tier peer nominations to
+                # directional runner-up monitors; masses = the same
+                # frozen commit-time population the ruling-#13
+                # monitors freeze (LC-8).
+                if self.consolidation == "runnerup":
+                    self.pair_pool.runnerup_mode = True
+                    self.pair_pool.ru_masses_fn = self._ledger_masses
                 self._TenureBirthMonitor = TenureBirthMonitor
                 self._ShadowContext = ShadowContext
                 self.tenure_rollup = TenureRollup()
@@ -652,6 +683,13 @@ class Learner:
                 "pending_executions":
                     len(self.pair_pool.pending_executions),
             }
+            if getattr(self.pair_pool, "runnerup_mode", False):
+                # RU-VAR-1 observability (keys present only under the
+                # variant so pairwise dumps stay byte-identical).
+                d["learner_state"]["pair_pool"]["ru_monitors_open"] = (
+                    len(self.pair_pool.ru_monitors))
+                d["learner_state"]["pair_pool"]["ru_refuted_pairs"] = (
+                    len(self.pair_pool.ru_refuted))
         return d
 
     # ------------------------------------------------------------------
@@ -744,6 +782,9 @@ class Learner:
             # encounter-close arbitration (fresh-child birth / record
             # routing) after the carried instance-end accounting.
             self._close_encounter(tr, t, valence, events)
+            # RU-VAR-1: the prequential consolidation verdicts run at
+            # the same boundary (no-op under --consolidation pairwise).
+            self._runnerup_close_verdicts(tr, t, valence, events)
             self.tracks.remove(tr)
 
     # ------------------------------------------------------------------
@@ -1725,6 +1766,12 @@ class Learner:
             if (mon.tier == "concept" and mon.state in ("LIVE", "ARMED")
                     and cid in (mon.a_id, mon.b_id)):
                 others.add(mon.b_id if cid == mon.a_id else mon.a_id)
+        # RU-VAR-1: the rivals of live runner-up monitors whose stream
+        # owner is this committed concept also need counterpart scores.
+        for ru in pool.ru_monitors.values():
+            if (ru.tier == "concept" and ru.state == "LIVE"
+                    and ru.stream_id == cid):
+                others.add(ru.rival_id)
         cert_partners: set[int] = set()
         for (tier, a, b) in pool.distinctness_certificates:
             if tier == "concept" and cid in (a, b):
@@ -1775,8 +1822,10 @@ class Learner:
 
     def _feed_pool_features(self, tr: Track, cid: int,
                             tok: LearnerToken) -> None:
-        if self.pair_pool is None or not self.pair_pool.monitors \
-                and not self.pair_pool.distinctness_certificates:
+        if self.pair_pool is None or (
+                not self.pair_pool.monitors
+                and not self.pair_pool.distinctness_certificates
+                and not self.pair_pool.ru_monitors):  # RU-VAR-1
             return
         # W3R-FILL-5 (route "e", AUTHOR-FLAGGED): FILL-34's regime-
         # visibility conditioning EXTENDED to the gym-declared
@@ -1957,6 +2006,136 @@ class Learner:
         pool.score_event(kid, channel, bucket, l_c, l_of, 0.0, enc,
                          self._tick_no,
                          tier="context")  # W3R-FIX-1 tier filter
+
+    # -- RU-VAR-1 prequential verdict path (--consolidation runnerup) --
+
+    def _runnerup_close_verdicts(self, tr: Track, t: int,
+                                 valence: float,
+                                 events: list[EventRecord]) -> None:
+        """RU-VAR-1 verdict cadence: at each FILL-1 encounter close
+        (track death, episode close -- the same boundaries
+        _close_encounter runs at), every co-activated pair involving
+        the closing track's concept whose runner-up monitors survive
+        (not refuted) is put to the EXISTING three-way comparison over
+        the monitors' accumulated prequential records. The verdict's
+        own pricing and the per-boundary hysteresis decide
+        separate/pool/hoist; executions route through the SAME
+        executor as the certified path (destructive edits only from
+        here under the flag)."""
+        pool = self.pair_pool
+        if (pool is None or self.b_flat
+                or not getattr(pool, "runnerup_mode", False)):
+            return
+        cid = self.ontology.resolve(tr.concept_id)
+        pairs: dict[tuple[int, int], list] = {}
+        for ru in pool.ru_monitors.values():
+            if ru.tier != "concept" or ru.state != "LIVE":
+                continue
+            if cid not in (ru.stream_id, ru.rival_id):
+                continue
+            key = (min(ru.stream_id, ru.rival_id),
+                   max(ru.stream_id, ru.rival_id))
+            pairs.setdefault(key, []).append(ru)
+        for key in sorted(pairs):
+            # At most one evaluation per pair per tick (episode close
+            # closes every track; double-observing eta would halve it).
+            if self._ru_last_eval.get(key) == t:
+                continue
+            self._ru_last_eval[key] = t
+            self._ru_pair_verdict(key, pairs[key], t, valence, events)
+
+    def _ru_pair_verdict(self, key: tuple[int, int], rus: list,
+                         t: int, valence: float,
+                         events: list[EventRecord]) -> None:
+        pool = self.pair_pool
+        onto = self.ontology
+        contributing = [ru for ru in rus if ru.events > 0]
+        if not contributing:
+            return
+        # INT-FILL-1's evidence floor read at this path's grain
+        # (RU-FILL-1): every CONTRIBUTING direction must span >= 2
+        # FILL-1 encounters (the AMD 3.1 familiarity unit; no new
+        # constant). Directions with no events are not directions.
+        if any(len(ru.encounters) < 2 for ru in contributing):
+            return
+        ra = onto.resolve(key[0])
+        rb = onto.resolve(key[1])
+        if ra == rb:
+            return
+        klass = self._merge.pair_admissibility(onto, ra, rb, "concept")
+        if klass == "ancestor":
+            return
+        # Prequential channel marginals over the directions that hold
+        # records: sep = own-stream forward lls, pool = the
+        # counterpart's forward lls on the same streams (RU-FILL-1).
+        sep: dict[str, float] = {}
+        pl: dict[str, float] = {}
+        wa = wb = 0.0
+        for ru in contributing:
+            if onto.resolve(ru.stream_id) == ra:
+                wa = ru.im.W
+            else:
+                wb = ru.im.W
+            for ch, p in ru.perf.items():
+                sep[ch] = sep.get(ch, 0.0) + p[2]
+                pl[ch] = pl.get(ch, 0.0) + p[1]
+        chans = sorted(sep)
+        if klass == "sibling":
+            # DECISION 17 override-channel basis, exactly as
+            # three_way_comparison restricts it: channels a sibling
+            # holds itself, or that no common ancestor holds (shared
+            # channels live once at P and cancel) -- also what stops a
+            # hoisted pair from re-hoisting on its lifted payload.
+            ga = self._merge._hier_node(onto, ra, "concept")
+            gb = self._merge._hier_node(onto, rb, "concept")
+            pid = self._merge._ancestor_ids(onto, ra, "concept")[0]
+            chans = [c for c in chans
+                     if self._merge.holds_own(ga, c, "concept")
+                     or self._merge.holds_own(gb, c, "concept")
+                     or not self._merge._common_ancestor_holds(
+                         onto, pid, c, "concept")]
+            if not chans:
+                return
+        marginals = [self._merge.ChannelMarginal(
+            channel=ch, ml_sep=sep[ch], ml_pool=pl[ch])
+            for ch in chans]
+        state = self.ru_pair_states.pair("concept", ra, rb)
+        res = self._merge.three_way_prequential(
+            ra, rb, "concept", klass, marginals,
+            onto.concept_ledger, state, valence, self.config.v0)
+        if res.verdict not in ("pool", "part"):
+            return
+        exercised = list(chans)
+        shape = "hoist"
+        if res.verdict == "pool":
+            shim = _RuPairShim(tier="concept", a_id=ra, b_id=rb)
+            # SM-11's no-residue condition mirrored (FILL-35
+            # enumeration): a pool verdict with committed structure
+            # outside the exercised support executes the hoist shape.
+            residue = pool._channels_outside(shim, exercised)
+            shape = "full_merge" if not residue else "hoist"
+        if shape == "hoist" and not res.shared:
+            # FILL-21's guard mirrored: no shared payload to lift.
+            return
+        from .shadow_monitors import ConsolidationCertificate
+        cert = ConsolidationCertificate(
+            pair=(ra, rb), tier="concept", shape=shape,
+            terminal_channel_bands={c: 0.0 for c in exercised},
+            exercised_support=exercised, shared=list(res.shared),
+            divergent=list(res.override), tick=t)
+        shim = _RuPairShim(tier="concept", a_id=ra, b_id=rb)
+        executed = self._pair_executor(shim, cert, shape, t)
+        if not executed:
+            return
+        events.append(ConsolidationFired(
+            tick=t, tier="concept", a_id=ra, b_id=rb, shape=shape,
+            min_wealth_a=wa, min_wealth_b=wb, starved=False))
+        # FILL-4 band-share registry, as the certified path does (the
+        # prequential path froze no bands: band 0 = the betting form
+        # with no margin, the FILL-18 unexercised convention).
+        for nid in (ra, rb):
+            pool.consolidation_certificates[("concept", nid)] = cert
+        pool._close_runnerup_pair("concept", ra, rb, "consolidated", t)
 
     # -- FILL-2 execution routing --------------------------------------
 
@@ -3196,6 +3375,9 @@ class Learner:
         # tracks begin a fresh encounter. Flat commits no-op inside.
         for tr in list(self.tracks):
             self._close_encounter(tr, t, valence, events)
+            # RU-VAR-1: prequential verdicts at the episode-close
+            # boundary too (no-op under --consolidation pairwise).
+            self._runnerup_close_verdicts(tr, t, valence, events)
             tr.encounter_start_tick = t
         mon = self.ctx_monitor
         if mon is not None and mon.terminal_wealth() > 0.0:

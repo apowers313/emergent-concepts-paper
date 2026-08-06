@@ -590,6 +590,46 @@ class PairMonitor:
 
 
 # =========================================================================
+# RunnerUpMonitor (RU-VAR-1, AUTHOR-FLAGGED; --consolidation runnerup)
+# =========================================================================
+
+
+@dataclass
+class RunnerUpMonitor:
+    """RU-VAR-1: a DIRECTIONAL runner-up adequacy monitor -- the
+    EXISTING ruling-#13 identity-monitor species (monitors.
+    IdentityMonitor) instantiated per serious runner-up of a match
+    (co-activation-gated, SM-8 nomination), with null = "this runner-up
+    (rival_id) is an adequate predictor of this committed stream
+    (stream_id)" and challengers = the frozen commit-time population
+    at ledger masses (the winner is the only rival whose score the
+    cross-scoring feed computes; absent rivals contribute 0 -- the
+    species' own conservative rule (i)). The wealth is the standard
+    species wealth, refuted at the pool's own alpha discipline
+    (boundary log(1/alpha_e), valence-flat). ADDITIONALLY accrues the
+    prequential performance record: per-channel forward log-loss sums
+    + counts of the SAME two lls each scored wealth update consumed
+    (perf[ch] = [n, sum rival ll, sum stream-owner ll]) -- no new
+    statistics, only logging of what the monitor already computes.
+    Dedup = the species' own R4 rule at the FILL-1 encounter grain
+    (event_key carries the encounter id and bucket). Lifecycle =
+    the pair pool's plumbing: FILL-16 decay retirement, SM-14 alias
+    moves, alpha accounting via monitors_opened."""
+
+    stream_id: int
+    rival_id: int
+    tier: str = "concept"
+    state: str = "LIVE"
+    im: Any = None
+    perf: dict[str, list] = field(default_factory=dict)
+    encounters: set = field(default_factory=set)
+    events: int = 0
+    n_eff: float = 0.0
+    nominated_by: str = "coactivation"
+    nomination_tick: int = 0
+
+
+# =========================================================================
 # PairMonitorPool (SMD 2.9, 6.1; SM-7, SM-8, SM-11, SM-14, SM-23)
 # =========================================================================
 
@@ -648,6 +688,19 @@ class PairMonitorPool:
         self.familiarity_floor: int = 0   # route "c" (W3R-FILL-3)
         self.dedup_rearm: bool = False    # route "d" (W3R-FILL-4)
         self.pending_executions: list[tuple[tuple[str, int, int], str]] = []
+        # RU-VAR-1 (--consolidation runnerup; False = the pairwise
+        # build, byte-identical): concept-tier peer nominations open
+        # DIRECTIONAL RunnerUpMonitors instead of PairMonitors; the
+        # dissolution route and the context tier are unchanged
+        # (RU-FILL-1 scope). ru_monitors keyed (tier, stream, rival);
+        # ru_refuted = pairs marked divergent by a fired monitor
+        # (blocked from re-nomination for the run -- the prequential
+        # path carries no band basis for the FILL-5 drift screen).
+        self.runnerup_mode: bool = False
+        self.ru_monitors: dict[tuple[str, int, int],
+                               RunnerUpMonitor] = {}
+        self.ru_refuted: dict[tuple[str, int, int], list[str]] = {}
+        self.ru_masses_fn: Optional[Any] = None
 
     # ------------------------------------------------------------------
     def _key(self, tier: str, a_id: int, b_id: int
@@ -679,6 +732,15 @@ class PairMonitorPool:
                 pass
         if route == "dissolution":
             dissolution = True  # caller-declared (child, parent) order
+        if (self.runnerup_mode and tier == "concept"
+                and not dissolution):
+            # RU-VAR-1: peer pairs open BOTH directional runner-up
+            # monitors; each direction accrues only when its stream
+            # owner wins commits, so the missing evidence direction
+            # fills from bid-defined placement (or honestly stays
+            # empty and is simply not a contributing direction).
+            return self._nominate_runnerup(a_id, b_id, route, tier,
+                                           tick)
         key = ((tier, a_id, b_id) if dissolution
                else self._key(tier, a_id, b_id))
         if key in self.monitors:
@@ -723,6 +785,74 @@ class PairMonitorPool:
             route=route, reopen_count=reopen,
             dissolution_monitor=dissolution))
         return mon
+
+    # ------------------------------------------------------------------
+    # RU-VAR-1 runner-up monitor plumbing (--consolidation runnerup)
+    # ------------------------------------------------------------------
+
+    def _nominate_runnerup(self, a_id: int, b_id: int, route: str,
+                           tier: str, tick: int
+                           ) -> Optional[RunnerUpMonitor]:
+        """Open the pair's directional runner-up monitors (RU-VAR-1):
+        the ruling-#13 species with null = the rival adequate on the
+        stream, at the pool's alpha (alpha_e) and the frozen
+        commit-time population masses. A pair a fired monitor marked
+        divergent is not reopened this run."""
+        pkey = self._key(tier, a_id, b_id)
+        if pkey in self.ru_refuted:
+            return None
+        from .monitors import IdentityMonitor  # lazy sibling (MM-1)
+        opened: Optional[RunnerUpMonitor] = None
+        for s, r in ((a_id, b_id), (b_id, a_id)):
+            k = (tier, s, r)
+            if k in self.ru_monitors:
+                continue
+            masses = (self.ru_masses_fn()
+                      if self.ru_masses_fn is not None else {})
+            im = IdentityMonitor(-1, r, self.alpha_e, None, masses)
+            ru = RunnerUpMonitor(stream_id=s, rival_id=r, tier=tier,
+                                 im=im, nominated_by=route,
+                                 nomination_tick=tick)
+            self.ru_monitors[k] = ru
+            self.monitors_opened += 1  # SM-7 linear alpha accounting
+            self._events.append(PairNominated(
+                tick=tick, tier=tier, a_id=s, b_id=r, route=route,
+                reopen_count=0, dissolution_monitor=False))
+            opened = ru
+        return opened
+
+    def _refute_runnerup(self, key: tuple[str, int, int],
+                         ru: RunnerUpMonitor, tick: int) -> None:
+        """A fired runner-up monitor refutes the null "rival adequate
+        on this stream": the pair is marked DIVERGENT for the channels
+        whose net prequential record favors the stream owner
+        (RU-VAR-1: fired -> challenge dead)."""
+        pkey = self._key(ru.tier, ru.stream_id, ru.rival_id)
+        div = sorted(c for c, p in ru.perf.items() if p[2] > p[1])
+        self.ru_refuted[pkey] = div
+        self._events.append(ChallengeDied(
+            tick=tick, tier=ru.tier, a_id=pkey[1], b_id=pkey[2],
+            d_plus_a=ru.im.W, d_minus_b=0.0, divergent_channels=div))
+        self._close_runnerup_pair(ru.tier, pkey[1], pkey[2],
+                                  "challenge_dead", tick)
+
+    def _close_runnerup_pair(self, tier: str, a_id: int, b_id: int,
+                             reason: str, tick: int) -> None:
+        """Close every directional monitor of the pair (both
+        directions share one fate: consolidated, challenge_dead)."""
+        members = {a_id, b_id}
+        for k in list(self.ru_monitors):
+            ru = self.ru_monitors[k]
+            if ru.tier != tier:
+                continue
+            if {ru.stream_id, ru.rival_id} != members:
+                continue
+            ru.state = reason.upper()
+            self._events.append(PairMonitorClosed(
+                tick=tick, tier=tier, a_id=ru.stream_id,
+                b_id=ru.rival_id, reason=reason,
+                n_events_a=ru.events, n_events_b=0))
+            del self.ru_monitors[k]
 
     # ------------------------------------------------------------------
     def _reopen_screen_open(self, tier: str, a_id: int, b_id: int,
@@ -799,6 +929,34 @@ class PairMonitorPool:
                             l_committed - l_fallback)
             mon.observe(stream, channel, bucket, d, m_a, m_b,
                         encounter_id)
+        if self.runnerup_mode:
+            # RU-VAR-1: the SAME deduplicated evidence event feeds
+            # every live runner-up monitor whose STREAM owner is the
+            # committed instance's concept. null_ll = the rival's
+            # (runner-up's) score on the event; the winner is the only
+            # supplied challenger (its frozen ledger mass is in the
+            # monitor's mixture). The prequential record logs exactly
+            # the two lls the wealth update consumed.
+            ekey = "%d:%s" % (encounter_id, bucket)
+            for ru in self.ru_monitors.values():
+                if (ru.tier != tier or ru.state != "LIVE"
+                        or ru.stream_id != committed_id):
+                    continue
+                l_r = l_counterpart_of.get(ru.rival_id)
+                if l_r is None:
+                    continue
+                before = ru.im.n_events
+                ru.im.update((ekey, channel), l_r,
+                             {str(committed_id): l_committed})
+                if ru.im.n_events == before:
+                    continue  # R4 dedup swallowed it
+                p = ru.perf.setdefault(channel, [0, 0.0, 0.0])
+                p[0] += 1
+                p[1] += l_r
+                p[2] += l_committed
+                ru.events += 1
+                ru.n_eff += 1.0
+                ru.encounters.add(encounter_id)
 
     # ------------------------------------------------------------------
     def verdicts(self, tick: int) -> list[EventRecord]:
@@ -860,6 +1018,17 @@ class PairMonitorPool:
             if fired:
                 self._consolidation_fire(key, mon, tick,
                                          starved is not None)
+        if self.runnerup_mode:
+            # RU-VAR-1 refutation sweep: the species boundary at the
+            # pool's own alpha discipline (valence-flat, alpha_s0 =
+            # alpha_e was set at construction, so boundary =
+            # log(1/alpha_e)).
+            for k in list(self.ru_monitors):
+                ru = self.ru_monitors.get(k)
+                if ru is None or ru.state != "LIVE":
+                    continue
+                if ru.im.fired(0.0, 1.0):
+                    self._refute_runnerup(k, ru, tick)
         out = self._events
         self._events = []
         return out
@@ -1083,6 +1252,18 @@ class PairMonitorPool:
             if (mon.events_a + mon.events_b) > 0 and mon.n_eff < 1.0:
                 mon.state = "RETIRED"
                 self._close(key, mon, "retired", tick)
+        # RU-VAR-1: the identical FILL-16 rule per directional monitor.
+        for key in list(self.ru_monitors):
+            ru = self.ru_monitors[key]
+            if steps > 0:
+                ru.n_eff *= RHO_RET ** steps
+            if ru.events > 0 and ru.n_eff < 1.0:
+                ru.state = "RETIRED"
+                self._events.append(PairMonitorClosed(
+                    tick=tick, tier=ru.tier, a_id=ru.stream_id,
+                    b_id=ru.rival_id, reason="retired",
+                    n_events_a=ru.events, n_events_b=0))
+                del self.ru_monitors[key]
 
     def on_structure_moved(self, tier: str, old_id: int,
                            new_id: Optional[int]) -> None:
@@ -1115,6 +1296,35 @@ class PairMonitorPool:
                     n_events_a=mon.events_a, n_events_b=mon.events_b))
             else:
                 self.monitors[nkey] = mon
+        # RU-VAR-1: directional monitors follow aliases or die with a
+        # member, the SM-14 discipline above applied per direction.
+        for key in list(self.ru_monitors):
+            ru = self.ru_monitors.get(key)
+            if (ru is None or ru.tier != tier
+                    or old_id not in (ru.stream_id, ru.rival_id)):
+                continue
+            if new_id is None or new_id in (ru.stream_id, ru.rival_id):
+                ru.state = "MEMBER_DEAD"
+                self._events.append(PairMonitorClosed(
+                    tick=0, tier=tier, a_id=ru.stream_id,
+                    b_id=ru.rival_id, reason="member_dead",
+                    n_events_a=ru.events, n_events_b=0))
+                del self.ru_monitors[key]
+                continue
+            if ru.stream_id == old_id:
+                ru.stream_id = new_id
+            else:
+                ru.rival_id = new_id
+            del self.ru_monitors[key]
+            nkey = (tier, ru.stream_id, ru.rival_id)
+            if nkey in self.ru_monitors:
+                ru.state = "MEMBER_DEAD"
+                self._events.append(PairMonitorClosed(
+                    tick=0, tier=tier, a_id=ru.stream_id,
+                    b_id=ru.rival_id, reason="member_dead",
+                    n_events_a=ru.events, n_events_b=0))
+            else:
+                self.ru_monitors[nkey] = ru
         for ckey in list(self.consolidation_certificates):
             if ckey == (tier, old_id) and new_id is not None:
                 self.consolidation_certificates[(tier, new_id)] = (

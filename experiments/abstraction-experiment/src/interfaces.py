@@ -1339,6 +1339,23 @@ class LearnerConfig:
     #         FEATURE channels (W2R-2 reading 3, AUTHOR-FLAGGED;
     #         ledger W3R-FILL-5)
     routes: str = ""
+    # Runner-up consolidation variant (author proposal, post-R9 TINY
+    # round; ledger RU-VAR-1, AUTHOR-FLAGGED; readings RU-FILL-1).
+    #   "pairwise" = the current build (DEFAULT; byte-identical
+    #     behavior): peer consolidation via the SMD-2 pairwise
+    #     equivalence monitors and the interval-null certificate path.
+    #   "runnerup" = concept-tier peer consolidation via PARALLEL
+    #     ruling-#13 identity monitors, one per serious runner-up of a
+    #     match (co-activation-gated; null = "this runner-up is an
+    #     adequate predictor of this committed stream"), with the
+    #     verdict rendered by the EXISTING three-way comparison
+    #     (sep/pool/part) over the monitors' accumulated prequential
+    #     forward log-loss records at encounter closes -- no interval
+    #     null, no anytime certificate (accepted trade-off); churn
+    #     control = the comparison's own pricing + per-boundary
+    #     hysteresis/dead zones. Dissolution monitors and the context
+    #     tier keep the pairwise species (RU-FILL-1 scope).
+    consolidation: str = "pairwise"
 
 
 @dataclass

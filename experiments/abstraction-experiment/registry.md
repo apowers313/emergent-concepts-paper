@@ -167,30 +167,110 @@ filling, frozen per wave registration).
   amend INT-FILL-7) + W2R-3 (FILL-14 cold-start derivation) + W2R-2
   (author readings batch) + W2R-4 (duplicate-certification world).
 
+### R8. Wave-3 cure round (2026-08-05, author-capped NARROW round) --
+### routes landed; FIRST ORGANIC CERTIFIED FULL MERGES (Q-1 census
+### POSITIVE on the supply-proven world; Q-1 DISPROVEN-CANDIDATE
+### status broken)
+- All five Q-1 remaining routes landed, each separately ledgered and
+  separately flag-controllable (harness --routes, letters a-e;
+  --routes "" = the wave-2 gated build): W3R-FILL-1 (SM-2 band seed
+  at nomination, amends INT-FILL-7), W3R-FILL-2 (FILL-14 cold start
+  DERIVED from alpha_e -- lands on the same value 5 at alpha_e=1e-3,
+  behavior-identity), W3R-FILL-3 (AMD 3.1 familiarity floor at
+  certificate terminalization, AUTHOR-FLAGGED), W3R-FILL-4 (monitor
+  dedup outcome-change re-arm, AUTHOR-FLAGGED), W3R-FILL-5 (FILL-34
+  scope to gym-DECLARED regime-modulated feature channels,
+  AUTHOR-FLAGGED). Plus W3R-GYM-1 (SupplyProven world, W2R-4;
+  proposals/gym-supplyproven.md holds the design-time supply
+  arithmetic) and W3R-FIX-1 (defect: score_event had NO TIER FILTER;
+  numerically-colliding context ids fed rung:/agg: channels into
+  concept monitors = permanently-OPEN foreign channels = FILL-21
+  defer blocking the SM-11 full merge; found by replay probe on the
+  supplyproven s2 blocked pair).
+- DECISIVE CENSUS (fixed build; runs/wave3-cure-census.py):
+  supplyproven 2 seeds x 4k: 2/2 within-kind duplicate pairs
+  certified FULL MERGE on BOTH seeds (s1 ticks 69/78, s2 ticks
+  37/119), zero one-sided certificates, zero K15 sub-kind-dirty
+  merges; routes-off control (2k) ALSO merges 2/2 -- on a
+  supply-adequate world the mechanism as written reaches the
+  certified full merge. Wave-2's zero census attributes to WORLD
+  SUPPLY at the monitor's dedup grain + the W3R-FIX-1 tier leak, not
+  to the SMD 2.8/3.1 mechanism. Charter 6.2 D2 route (d) executed;
+  DISPROVEN-AS-WRITTEN is OFF the table for SMD 2.8/3.1.
+- Rotation worlds (4k mule x2, 4k GC, 8k threetier; all K15-clean,
+  zero sub-kind merges): still 0 full merges -- their same-kind pairs
+  are above-band-distinct or starved by COMMIT-ROUTING (argmax loser
+  never commits; tt 58/58 fires starved with certificates now
+  flowing: 503 SHARED / 507 DIVERGENT vs wave-2's zero). Qb at 8k:
+  concept_parents still 0 on base threetier -- the remaining blocker
+  is the SM-22/FILL-33 starved cap over one-sided commit routing
+  (author queue 1), no longer certificates.
+- Per-route attribution (mule 4k s1 ablations, runs/w3abl-mule-*):
+  route c kills the peer one-sided class 197 -> 0 (direct); route d
+  nearly doubles dedup supply (SHARED 110 -> 191, starved fires 19 ->
+  8); a+c together cut early DIVERGENT (<= 12 events) 181 -> 74;
+  route b behavior-identity (derivation lands on 5); route e inert on
+  unmarked worlds (abcd == abcde byte-similar census), untested
+  positive on GC at this grain. On supplyproven every single-route
+  ablation still merges 2/2 (no single route necessary there).
+- Evidence: runs/w3fix-* (headline, fixed build), runs/w3fixabl-*
+  (supplyproven ablations), runs/w3cure-*, runs/w3abl-* (pre-fix
+  generation, comparison), runs/wave3-cure-census.py,
+  runs/wave3-route-attrib.py. Ledger: W3R-FILL-1..5, W3R-GYM-1,
+  W3R-FIX-1; INT-FILL-7 and FILL-14 carry AMENDED-BY notes.
+
+### R9. Decisive adversarial evaluation of the wave-3 cure round
+### (2026-08-05; audits/decisive-fullmerge-verdict.md) -- VERDICT:
+### FIRES; Q-1 CLOSED POSITIVE
+- Charter 6.2 mandate discharged by independent recomputation (own
+  scanner, not the implementer's scripts): supply proof re-derived
+  from src/gyms/supplyproven.py constants; merge census recomputed
+  from events with per-fire certificate cross-check (all-SHARED 3/3
+  before every fire, zero one-sided, min stream n 27-43 vs the ~27
+  expected clock, execution events present); kind join clean on all
+  6 merges (zero cross-kind); rotation worlds 0 merges (K15 trivially
+  clean); W3R-FILL-2 derivation re-solved independently (c_star
+  26.245, n_star 5, scipy-confirmed; stale n_star=6 code comment
+  noted); no tuned thresholds found in any W3R entry; self-tests
+  re-run PASS (30/30, 17/17, 0, 0, 29/29).
+- DECISIVE ATTRIBUTION (stronger than the implementer's claim): the
+  PRE-FIX wave-2 build with routes OFF also merges 2/2 on
+  supplyproven s1 (w3cure-supplyproven-t2000-s1-roff) -- the
+  mechanism AS WRITTEN reaches the certified full merge given
+  monitor-grain supply. Wave-2's zero = world supply + the W3R-FIX-1
+  tier-leak defect (verified directly on the blocked pre-fix s2 pair
+  (2,3): fully SHARED by tick 37, silently deferred; merges at t37
+  post-fix). SMD 2.8/3.1 vindicated, not merely unrefuted.
+- Attribution corrections (not verdict-bearing): the early-DIVERGENT
+  cut 181 -> 74 belongs to route (c) essentially alone (no-a ablation
+  scores 71 ~ full 74; route (a) marginal ~nil on mule); mule/GC
+  ablation matrix is pre-fix-build only; GC peer-one-sided-0 rests on
+  the structural floor argument for 11-29 join-orphan certificates
+  (dissolution-view by construction, not by label).
+- NOT unlocked: Qb hierarchy on threetier (0 parents at 8k, 58/58
+  fires starved) -- residual blocker is COMMIT-ROUTING starvation
+  under SM-22/FILL-33 (author queue 1), no longer certificates.
+- Open charter debt carried to the final report: context flood (Q-3),
+  verdict attrition (Q-4), K7 late-crossover/record-route structure,
+  commit-routing starvation, K13/W6 untested, charter-2.3 rows.
+
 --------------------------------------------------------------------------
 ## Open questions (post-wave-2)
 --------------------------------------------------------------------------
 
-Q-1. FULL-MERGE ORGANIC REACHABILITY -- DISPROVEN-CANDIDATE (charter
-  6.2 D1 SATISFIED, D2 OPEN). Wave 2: 0 certified full merges on all 8
-  runs at 10-47x the rem124 horizon, G7-unexcused supply (mule-s1
-  183/183, gc-s2 5011/5571 UNEXCUSED pairs). Driving quantity
-  REPRODUCED at scale: mule-s1 4634 DIVERGENT / 307 SHARED
-  certificates; 1654 terminal DIVERGENT at n_a+n_b <= 12; 2690
-  one-sided (one stream EMPTY) -- FEATURE channels, so the REM-4
-  conditioning could not touch them; plus INTERNAL dedup starvation
-  (tt 100 pct starved fires while world supply >= clock). REMAINING
-  ROUTES, exactly (evaluation 4.1): (a) SM-2 band seed at nomination
-  [W2R-1, UNTRIED -- deliberately deferred at wave-2 registration];
-  (b) author readings batch [W2R-2: AMD 3.1 familiarity floor on SM-8;
-  SM-22 reading; FILL-34 scope (i) feature channels; NEW: FILL-1 dedup
-  grain at the monitor]; (c) FILL-14 cold-start derivation [W2R-3];
-  (d) reopen supply at >= 50k [measured live at 20k: 11 reopens, 0
-  merges; blocked behind W2R-5 cost work]; (e) duplicate-certification
-  world with supply proven at design time [W2R-4]. If the census is
-  still zero after (a)-(c) on a supply-proven world: declare
-  DISPROVEN-AS-WRITTEN against SMD 2.8/3.1. Narrative example on
-  file: mule pair (5,9) f:hy DIVERGENT at n_a=0/n_b=7, tick 16.
+Q-1. FULL-MERGE ORGANIC REACHABILITY -- CLOSED POSITIVE (R8 census,
+  R9 adversarial verdict FIRES; audits/decisive-fullmerge-verdict.md).
+  Certified all-SHARED full merges reached organically on the
+  supply-proven world: 2/2 pairs on both seeds (fixed build, routes
+  on), 2/2 on the routes-off control, and 2/2 on the PRE-FIX wave-2
+  build (s1) -- the mechanism as written suffices given monitor-grain
+  supply. Wave-2's zero census attributes to world supply at the
+  dedup grain plus the W3R-FIX-1 tier-leak defect, NOT to SMD
+  2.8/3.1; charter 6.2 DISPROVEN-AS-WRITTEN is off the table. K14
+  remains unexercised-positive on any non-purpose-built world (the
+  rotation-world pairs are honestly above-band or starved) -- carried
+  as a watch item, owner Q-2/commit-routing. Historical driving
+  quantities and the route list: wave2-evaluation.md 4.1.
 
 Q-2. FORMATION UNDER FULL CERTIFICATION -- ANSWERED NEGATIVE at the
   charter long horizon (wave 2): base threetier 0 parents at 94,641
@@ -201,6 +281,11 @@ Q-2. FORMATION UNDER FULL CERTIFICATION -- ANSWERED NEGATIVE at the
   vs 38.4, ow 31 vs 3.1; depth 5-9 vs 1+1; mule K7 projection BELOW
   flat). Owner: same certificate/starvation family as Q-1; resolved
   by the same route round + W2R-6 forensics on the record route.
+  R8/R9 UPDATE: the certificate half is CLEARED (tt 8k: 503 SHARED /
+  507 DIVERGENT vs wave-2 zero) but formation is NOT (0 parents,
+  58/58 fires starved at 8k); the remaining blocker is COMMIT-ROUTING
+  starvation (argmax loser never commits; SM-22/FILL-33 cap) --
+  owner now author queue 1 + W2R-6.
 
 Q-3. CONTEXT ACQUISITION -- REMEDIATION MEASURED INEFFECTIVE (wave 2).
   Mid-spell residue 80.8-91.7 pct vs baseline 80-92 (evaluator re-ran
