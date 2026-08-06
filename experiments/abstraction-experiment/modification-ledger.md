@@ -2160,3 +2160,126 @@ filter (implementation defect, NOT a reading; always on)
     closures, and note_pair_drift were already tier-keyed.
   STATUS: implemented (wave-3 cure round; the headline census re-run
     on the fixed build)
+
+--------------------------------------------------------------------------
+Entries below appended in the post-R9 TINY round (author-ordered
+runner-up consolidation test, 2026-08-05). Flag-controlled; the default
+build (--consolidation pairwise) is byte-identical to the R8/R9 build
+(twin-proven: runs/rucheck-pairwise-twin-sp2000-s1 vs
+runs/w3fix-supplyproven-t2000-s1-roff -- events.jsonl and truth.jsonl
+byte-identical, ontology.json equal).
+
+RU-VAR-1 runner-up consolidation variant (AUTHOR-FLAGGED -- the
+author's own proposal, implemented as ordered; --consolidation
+runnerup, default pairwise)
+  MOTIVATION: final-report 3.1 -- the honest pairwise certificate
+    path starves on COMMIT-ROUTING (argmax loser never commits; its
+    monitor stream stays empty; 58/58 fires starved deferrals on
+    threetier 8k; 0 parents at 94.6k). The author's proposal: replace
+    the pairwise equivalence monitor for concept-tier PEER
+    consolidation with PARALLEL monitors of the EXISTING ruling-#13
+    species -- one per serious runner-up of a match (co-activation
+    gated), null = "this runner-up is an adequate predictor of this
+    committed stream" -- so the missing evidence direction fills
+    automatically from bid-defined placement; and render the verdict
+    with the EXISTING three-way comparison over the monitors'
+    accumulated prequential performance records at encounter closes.
+    Fewer mechanisms: one monitor species, one comparison principle.
+    Accepted trade-off (author): no anytime equivalence certificate;
+    churn control via argmax + hysteresis/dead-zone semantics.
+  WHY IT SHOULD WORK: the runner-up monitor consumes the WINNER's
+    committed stream -- the stream commit-routing actually fills --
+    so one-sided routing no longer starves the pair question; the
+    species, its alpha discipline (alpha_e boundary), its R4 dedup,
+    and the three-way's pricing/hysteresis are all EXISTING
+    machinery; a fired monitor (winner's structure decisively beats
+    the runner-up on this stream) is a divergence verdict for its
+    channels.
+  HOW IT WORKS: shadow_monitors.RunnerUpMonitor = a directional
+    wrapper holding one monitors.IdentityMonitor (null = rival's ll,
+    challenger = the winner at its frozen LC-8 ledger mass, alpha_s0
+    = the pool's alpha_e) plus the prequential record perf[ch] = [n,
+    sum rival ll, sum winner ll] -- exactly the two lls each scored
+    wealth update consumed, logged, nothing else. PairMonitorPool
+    owns nomination (peer concept-tier nominations open BOTH
+    directions; ancestor pairs still route to the dissolution
+    monitor; the context tier keeps the pairwise species -- see
+    RU-FILL-1), the SM-7 alpha accounting (monitors_opened), FILL-16
+    decay retirement, SM-14 alias moves, and the refutation sweep in
+    verdicts() (fired -> ChallengeDied with the net-favored channels;
+    pair blocked from re-nomination this run). VERDICT PATH:
+    learner._runnerup_close_verdicts at both FILL-1 boundaries (track
+    death, episode close) runs merge.three_way_prequential -- the
+    verbatim AMD 2.3 pricing / FILL-6 placement marginal / eta
+    dead-zone / DECISION-11 block of three_way_comparison -- over
+    per-channel marginals ml_sep = own-stream forward lls, ml_pool =
+    counterpart-on-stream forward lls, summed over directions holding
+    records; sibling pairs restricted to the DECISION-17
+    override-channel basis; verdict part -> hoist, pool -> full merge
+    (hoist when the FILL-35 residue enumeration is nonempty, the
+    SM-11 mirror), executed through the SAME _pair_executor as the
+    certified path (FILL-2: destructive edits only from this verdict
+    path under the flag). FILL-4 registry entries carry band 0 (the
+    FILL-18 unexercised convention -- the prequential path froze no
+    bands).
+  STATUS: implemented (flag-controlled; adoption pending author).
+    MEASURED CAVEAT surfaced, not silently patched (probe
+    tmp/ru_probe_verdicts.py, supplyproven s1): the prequential pool
+    hypothesis is structurally SEP-BIASED -- each concept's own
+    predictive conditions on its own past (self-fit), the runner-up's
+    cross predictive conditions only on ITS stream, so ml_pool
+    under-credits pooling by a cold-start transient (~10-15 nats
+    accrued in the first ~5 encounters, permanent in undecayed sums)
+    plus a steady ~0.016-0.03 nat/event/channel drift, against a
+    SUB-NAT price (log(1/p_new) ~ 0.2-0.7 on supplyproven); a
+    root_root true-duplicate pair whose early window shows no
+    cross-advantaged channel therefore never pools. Consolidation
+    that DOES happen rides part -> hoist in the early window, then
+    placement lift + sibling-basis pool / dissolution. UNTRIED
+    IN-RULES ROUTES surfaced for the author: (i) decay the perf sums
+    on the inherited effective-evidence schedule (kills the
+    transient, bounds the drift; every other accumulator in the
+    build decays); (ii) score ml_pool as a refit pooled predictive
+    (leaves prequential logging); (iii) price at the record-route
+    Bayes grain instead of p_new.
+
+RU-FILL-1 readings the variant order left open (all smallest-
+reasonable; one entry as ordered)
+  MOTIVATION: the order pins species, gate, cadence, and comparison
+    but not the following surfaces; each needed one reading before
+    code could be written.
+  WHY IT SHOULD WORK: every reading below reuses an existing device
+    of this build verbatim; none introduces a constant.
+  HOW IT WORKS: (a) TIER SCOPE: the variant replaces peer monitors at
+    the CONCEPT tier only; the context tier and the dissolution
+    route keep the pairwise species (the FILL-34 scope-limit
+    precedent; every confirmation target is concept-tier).
+    (b) DIRECTIONS: nomination opens BOTH directional monitors; a
+    direction accrues only when its stream owner wins commits
+    (bid-defined placement fills it); the verdict runs over the
+    union of directions holding records, each CONTRIBUTING direction
+    required to span >= 2 FILL-1 encounters (INT-FILL-1's AMD 3.1
+    familiarity unit at this path's grain).
+    (c) DEDUP: the species' own R4 event_key carries
+    "<encounter>:<bucket>" so the grain equals the pair monitors'
+    (stream, channel, bucket)-per-FILL-1-encounter rule.
+    (d) REFUTATION: fired at the pool's alpha discipline
+    (valence-flat boundary log(1/alpha_e)); divergent channels = the
+    channels whose net record favors the winner (perf own > rival);
+    the refuted pair is not re-nominated this run (the prequential
+    path has no band basis for the FILL-5 drift screen -- declared
+    narrowing, adequate at the 2k-8k confirmation grain).
+    (e) RECORD RETENTION: perf sums are UNDECAYED lifetime
+    accumulations (the literal "sums + counts" reading); the decayed
+    alternative is surfaced in RU-VAR-1's status, not chosen.
+    (f) EXECUTION GUARDS mirrored from FILL-21/SM-11: a pool verdict
+    with FILL-35 residue executes hoist; a hoist with no SHARED
+    channel does not execute (no shared payload); ETA STATE lives in
+    a SEPARATE PairStateRegistry (the BUG-1 lesson: prequential and
+    record-route increments are different scales).
+    (g) OBSERVABILITY: ConsolidationFired / ChallengeDied /
+    PairNominated / PairMonitorClosed reused verbatim (two
+    directional nominations per pair); ontology dumps carry
+    ru_monitors_open / ru_refuted_pairs only under the flag so
+    pairwise dumps stay byte-identical.
+  STATUS: implemented (flag-scoped to --consolidation runnerup)
