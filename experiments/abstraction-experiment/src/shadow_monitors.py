@@ -610,7 +610,10 @@ class RunnerUpMonitor:
     prequential performance record: per-channel forward log-loss sums
     + counts of the SAME two lls each scored wealth update consumed
     (perf[ch] = [n, sum rival ll, sum stream-owner ll]) -- no new
-    statistics, only logging of what the monitor already computes.
+    statistics, only logging of what the monitor already computes;
+    the record DECAYS on the ordinary effective-evidence schedule
+    (RHO_RET, the same clock/factor as n_eff -- RU-FILL-1(e) as
+    amended by the R11 ruling; decay is applied in decay_all).
     Dedup = the species' own R4 rule at the FILL-1 encounter grain
     (event_key carries the encounter id and bucket). Lifecycle =
     the pair pool's plumbing: FILL-16 decay retirement, SM-14 alias
@@ -1256,7 +1259,22 @@ class PairMonitorPool:
         for key in list(self.ru_monitors):
             ru = self.ru_monitors[key]
             if steps > 0:
-                ru.n_eff *= RHO_RET ** steps
+                r = RHO_RET ** steps
+                ru.n_eff *= r
+                # RU-FILL-1(e) AS AMENDED (R11 ruling): the
+                # prequential performance record decays on the SAME
+                # effective-evidence schedule (RHO_RET on the
+                # attendance clock) as every other accumulator in the
+                # build -- counts and both log-loss sums together, so
+                # per-channel MEANS are preserved while the runner-up's
+                # cold-start transient washes out instead of being
+                # carried forever (the R11-measured sep-bias). No new
+                # constant; the factor and clock are the ones this loop
+                # already applies to ru.n_eff.
+                for p in ru.perf.values():
+                    p[0] *= r
+                    p[1] *= r
+                    p[2] *= r
             if ru.events > 0 and ru.n_eff < 1.0:
                 ru.state = "RETIRED"
                 self._events.append(PairMonitorClosed(
@@ -1732,6 +1750,30 @@ def _selftest() -> int:  # noqa: C901
           ("concept", 11, 12) not in p5.monitors
           and any(isinstance(e, PairMonitorClosed)
                   and e.reason == "retired" for e in evs5b), "")
+
+    # --- (5c) RU-FILL-1(e) as amended (R11): the runner-up perf
+    # record decays on the SAME schedule as n_eff -- sums and count
+    # contract by RHO_RET**steps together (means preserved), so the
+    # cold-start transient is not a lifetime carry.
+    p5c = pool()
+    ru5 = RunnerUpMonitor(stream_id=21, rival_id=22, tier="concept")
+    ru5.perf["f:sig"] = [10, 50.0, 30.0]
+    ru5.events = 10
+    ru5.n_eff = 10.0
+    p5c.ru_monitors[("concept", 21, 22)] = ru5
+    p5c.decay_all(steps=10, tick=0)
+    r5 = RHO_RET ** 10
+    pch = ru5.perf["f:sig"]
+    check("RU perf record decays on the effective-evidence schedule "
+          "(RHO_RET on the attendance clock, same as n_eff)",
+          abs(pch[0] - 10 * r5) < 1e-12
+          and abs(pch[1] - 50.0 * r5) < 1e-12
+          and abs(pch[2] - 30.0 * r5) < 1e-12
+          and abs(ru5.n_eff - 10.0 * r5) < 1e-12,
+          "RU-FILL-1(e) amended: no undecayed lifetime sums")
+    check("RU perf decay preserves per-channel means",
+          abs(pch[1] / pch[0] - 5.0) < 1e-12
+          and abs(pch[2] / pch[0] - 3.0) < 1e-12, "")
 
     # --- (5b) REM-1: no shape decision before FULL certification, and
     # FILL-35 residue coherence -- exercised support enumerated on the

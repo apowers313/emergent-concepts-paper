@@ -254,6 +254,100 @@ filling, frozen per wave registration).
   verdict attrition (Q-4), K7 late-crossover/record-route structure,
   commit-routing starvation, K13/W6 untested, charter-2.3 rows.
 
+### R10. Runner-up consolidation variant (2026-08-05, author-ordered
+### TINY round; ledger RU-VAR-1 AUTHOR-FLAGGED + RU-FILL-1) -- BUILT,
+### CONFIRMED IN PART: formation deadlock (3.1) BREAKS on threetier
+### and the cw/ccw guard HOLDS, but the prequential pool verdict is
+### measurably sep-biased and true duplicates no longer reliably merge
+- The author's proposal implemented flag-controlled (--consolidation
+  pairwise|runnerup, default pairwise BYTE-IDENTICAL to the R8/R9
+  build -- twin-proven runs/rucheck-pairwise-twin-sp2000-s1 vs
+  runs/w3fix-supplyproven-t2000-s1-roff): concept-tier peer pairs open
+  directional ruling-#13 identity monitors (null = runner-up adequate
+  on the winner's committed stream; both directions at nomination,
+  filled by bid-defined placement) instead of pairwise equivalence
+  monitors; verdicts at FILL-1 encounter closes via
+  merge.three_way_prequential (the verbatim AMD 2.3 pricing/eta/
+  DECISION-11 block) over per-channel forward log-loss records;
+  part -> hoist, pool -> full merge through the same executor;
+  fired monitors mark pairs divergent. Dissolution route and context
+  tier keep the pairwise species (RU-FILL-1). Self-tests all pass.
+- (a) threetier 8k s1 (runs/ruvar-threetier-t8000-s1 vs
+  runs/w3fix-threetier-t8000-s1-rabcde): THE DEADLOCK BREAKS -- a
+  WALTZER KIND PARENT forms at tick 1500 (concepts 2+13) and SURVIVES
+  to 8000 (child 13 evicted at 4000); a strider parent forms at 1500,
+  dissolves at 2575; 7 within-kind duplicate full merges (ticks
+  2000-2500, all K15-clean); final census 1 parent, 0 cross-kind
+  spurious; 51 pair refutations (32 cross-kind, 18 same-kind
+  individual-grain). Comparator: 0 parents ever, 0 merges, 58/58
+  fires starved.
+- (b) mule 4k s1/s2 (runs/ruvar-mule-t4000-s{1,2} vs w3fix twins):
+  GUARD HOLDS -- sub-kind (cw/ccw) full merges ZERO on both seeds
+  (K15-clean); molt/duplicate merges 2 per seed (comparator 0). COST:
+  cross-kind REVERSIBLE hoists fire from the verdict path (s1 one,
+  dissolved 10 ticks later, plus one mixed-origin standing parent;
+  s2 two standing cw/ccw-joining parents at 4k); final cross-kind
+  spurious parents 2 (s1) / 3 (s2) vs comparator 0 / 2.
+- (c) supplyproven 2k s1/s2 (runs/ruvar-supplyproven-t2000-s{1,2}):
+  FAILS AS ORDERED -- full merges 1/2 (s1: blop pair merges t122 via
+  early part-hoist -> placement lift -> sibling pool; blip pair NEVER
+  pools) and 0/2 (s2: blop pair hoists at t3 and never completes).
+  Comparator: 2/2 on both seeds (t69/78, t37/119). DRIVING QUANTITY
+  measured (tmp/ru_probe_verdicts.py): the prequential pool
+  hypothesis is structurally sep-biased -- own predictives condition
+  on own past, the cross predictive only on the rival's stream, so
+  undecayed sums keep a permanent ~10-15 nat cold-start transient
+  plus ~0.016-0.03 nat/event/channel self-fit drift against a
+  SUB-NAT price (log(1/p_new) ~ 0.2-0.7); pool cannot win from a
+  root_root standing start. In-rules corrective routes surfaced (not
+  chosen) in RU-VAR-1: decayed records, refit pooled predictive,
+  record-grain pricing.
+- NET READING for the author: the runner-up species answers Section
+  3.1's routing starvation (evidence now flows; parents form; the
+  destructive guard holds), but the prequential three-way verdict is
+  not yet a sound replacement for the certificate path's merge
+  decision -- the certified path's full-merge reliability
+  (supplyproven 2/2) is traded away. Both halves are now separately
+  measurable under one flag.
+
+### R11. Adversarial judgment of the runner-up variant (2026-08-05;
+### runnerup-monitor-report.md) -- VERDICT: FAILS as the ordered
+### replacement; the EVIDENCE half validated, the VERDICT half unsound
+- Independent verification (judge's own census tmp/judge-ru-census.py,
+  not the implementer's script; probe re-run; diff-level code review;
+  self-tests re-run, all pass): default-build byte-identity CONFIRMED;
+  species reuse GENUINE (RunnerUpMonitor wraps an unmodified
+  monitors.IdentityMonitor at alpha_s0 = alpha_e, SM-7 accounting,
+  R4 dedup; perf record = pure logging of the two lls each wealth
+  update consumed; no smuggled thresholds); three_way_prequential
+  mirrors three_way_comparison verbatim (same price/placement
+  marginal/eta/DECISION-11; only the marginal SOURCE differs); same
+  executor, residue and no-shared guards, separate eta registry.
+- Census recomputation CONFIRMS R10's numbers: threetier deadlock
+  breaks (correct waltzer kind parent t1500 survives to 8k; 7 merges
+  all same-individual; comparator 0 parents, 58/58 starved); mule
+  cw/ccw guard 0 merges both seeds; supplyproven regresses 1/2 and
+  0/2 vs 2/2 (s2 worse than reported: the t3 hoist's children BOTH
+  evicted t79/110, final structure zero). Sep-bias reproduced by
+  probe: blip-pair sep-pool gap 1.5 nats at t3 -> 27+ at t35, still
+  growing, vs price ~0.2 -- structural, not sampling.
+- ATTRIBUTION CORRECTION (non-verdict-bearing): mule s2's two
+  standing cw/ccw-joining parents (56, 73) are RECORD-ROUTE hoists,
+  present-class in the comparator too; the verdict path's own
+  cross-kind cost on mule = one 10-tick-reversed hoist (s1 t1015) +
+  one standing mixed-origin absorber (parent 54, s1). Variant churn
+  signature is volume (16 hoists/24 dissolutions vs 10/13), all
+  reversible shapes.
+- RULING: split decision recommended to the author -- ADOPT the
+  runner-up evidence species (bid-defined placement demonstrably
+  fills the missing direction; the Section-3.1 admissibility ruling
+  should say yes); GATE the prequential verdict on an RU-VAR-1
+  corrective route (cheapest: decay the perf sums on the existing
+  effective-evidence schedule, RU-FILL-1(e) alternative) passing the
+  supplyproven 2/2 bar. Cheapest next probe defined in the report
+  (Section 3.1 next steps). No code changed in judging; no new
+  ledger entries required.
+
 --------------------------------------------------------------------------
 ## Open questions (post-wave-2)
 --------------------------------------------------------------------------

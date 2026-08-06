@@ -2241,7 +2241,15 @@ runnerup, default pairwise)
     transient, bounds the drift; every other accumulator in the
     build decays); (ii) score ml_pool as a refit pooled predictive
     (leaves prequential logging); (iii) price at the record-route
-    Bayes grain instead of p_new.
+    Bayes grain instead of p_new. CONFIRMATION RUNS (registry R10):
+    runs/ruvar-threetier-t8000-s1 (waltzer kind parent forms at tick
+    1500 and survives -- the final-report 3.1 deadlock breaks;
+    comparator 0 parents, 58/58 starved), runs/ruvar-mule-t4000-
+    s{1,2} (cw/ccw sub-kind merges ZERO both seeds; molt duplicates
+    merge 2/seed; cross-kind REVERSIBLE hoists appear: final
+    cross-kind spurious parents 2/3 vs comparator 0/2),
+    runs/ruvar-supplyproven-t2000-s{1,2} (full merges 1/2 and 0/2 vs
+    comparator 2/2 -- the sep-bias above is the binding constraint).
 
 RU-FILL-1 readings the variant order left open (all smallest-
 reasonable; one entry as ordered)
@@ -2269,9 +2277,25 @@ reasonable; one entry as ordered)
     the refuted pair is not re-nominated this run (the prequential
     path has no band basis for the FILL-5 drift screen -- declared
     narrowing, adequate at the 2k-8k confirmation grain).
-    (e) RECORD RETENTION: perf sums are UNDECAYED lifetime
-    accumulations (the literal "sums + counts" reading); the decayed
-    alternative is surfaced in RU-VAR-1's status, not chosen.
+    (e) RECORD RETENTION -- AMENDED (2026-08-05, R11 ruling; the
+    judge's named fix, RU-VAR-1 corrective route (i)): perf sums and
+    counts DECAY on the existing effective-evidence schedule -- the
+    same RHO_RET factor on the same attendance-clock steps decay_all
+    already applies to the monitor's n_eff (shadow_monitors.py
+    decay_all, RU loop; no new constant, no new clock). Count and
+    both log-loss sums contract together, so per-channel prequential
+    MEANS are preserved while the runner-up's cold-start transient
+    (~10-15 nats, the R11-measured cause of the sep-bias in
+    runnerup-monitor-report.md 3.1) washes out instead of being a
+    lifetime carry, and the steady self-fit drift is bounded. The
+    original UNDECAYED reading (the literal "sums + counts") is
+    superseded; it was the load-bearing defect behind the
+    supplyproven 2/2 -> 1/2, 0/2 regression. Self-test coverage:
+    shadow_monitors check (5c) (decay factor identical to n_eff's;
+    means preserved). Confirmation bars for this micro-round:
+    supplyproven 2k s1/s2 full merges 2/2 both seeds; threetier 8k
+    s1 waltzer parent still forms and survives with no cross-kind
+    spurious regression; mule 4k s1 cw/ccw guard still zero.
     (f) EXECUTION GUARDS mirrored from FILL-21/SM-11: a pool verdict
     with FILL-35 residue executes hoist; a hoist with no SHARED
     channel does not execute (no shared payload); ETA STATE lives in
