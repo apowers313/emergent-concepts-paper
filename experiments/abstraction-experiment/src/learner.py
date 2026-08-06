@@ -2713,6 +2713,34 @@ class Learner:
             a, b = best_kid, second_kid
             if a != b:
                 self._ctx_confusions.add((min(a, b), max(a, b)))
+        # TRK2-FILL-1 (AUTHOR-FLAGGED; --context-floor; final-report
+        # 3.2 / W2R-7): incumbent evidence floor at the context-
+        # acquisition boundary -- the INT-FILL-1 discipline (defer,
+        # log, leave no state; the comparison re-runs on the next
+        # snapshot) with FILL-24's flat reserved rung as the adequacy
+        # reference. nu_K's win is displacement-adjudicable only on
+        # real evidence AGAINST the incumbent: if the active context's
+        # evidence-only terms (member + relation + scene; prior and
+        # transition excluded) cover this snapshot at least as well as
+        # the flat background hypothesis (>= 0 nats, the zero-delta
+        # reading), a cold fresh hypothesis may not displace it -- the
+        # incumbent is re-elected and the one-shot birth defers.
+        # Genuine situation changes charge the incumbent negative
+        # evidence (absence terms / unexpected members), so the floor
+        # opens exactly there; K2(i)/K9 are the over-suppression
+        # detectors.
+        if (ctx_id is None and self.context_floor
+                and self.active_context is not None
+                and inc_evidence is not None
+                and inc_evidence >= 0.0):
+            inc = self.ontology.resolve_context(self.active_context)
+            events.append(ContextBirthDeferred(
+                tick=t, incumbent_id=inc,
+                incumbent_score=(inc_score if inc_score is not None
+                                 else nov),
+                incumbent_evidence=inc_evidence, score_novelty=nov))
+            ctx_id = inc
+            score = inc_score if inc_score is not None else score
         born_this_snapshot = False
         if ctx_id is None:  # nu_K won -> one-shot context (spec 4, 5.2)
             node = self._acq.acquire_context(
@@ -2732,9 +2760,20 @@ class Learner:
             self.ontology.context_ledger.on_first_binding(ctx_id, None)
             self.journal.record_ledger_event(-1, ctx_id, None)  # LC-11
             born_this_snapshot = True
+            # TRK2-LOG-1 (additive, pure logging): the W2R-7 incumbent
+            # probe surface -- who the displaced incumbent was and how
+            # it scored on the birth snapshot.
             events.append(ContextAcquired(
                 tick=t, context_id=ctx_id,
-                n_members=len(self._multiplicities(verdicts))))
+                n_members=len(self._multiplicities(verdicts)),
+                score_novelty=nov,
+                incumbent_id=(self.ontology.resolve_context(
+                    self.active_context)
+                    if self.active_context is not None else None),
+                incumbent_score=inc_score,
+                incumbent_evidence=inc_evidence,
+                best_existing_id=best_kid,
+                best_existing_score=best_kscore))
             # PROTOTYPE (R6-C-4): near-spawn context merge test against
             # the argmax runner-up (round 4 backstop; spec 8.3's
             # near-spawn confusion one level up). Never runs in
