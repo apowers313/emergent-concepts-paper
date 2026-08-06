@@ -348,6 +348,47 @@ filling, frozen per wave registration).
   (Section 3.1 next steps). No code changed in judging; no new
   ledger entries required.
 
+### R12. Decay-reading micro-round + FINAL verdict on the runner-up
+### experiment (2026-08-05; runnerup-monitor-report.md Section 6) --
+### VERDICT: SPLIT STANDS (adopt evidence species; keep certificate
+### verdict; prequential verdict stays gated, route (i) eliminated)
+- The judge's R11 named probe was run: RU-FILL-1(e) AMENDED (perf
+  records decay by the existing RHO_RET factor on the existing
+  attendance-clock steps in the same decay_all loop as n_eff; means
+  preserved; third appearance of the undecayed-evidence disease
+  after R4-F1-5 and the E1(i)/FILL-23 deviation). Code verified;
+  self-tests all pass (shadow_monitors 32/32 incl. new (5c) decay
+  checks, merge 0, kpi 17/17, hierarchy 0, edges 29/29, matching
+  PASS, acquisition PASS); change confined to the ru_monitors loop
+  (default pairwise build unreachable).
+- Run disposition: THREE rudecay dirs, not the planned four --
+  supplyproven 2k s1/s2 complete; mule 4k s1 interrupted by signal
+  15 at t3871 with a clean dump (censused); threetier 8k NEVER
+  LAUNCHED (that confirmation bar is UNRUN).
+- Censuses recomputed by the judge (tmp/judge-ru-census.py,
+  PYTHONHASHSEED=0): supplyproven STILL 1/2 (s1: blop via the same
+  hoist detour t9/t121/t142; blip pair ZERO fires in 2000 ticks)
+  and 0/2 (s2: fire-for-fire identical to undecayed -- t3 hoist,
+  evictions t79/t110). Named bar (2/2 both seeds, blip pooling
+  directly) decisively MISSED. Mule cw/ccw guard HOLDS (zero glider
+  merges; 2 pulser duplicates, K15-clean).
+- Mechanism re-measured (tmp/ru_gap_trend.py, decayed build): decay
+  cures the retention layer -- the sep-pool gap is now BOUNDED
+  (oscillating ~8-34 nats vs undecayed unbounded 27+ and growing)
+  -- but the steady-state self-fit asymmetry (own predictive
+  conditions on own past, cross does not) persists inside any
+  retention window at 10-50x the ~0.7 nat price. No retention
+  schedule can close a per-event asymmetry; route (i) is MEASURED
+  INSUFFICIENT; route (ii) refit pooled predictive is the
+  recommended next probe on the same supplyproven bar.
+- FINAL RULING on the complete experiment: SPLIT STANDS. WORKS
+  rejected (verdict half still unsound under decay); FAILS rejected
+  (evidence half untouched by this round -- its R10/R11 threetier
+  validation stands and the guard re-held on the decayed mule run).
+  Author asks (report Section 6): ADOPT the evidence species; ADOPT
+  the decay reading as hygiene (bars honestly 1 passed / 1 failed /
+  1 unrun); KEEP the certificate path as the merge decider.
+
 --------------------------------------------------------------------------
 ## Open questions (post-wave-2)
 --------------------------------------------------------------------------

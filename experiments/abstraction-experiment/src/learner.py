@@ -42,6 +42,7 @@ from .interfaces import (
     ConsolidationFired,
     ContextAcquired,
     ContextBirthByMonitor,
+    ContextBirthDeferred,
     ContextMatched,
     ContextMonitorFired,
     EventRecord,
@@ -164,6 +165,12 @@ class Learner:
         # at encounter closes (readings in RU-FILL-1).
         self.consolidation: str = getattr(config, "consolidation",
                                           "pairwise")
+        # TRK2-FILL-1 (AUTHOR-FLAGGED; --context-floor): context-tier
+        # incumbent evidence floor at the acquisition boundary
+        # (final-report 3.2 / W2R-7). False (default) = the R8/R9
+        # build, byte-identical. Read ONLY in _context_step.
+        self.context_floor: bool = bool(getattr(config, "context_floor",
+                                                False))
         # Route "e" (W3R-FILL-5, AUTHOR-FLAGGED): the gym-DECLARED
         # regime-modulated feature channels (ExtractorSpec
         # .regime_modulated -- the same set the W4 sidecar publishes;
@@ -2016,8 +2023,10 @@ class Learner:
         (track death, episode close -- the same boundaries
         _close_encounter runs at), every co-activated pair involving
         the closing track's concept whose runner-up monitors survive
-        (not refuted) is put to the EXISTING three-way comparison over
-        the monitors' accumulated prequential records. The verdict's
+        (not refuted) is put to the EXISTING three-way comparison; its
+        channel marginals are refit conjugate marginals over both
+        streams' recorded outcomes (RU-FILL-2, route (ii)) while the
+        monitors' prequential records gate ripeness. The verdict's
         own pricing and the per-boundary hysteresis decide
         separate/pool/hoist; executions route through the SAME
         executor as the certified path (destructive edits only from
@@ -2065,21 +2074,33 @@ class Learner:
         klass = self._merge.pair_admissibility(onto, ra, rb, "concept")
         if klass == "ancestor":
             return
-        # Prequential channel marginals over the directions that hold
-        # records: sep = own-stream forward lls, pool = the
-        # counterpart's forward lls on the same streams (RU-FILL-1).
-        sep: dict[str, float] = {}
-        pl: dict[str, float] = {}
+        # RU-FILL-2 (route (ii), AUTHOR-FLAGGED): the pooled
+        # hypothesis is a REFIT pooled predictive -- the exact
+        # conjugate marginal (equivalently, by the chain rule, the
+        # prequential forward score of the conjugate model) over BOTH
+        # streams' recorded outcomes, ml_record_channel over the union
+        # record set: the certified path's pooled hypothesis exactly
+        # (AMD 2.2/2.3 forms; no new statistics). Separate is refit on
+        # the SAME recorded outcomes (ml_a + ml_b) so the three
+        # hypotheses are commensurable -- the R11/R12-measured
+        # per-event self-fit asymmetry of the forward-ll sums (own
+        # predictive conditions on own past, cross does not) cannot
+        # arise when every leg conditions on its own hypothesis' past.
+        # The monitors' prequential records remain the ripeness gate
+        # (contributing directions, >= 2 encounters) and the
+        # refutation basis (prequential logging kept).
         wa = wb = 0.0
         for ru in contributing:
             if onto.resolve(ru.stream_id) == ra:
                 wa = ru.im.W
             else:
                 wb = ru.im.W
-            for ch, p in ru.perf.items():
-                sep[ch] = sep.get(ch, 0.0) + p[2]
-                pl[ch] = pl.get(ch, 0.0) + p[1]
-        chans = sorted(sep)
+        recs_a = self._merge.subtree_records(onto, ra, "concept")
+        recs_b = self._merge.subtree_records(onto, rb, "concept")
+        if not recs_a or not recs_b:
+            return
+        recs_ab = list(recs_a) + list(recs_b)
+        chans = self._merge.record_channels(recs_a, recs_b, "concept")
         if klass == "sibling":
             # DECISION 17 override-channel basis, exactly as
             # three_way_comparison restricts it: channels a sibling
@@ -2097,7 +2118,13 @@ class Learner:
             if not chans:
                 return
         marginals = [self._merge.ChannelMarginal(
-            channel=ch, ml_sep=sep[ch], ml_pool=pl[ch])
+            channel=ch,
+            ml_sep=(self._merge.ml_record_channel(
+                        recs_a, ch, self.background, "concept")
+                    + self._merge.ml_record_channel(
+                        recs_b, ch, self.background, "concept")),
+            ml_pool=self._merge.ml_record_channel(
+                recs_ab, ch, self.background, "concept"))
             for ch in chans]
         state = self.ru_pair_states.pair("concept", ra, rb)
         res = self._merge.three_way_prequential(
@@ -2649,7 +2676,8 @@ class Learner:
                 self.background.sculpt_scene_delta(sorted(scene_deltas))
 
         (ctx_id, score, nov, n_scored, best_kid, best_kscore,
-         second_kid, second_kscore) = self.ctx_matcher.argmax_context(
+         second_kid, second_kscore, inc_score,
+         inc_evidence) = self.ctx_matcher.argmax_context(
             verdicts, relations, self.active_context, self.prev_action,
             valence, scene_values, scene_deltas)
         # FILL-8 (AMD DECISION 25, spec 4.1 reading): tenure runner-up

@@ -298,10 +298,131 @@ sound, but it must be fed a fair pooled hypothesis, and undecayed
 one-directional forward log-losses are not one.
 
 --------------------------------------------------------------------------
+## 6. FINAL VERDICT (R12 micro-round, 2026-08-05): SPLIT STANDS
+
+This section closes the experiment. It judges the one thing R11 left
+open: the judge's named cheapest decisive probe -- re-run the variant
+with corrective route (i), the DECAY READING, and see whether the
+supplyproven bar (2/2 full merges on both seeds, blip pair pooling
+directly, not via the hoist detour) is met. It was run; it was not
+met; the R11 split decision is confirmed as the final ruling.
+
+WHAT THE DECAY READING IS. RU-FILL-1(e) AS AMENDED (modification-
+ledger.md): the runner-up monitors' prequential performance records
+-- per-channel [count, sum rival log-loss, sum owner log-loss] -- no
+longer accumulate forever. They contract by the existing RHO_RET
+factor on the existing attendance-clock steps, in the same decay_all
+loop that already contracts the monitor's own n_eff
+(shadow_monitors.py, RU loop; no new constant, no new clock). Counts
+and both sums contract together, so per-channel prequential MEANS
+are preserved. Verified in code this round; self-tests re-run and
+all pass, including the two new (5c) checks (decay factor identical
+to n_eff's; means preserved): shadow_monitors 32/32, merge 0,
+kpi 17/17, hierarchy 0, edges 29/29, matching PASS, acquisition
+PASS. The change lives inside the ru_monitors loop, which is empty
+under the default --consolidation pairwise, so the default build is
+untouched.
+
+WHY IT WAS NEEDED. This is the THIRD appearance of the same disease
+-- an evidence accumulator that never decays, in a build whose
+theory decays every other accumulator on the effective-evidence
+schedule. First: the prior campaign's R4-F1-5 finding (counts must
+be read as decayed effective evidence -- cited in MOD-2). Second:
+the undecayed lazy-differencing E1(i) background form, which forced
+the FILL-23 descent-bound deviation from AMD 9.1's constants
+(gate-r5 finding 3.3). Third: RU-FILL-1(e)'s original literal
+"sums + counts" retention, whose permanent ~10-15 nat cold-start
+carry was measured in Section 3.1 above as the direct cause of the
+supplyproven 2/2 -> 1/2, 0/2 regression.
+
+RUN DISPOSITION, HONESTLY. The monitor's probe report ("census all
+four run dirs when threetier completes") describes a state that
+never arrived: only THREE rudecay run dirs exist. supplyproven s1/s2
+completed at 2000 ticks; the mule run was interrupted by signal 15
+at tick 3871 of 4000 with a clean ontology dump (usable for the
+guard census); the queued threetier 8k run was NEVER LAUNCHED. The
+ledger amendment's threetier confirmation bar is therefore UNRUN,
+not passed. No process was still running at judging time.
+
+CENSUSES, RECOMPUTED FROM ARTIFACTS (tmp/judge-ru-census.py,
+PYTHONHASHSEED=0; not the implementer's script):
+
+  supplyproven s1 (rudecay-supplyproven-t2000-s1): 1/2. The blop
+    pair still merges only via the SAME hoist detour (hoist t9,
+    merge t121, dissolution t142 -- vs t9/t122/t162 undecayed); the
+    blip pair (concepts 1,3) gets ZERO consolidation fires in 2000
+    ticks; its record-route merge_test defers every tick on
+    pair_evidence_floor. Final standing parents 0.
+  supplyproven s2 (rudecay-supplyproven-t2000-s2): 0/2. Fire-for-
+    fire identical to the undecayed run: one hoist at t3, both
+    children evicted (t79, t110), zero merges, zero structure.
+  mule s1 (rudecay-mule-t4000-s1, censused at the t3871 dump):
+    GUARD HOLDS -- zero glider merges of any kind, hence zero
+    cw/ccw sub-kind merges; the only 2 merges are pulser duplicates
+    (K15-clean). 10 standing parents, 3 with cross-kind children
+    (megaparent 23 spans glider+pulser) -- the same record-route-
+    dominated churn class as R11 Section 3.2, not a regression
+    attributable to the decay change.
+
+Against the ledger amendment's own three confirmation bars: mule
+guard PASSED; supplyproven 2/2 FAILED (1/2 and 0/2, unchanged);
+threetier UNRUN. The named probe's pass condition is decisively
+missed.
+
+WHY DECAY WAS NOT ENOUGH (mechanism, re-measured this round,
+tmp/ru_gap_trend.py on the decayed build). The decay DOES what it
+claims: the blip pair's separate-minus-pool gap no longer grows
+without bound (undecayed: 27+ nats by tick 35, still growing;
+decayed: bounded, oscillating ~8-34 nats over 1500 ticks, sometimes
+falling to ~8). The cold-start carry is cured. But the sep-bias had
+TWO layers, and decay cures only the retention layer. The steady-
+state layer remains: within any retention window, the stream
+owner's predictive conditions on its own past while the
+counterpart's does not, so the windowed sums still favor "separate"
+by ~8-34 nats against a ~0.7 nat merge price -- one to two orders
+of magnitude. No retention schedule can close a PER-EVENT
+asymmetry; that requires a fair pooled hypothesis. Corrective route
+(i) is therefore now MEASURED INSUFFICIENT; routes (ii) (score
+"pooled" as a refit pooled predictive over both streams) and (iii)
+(reprice at the record-route grain) are the remaining candidates,
+with (ii) the cheapest decisive next probe on the same
+supplyproven 2k x 2 bar.
+
+RULING ON THE COMPLETE EXPERIMENT: SPLIT STANDS.
+- WORKS is rejected: the decay reading fails the named bar, so the
+  verdict half is still not a sound merge decider.
+- FAILS is rejected: nothing in this round touches the evidence
+  half. Its validation (threetier deadlock broken, waltzer kind
+  parent surviving to 8k, comparator 0 parents / 58/58 starved)
+  rests on the R10/R11 artifacts, and the decay change reaches only
+  the verdict layer's records; the destructive cw/ccw guard was
+  re-verified holding on the decayed mule run.
+
+ADOPT / REJECT ASKS FOR THE AUTHOR (final):
+1. ADOPT the runner-up evidence species (RU-VAR-1, evidence half:
+   nomination, both-direction ruling-#13 monitors on the winner's
+   committed stream, refutation sweep). It is the answer to the
+   Section-3.1 routing-starvation ruling request.
+2. ADOPT the decay reading RU-FILL-1(e) AS AMENDED -- as hygiene,
+   not as an unlock. It fixes a real defect (the third undecayed-
+   evidence appearance), preserves means, is self-tested, and
+   cannot reach the default build; but its ledgered confirmation
+   bars must be read as 1 passed / 1 failed / 1 unrun.
+3. KEEP the certificate path as the merge decider (its supplyproven
+   2/2 reliability is intact and was never matched). The
+   prequential three-way verdict stays GATED behind a corrective
+   route passing the supplyproven bar; route (i) is eliminated by
+   measurement, route (ii) is the recommended next probe.
+
+--------------------------------------------------------------------------
 Evidence index: runs/ruvar-* (variant), runs/w3fix-*-rabcde and
 runs/w3fix-supplyproven-t2000-s1-roff (comparators),
 runs/rucheck-pairwise-twin-sp2000-s1 (byte-identity twin),
-tmp/judge-ru-census.py (this report's independent census),
-tmp/ru_probe_verdicts.py (driving-quantity probe, re-run),
-tmp/ruvar-census.py (implementer's census, not relied on),
-modification-ledger.md RU-VAR-1 / RU-FILL-1, registry.md R10/R11.
+runs/rudecay-supplyproven-t2000-s{1,2} and runs/rudecay-mule-t4000-s1
+(R12 decay-reading probe runs; mule dumped clean at t3871, threetier
+never launched), tmp/judge-ru-census.py (this report's independent
+census, re-run on the rudecay dirs), tmp/ru_probe_verdicts.py
+(driving-quantity probe), tmp/ru_gap_trend.py (decayed-gap trend,
+re-run for Section 6), tmp/ruvar-census.py and tmp/ru_decay_probe.py
+(implementer's scripts, not relied on), modification-ledger.md
+RU-VAR-1 / RU-FILL-1 (e AMENDED), registry.md R10/R11/R12.

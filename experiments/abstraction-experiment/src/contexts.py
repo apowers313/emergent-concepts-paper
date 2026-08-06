@@ -330,14 +330,23 @@ class ContextMatcher:
         scene_deltas: Optional[dict[str, float]] = None,
     ) -> tuple[Optional[int], float, float, int,
                Optional[int], Optional[float], Optional[int],
-               Optional[float]]:
+               Optional[float], Optional[float], Optional[float]]:
         """Returns (winning context id or None if nu_K won, winning
         score, novelty score, n_candidates_scored, best_existing_id,
-        best_existing_score, second_existing_id, second_existing_score)
-        (spec 4.1; the trailing four support the round-4 context-merge
-        backstop -- best existing = the near-spawn merge partner when
-        nu_K wins, spec 8.3's argmax runner-up one level up; top two
-        both beating s_nu = a context-tier confusion event).
+        best_existing_score, second_existing_id, second_existing_score,
+        incumbent_score, incumbent_evidence)
+        (spec 4.1; four of the trailing support the round-4 context-
+        merge backstop -- best existing = the near-spawn merge partner
+        when nu_K wins, spec 8.3's argmax runner-up one level up; top
+        two both beating s_nu = a context-tier confusion event).
+
+        incumbent_score / incumbent_evidence (TRK2, W2R-7 probe + the
+        TRK2-FILL-1 floor): the PREVIOUS context's full score and its
+        EVIDENCE-ONLY sum (member + relation + scene terms; prior and
+        transition excluded -- the same-evidence comparison against
+        FILL-24's flat reserved reference, whose expectation on those
+        terms is the zero-delta reading). None when there is no
+        previous context or it is not a scorable candidate.
 
         S(K) = prior + transition + sum w_mult (multiplicity only, R5-R1)
              + sum relationship LLRs (presence via aggregation Beta,
@@ -378,15 +387,21 @@ class ContextMatcher:
         best_score = -math.inf
         second_id: Optional[int] = None
         second_score: Optional[float] = None
+        inc_score: Optional[float] = None
+        inc_evidence: Optional[float] = None
         n_scored = 0
         for kid in candidate_ids:
             node = self.ontology.contexts[kid]
-            score = self._prior(kid, p_new_prev)
-            score += trans.get(kid, escape)
+            non_evidence = self._prior(kid, p_new_prev)
+            non_evidence += trans.get(kid, escape)
+            score = non_evidence
             for cid in node.member_ladders:
                 score += self._w_count(node, cid, counts.get(cid, 0))
             score += self._relation_terms(node, obs_rel, counts)
             score += self._scene_terms(node, scene_values, scene_deltas)
+            if kid == prev_resolved:
+                inc_score = score
+                inc_evidence = score - non_evidence
             n_scored += 1
             if score > best_score:
                 second_id, second_score = best_id, (
@@ -403,9 +418,11 @@ class ContextMatcher:
         best_out = best_score if best_id is not None else None
         if best_id is not None and best_score >= s_nu:
             return (best_id, best_score, s_nu, n_scored,
-                    best_id, best_out, second_id, second_score)
+                    best_id, best_out, second_id, second_score,
+                    inc_score, inc_evidence)
         return (None, s_nu, s_nu, n_scored,
-                best_id, best_out, second_id, second_score)
+                best_id, best_out, second_id, second_score,
+                inc_score, inc_evidence)
 
 
 # =========================================================================

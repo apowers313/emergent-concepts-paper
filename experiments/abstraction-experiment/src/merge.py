@@ -1954,14 +1954,15 @@ def three_way_prequential(a_id: int, b_id: int, tier: str, klass: str,
     comparison principle -- identical price (log(1/p_new) tempered by
     valence), identical FILL-6 placement marginal, identical
     per-boundary self-measured dead zones and the DECISION-11
-    reversible tie-break -- evaluated over PREQUENTIAL channel
-    marginals (the runner-up monitors' accumulated forward log-loss
-    sums) instead of record replays. The caller supplies, per channel:
-    ml_sep = each member's own forward ll on its own committed
-    stream(s); ml_pool = the counterpart's forward ll on the same
-    stream(s) (the pooled hypothesis' prequential proxy: the other's
-    structure adequate here), summed over the directions that hold
-    records (RU-FILL-1). Ancestor pairs never reach this path
+    reversible tie-break -- evaluated over CALLER-SUPPLIED channel
+    marginals at the runner-up cadence. Under RU-FILL-2 (route (ii),
+    superseding the original forward-log-loss-sum proxies whose
+    self-fit asymmetry was measured sep-biased in R11/R12): ml_pool =
+    the REFIT pooled predictive, the exact conjugate marginal over
+    both streams' recorded outcomes (ml_record_channel on the union
+    record set -- the certified path's pooled hypothesis exactly);
+    ml_sep = the same refit on each stream's own recorded outcomes
+    (RU-FILL-1/RU-FILL-2). Ancestor pairs never reach this path
     (nomination routes them to the dissolution monitor) and adopt is
     not scored (root-parent pairs are ancestor pairs at nomination;
     the executor has no adopt shape). The verdict block below mirrors

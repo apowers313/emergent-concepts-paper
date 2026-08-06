@@ -296,11 +296,46 @@ class ContextMatched(EventRecord):
 
 @dataclass
 class ContextAcquired(EventRecord):
-    """arch 3.1 context_acquired; spec 4 one-shot context birth."""
+    """arch 3.1 context_acquired; spec 4 one-shot context birth.
+
+    TRK2-LOG-1 additions (additive, pure logging; defaults preserve old
+    readers -- the W2R-7 incumbent probe surface): score_novelty = the
+    s_nu that won the 4.1 argmax; incumbent_* = the PREVIOUS active
+    context (the displaced incumbent) with its full argmax score and its
+    EVIDENCE-ONLY terms (member + relation + scene terms, prior and
+    transition excluded -- the FILL-24 flat-reference zero-delta
+    reading); best_existing_* = the argmax runner-up (the NoveltyWon
+    convention one tier up). None on the monitor-route birth and where
+    no incumbent exists."""
 
     ev: ClassVar[str] = "context_acquired"
     context_id: int = 0
     n_members: int = 0
+    score_novelty: Optional[float] = None
+    incumbent_id: Optional[int] = None
+    incumbent_score: Optional[float] = None
+    incumbent_evidence: Optional[float] = None
+    best_existing_id: Optional[int] = None
+    best_existing_score: Optional[float] = None
+
+
+@dataclass
+class ContextBirthDeferred(EventRecord):
+    """TRK2-FILL-1 (AUTHOR-FLAGGED): context-tier incumbent evidence
+    floor at the acquisition boundary (final-report 3.2 / W2R-7; the
+    INT-FILL-1 discipline -- defer, log, leave no state -- with
+    FILL-24's flat reserved rung as the adequacy reference). Emitted
+    when nu_K won the spec 4.1 argmax but the birth is DEFERRED because
+    the incumbent's evidence-only terms cover the snapshot at least as
+    well as the flat background hypothesis (>= 0 nats); the incumbent
+    is re-elected for this snapshot and the comparison re-runs on the
+    next one. --context-floor runs only; leaves no state."""
+
+    ev: ClassVar[str] = "context_birth_deferred"
+    incumbent_id: int = 0
+    incumbent_score: float = 0.0
+    incumbent_evidence: float = 0.0
+    score_novelty: float = 0.0
 
 
 @dataclass
@@ -1356,6 +1391,18 @@ class LearnerConfig:
     #     hysteresis/dead zones. Dissolution monitors and the context
     #     tier keep the pairwise species (RU-FILL-1 scope).
     consolidation: str = "pairwise"
+    # TRACK-2 closeout round (final-report 3.2 / wave-2 evaluation
+    # W2R-7; ledger TRK2-FILL-1, AUTHOR-FLAGGED): context-tier
+    # incumbent evidence floor at the acquisition boundary. False
+    # (default) = the R8/R9 build, byte-identical behavior. True = when
+    # nu_K wins the spec 4.1 context argmax while the ACTIVE context's
+    # evidence-only terms (member + relation + scene; prior and
+    # transition excluded) are >= 0 against FILL-24's flat reserved
+    # reference, the one-shot birth is DEFERRED (INT-FILL-1 discipline:
+    # logged, no state, re-tested next snapshot) and the incumbent is
+    # re-elected. A fresh context can displace an adequately-predicting
+    # incumbent only on real evidence (incumbent evidence < 0).
+    context_floor: bool = False
 
 
 @dataclass
