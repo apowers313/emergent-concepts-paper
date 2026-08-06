@@ -515,6 +515,18 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "records at encounter closes (concept "
                              "tier; dissolution and the context tier "
                              "keep the pairwise species).")
+    parser.add_argument("--context-floor", action="store_true",
+                        help="TRACK-2 closeout (final-report 3.2 / "
+                             "W2R-7; ledger TRK2-FILL-1, AUTHOR-"
+                             "FLAGGED): context-tier incumbent "
+                             "evidence floor at the acquisition "
+                             "boundary -- a nu_K argmax win defers "
+                             "(INT-FILL-1 discipline: logged, no "
+                             "state) while the active context's "
+                             "evidence-only terms are >= 0 against "
+                             "FILL-24's flat reserved reference. "
+                             "Default off = the R8/R9 build, "
+                             "byte-identical.")
     parser.add_argument("--max-wall-seconds", type=float, default=None,
                         help="in-harness wall-clock cap (REM-5(c), "
                              "wave-1 CV-4): the run loop checks elapsed "
@@ -550,7 +562,8 @@ def main(argv: Optional[list[str]] = None) -> str:
                        learner=LearnerConfig(
                            mode=args.config, dedup=args.dedup,
                            routes=args.routes,
-                           consolidation=args.consolidation))
+                           consolidation=args.consolidation,
+                           context_floor=args.context_floor))
     gym = build_gym(args.gym, args.ticks)
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),
