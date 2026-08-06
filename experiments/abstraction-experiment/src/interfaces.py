@@ -2371,6 +2371,11 @@ class PairMonitorClosed(EventRecord):
                                   # cross_fired | member_dead | retired
     n_events_a: int = 0
     n_events_b: int = 0
+    # TRK3-LOG-1 (additive, pure logging): last scored-evidence tick
+    # and decayed effective evidence at closure -- the retirement
+    # forensics surface (lapsed-traffic vs active-traffic decay).
+    last_event_tick: int = 0
+    n_eff: float = 0.0
 
 
 @dataclass

@@ -2363,3 +2363,93 @@ runnerup, default pairwise build unreachable)
     runs/rurefit-threetier-t8000-s1 -- waltzer-parent bar; censuses
     recomputed with tmp/judge-ru-census.py (results recorded in
     registry.md R13).
+
+TRK2-LOG-1 incumbent fields on the context-birth event (pure logging;
+LEAN closeout round Track 2, 2026-08-05; the W2R-7 probe surface)
+  MOTIVATION: final-report 3.2 / W2R-7 prescribe "score the incumbent
+    at each birth tick"; the wave-2 artifacts journal no scores on
+    context_acquired, so the probe's score half was unmeasurable from
+    artifacts alone.
+  HOW IT WORKS: contexts.argmax_context additionally returns the
+    PREVIOUS context's full score and its EVIDENCE-ONLY sum (member +
+    relation + scene terms; prior and transition excluded -- the
+    same-evidence comparison whose flat-reference expectation is
+    FILL-24's zero-delta reading); ContextAcquired gains additive
+    fields score_novelty / incumbent_id / incumbent_score /
+    incumbent_evidence / best_existing_id / best_existing_score
+    (defaults None preserve old readers; the NoveltyWon convention one
+    tier up). The argmax change is arithmetic-order-identical (the
+    same additions in the same sequence, captured mid-sum); no
+    decision surface reads the new outputs outside TRK2-FILL-1.
+  EVIDENCE: default-build twin proof in the R-2 devolve-twin pattern:
+    runs/track2-twin-sp2000-s1-default vs the pre-change artifact
+    runs/w3fix-supplyproven-t2000-s1-roff -- 34114 event lines, 2000
+    differing, ALL context_acquired additive-only; ontology.json and
+    truth.jsonl byte-identical (runs/track2-twin-compare.py, output
+    runs/track2-twin-compare-out.txt).
+  STATUS: implemented (pure logging)
+
+TRK2-FILL-1 context-tier incumbent evidence floor at the acquisition
+boundary (AUTHOR-FLAGGED; LEAN closeout round Track 2, 2026-08-05;
+flag-scoped to --context-floor, default off = the R8/R9 build,
+twin-proven byte-identical modulo TRK2-LOG-1 fields)
+  MOTIVATION: final-report 3.2 / registry Q-3: context births run
+    ~12x the world's situation-instance rate, 80-92 pct mid-spell,
+    non-decaying; the W2R-7 probe attributes the flood to the trigger
+    (a cold fresh context repeatedly outbids the incumbent inside an
+    unchanged situation). Track-2 part-A probe on the wave-2
+    artifacts (runs/track2-incumbent-probe-artifact.py + -out.txt)
+    confirms the COLD-START CHAIN: 83.8/86.3 pct of births (gc-s1/
+    s2) displace an incumbent ITSELF born on the previous tick;
+    median incumbent tenure at mid-spell births = 1 tick. The
+    acquisition comparison at the context tier has no incumbent
+    protection: nothing requires real evidence AGAINST the incumbent
+    before nu_K's prior-mass win displaces it.
+  WHY IT SHOULD WORK: the theory already owns both devices (the
+    W2R-7 reading): INT-FILL-1 is the build's existing evidence-floor
+    discipline (AMD 3.1 familiarity applied at the pair grain --
+    unmet comparisons DEFER, log, leave no state, re-test when the
+    floor is met), and FILL-24's flat reserved rung is the build's
+    existing novelty reference (the zero-delta reading: the flat
+    hypothesis expects background rates, so its evidence terms sum to
+    ~0 on any snapshot). Read together at the context-acquisition
+    boundary: nu_K's win is displacement-adjudicable only on REAL
+    EVIDENCE against the incumbent -- if the active context's
+    evidence-only terms cover the snapshot at least as well as the
+    flat background hypothesis (>= 0 nats), a cold fresh hypothesis
+    (whose win rests on prior mass: log p_new + valence + escape,
+    inflated by the flood's own birth rate) may not displace it; the
+    birth defers and the incumbent is re-elected for the snapshot.
+    Genuine situation changes charge the incumbent negative evidence
+    (absence terms, unexpected members/relations), so the floor opens
+    exactly where world-driven acquisition should fire; K2(i)/K9 are
+    the declared over-suppression detectors.
+  HOW IT WORKS: learner._context_step, immediately after the spec 4.1
+    argmax: if nu_K won AND --context-floor AND an active context
+    exists AND its evidence-only terms (TRK2-LOG-1 outputs) >= 0.0,
+    emit ContextBirthDeferred {incumbent_id, incumbent_score,
+    incumbent_evidence, score_novelty} and re-elect the incumbent
+    (ctx_id = resolved incumbent; the normal ContextMatched path).
+    No state is left; the comparison re-runs on the next snapshot
+    (INT-FILL-1 discipline verbatim). No new constants: the floor
+    value 0 IS the flat reference (FILL-24), not a tuned threshold.
+    Monitor-route births (spec 4.2 / SM-15) are untouched; b-flat
+    unchanged (flag default off there too).
+  AUTHOR SURFACE (why FLAGGED): the tex (sec:matching, authoritative)
+    rules "a new Concept is acquired exactly when nu outscores every
+    existing candidate" for the CONCEPT argmax; whether the context
+    tier's acquisition comparison admits an incumbent-protection
+    floor (or instead the flood is the ruled behavior and
+    consolidation must be fast -- final-report 3.2 NEXT STEPS --
+    THEORY names both readings) is an author decision. This entry
+    implements the smallest floor reading, flag-scoped, for the
+    author to adopt or reject.
+  STATUS: implemented (flag-scoped); self-tests all pass (edges
+    29/29, background 21/21, hierarchy 0, prediction PASS,
+    shadow_monitors 32/32, merge 0, matching PASS, acquisition PASS,
+    kpi 17/17). CONFIRMATION RUNS (Track-2 bars):
+    runs/track2-gc-t6000-s1-nofloor vs runs/track2-gc-t6000-s1-floor
+    (before/after: births per 2k window, mid-spell residue, K2(i) +
+    K9 positive controls); probe outputs
+    runs/track2-incumbent-probe-*-out.txt; results recorded in
+    registry.md (Track 2 closeout).

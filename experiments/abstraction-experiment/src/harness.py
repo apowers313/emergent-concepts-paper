@@ -501,7 +501,11 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "(W3R-FILL-3), d = monitor dedup "
                              "outcome-change re-arm (W3R-FILL-4), "
                              "e = FILL-34 scope to declared regime-"
-                             "modulated feature channels (W3R-FILL-5). "
+                             "modulated feature channels (W3R-FILL-5), "
+                             "f = SM-21 challenge-death quorum also "
+                             "read at the SMD 2.8 per-channel grain "
+                             "(TRK3-FILL-1, AUTHOR-FLAGGED; track-3 "
+                             "closeout). "
                              "Default '' = the wave-2 gated build.")
     parser.add_argument("--consolidation", default="pairwise",
                         choices=["pairwise", "runnerup"],

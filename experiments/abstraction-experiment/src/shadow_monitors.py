@@ -491,6 +491,12 @@ class PairMonitor:
     provenance_tick: int = 0
     reopen_count: int = 0
     n_eff: float = 0.0
+    # TRK3-LOG-1 (pure logging): tick of the last scored evidence
+    # event, stamped by the pool's score_event; journaled on closure
+    # so retirement forensics can separate lapsed-traffic decay (the
+    # SM-13 designed bound) from active-traffic decay. No decision
+    # surface reads it.
+    last_event_tick: int = 0
     # -- private (additive): per-stream encounter re-arm bookkeeping --
     enc_a: Optional[int] = None
     enc_b: Optional[int] = None
@@ -690,6 +696,21 @@ class PairMonitorPool:
         self.cold_start: int = 5          # route "b" (W3R-FILL-2)
         self.familiarity_floor: int = 0   # route "c" (W3R-FILL-3)
         self.dedup_rearm: bool = False    # route "d" (W3R-FILL-4)
+        # Route "f" (TRK3-FILL-1, AUTHOR-FLAGGED; track-3 closeout):
+        # completes FILL-21's no-SHARED guard -- on a FULLY-certified
+        # ledger with NO SHARED channel (no hoist/merge payload, so
+        # nothing is preempted), challenge death also fires at the
+        # grain SM-21's instruments are defined on ("per stream, and
+        # per channel (2.8)"): one certified-DIVERGENT channel whose
+        # OWN stream-a D_plus AND stream-b D_minus both crossed. The
+        # pooled pair-level quorum is structurally uncrossable there
+        # (divergent payoffs summed against agreeing/dead payoffs),
+        # so the guard's "challenge-death route not yet crossed"
+        # assumption fails and earned distinctness closes as decay
+        # retirement (wave-2 K17 forensics: gc-s1 5301 all-DIVERGENT
+        # retirements vs 46 challenge deaths). False (default) =
+        # pooled-only, the wave-2 gated build.
+        self.channel_grain_challenge: bool = False
         self.pending_executions: list[tuple[tuple[str, int, int], str]] = []
         # RU-VAR-1 (--consolidation runnerup; False = the pairwise
         # build, byte-identical): concept-tier peer nominations open
@@ -930,8 +951,9 @@ class PairMonitorPool:
                 d = l_other - l_committed
                 m_a, m_b = (l_other - l_fallback,
                             l_committed - l_fallback)
-            mon.observe(stream, channel, bucket, d, m_a, m_b,
-                        encounter_id)
+            if mon.observe(stream, channel, bucket, d, m_a, m_b,
+                           encounter_id):
+                mon.last_event_tick = tick  # TRK3-LOG-1
         if self.runnerup_mode:
             # RU-VAR-1: the SAME deduplicated evidence event feeds
             # every live runner-up monitor whose STREAM owner is the
@@ -997,10 +1019,46 @@ class PairMonitorPool:
             # one channel certified, a pooled cold-start spike -- the
             # SM-3 contamination shape -- could close a mixed pair
             # before its ledger holds the partition seed).
-            if (mon.stream_a.d_plus.crossed(self.alpha_e)
-                    and mon.stream_b.d_minus.crossed(self.alpha_e)
-                    and any(e.state == "DIVERGENT"
-                            for e in mon.channels.values())):
+            pooled_cd = (mon.stream_a.d_plus.crossed(self.alpha_e)
+                         and mon.stream_b.d_minus.crossed(self.alpha_e)
+                         and any(e.state == "DIVERGENT"
+                                 for e in mon.channels.values()))
+            # TRK3-FILL-1 (route "f", AUTHOR-FLAGGED): FILL-21's guard
+            # sends a FULLY-certified ledger with NO SHARED channel to
+            # "defer to decay retirement" on the stated assumption the
+            # challenge-death route may still cross -- but the pooled
+            # pair-level D wealths sum divergent-channel payoffs
+            # against agreeing/dead-channel payoffs, so on the modal
+            # multi-channel partially-divergent pair that route is
+            # structurally uncrossable and the earned distinctness
+            # closes as attrition (wave-2 K17 forensics: gc-s1 5301
+            # all-DIVERGENT-certified retirements vs 46 challenge
+            # deaths).
+            # This route completes the guard at the grain SM-21's own
+            # instruments are defined on ("per stream, and per channel
+            # (2.8)"): challenge death also fires when the ledger is
+            # fully certified with NO SHARED channel (so no hoist or
+            # merge payload exists -- nothing is preempted) and SOME
+            # certified-DIVERGENT channel crossed BOTH home directions
+            # (its stream-a D_plus AND its stream-b D_minus, each its
+            # own alpha_e e-process; the SMD both-crossings bound
+            # argument unchanged, applied per channel). Certificates
+            # are floor-respecting (W3R-FILL-3), so this route is
+            # gated exactly as every certificate is.
+            channel_cd = False
+            if self.channel_grain_challenge and not pooled_cd:
+                states = mon.ledger_states()
+                channel_cd = (bool(mon.channels)
+                              and not states["OPEN"]
+                              and not states["SHARED"]
+                              and any(
+                                  e.state == "DIVERGENT"
+                                  and e.stream_a.d_plus.crossed(
+                                      self.alpha_e)
+                                  and e.stream_b.d_minus.crossed(
+                                      self.alpha_e)
+                                  for e in mon.channels.values()))
+            if pooled_cd or channel_cd:
                 self._close_challenge_dead(key, mon, tick)
                 continue
             # 3. cross-fire: foreign-direction D crossing.
@@ -1185,7 +1243,9 @@ class PairMonitorPool:
         self._events.append(PairMonitorClosed(
             tick=tick, tier=mon.tier, a_id=mon.a_id, b_id=mon.b_id,
             reason=reason, n_events_a=mon.events_a,
-            n_events_b=mon.events_b))
+            n_events_b=mon.events_b,
+            last_event_tick=mon.last_event_tick,  # TRK3-LOG-1
+            n_eff=mon.n_eff))
         del self.monitors[key]
 
     def _channels_outside(self, mon: PairMonitor,
@@ -1284,17 +1344,26 @@ class PairMonitorPool:
                 del self.ru_monitors[key]
 
     def on_structure_moved(self, tier: str, old_id: int,
-                           new_id: Optional[int]) -> None:
+                           new_id: Optional[int],
+                           tick: int = 0) -> None:
         """SM-14: monitor state follows aliases atomically or retires
         (MEMBER_DEAD). A move that collapses a pair onto itself (its
-        members merged) is a member death, not a self-pair."""
+        members merged) is a member death, not a self-pair.
+
+        TRK3-FIX-1 (track-3 closeout defect fix): every member_dead
+        closure was journaled with the literal tick 0 (the caller
+        never passed the boundary tick), destroying the K17/W2R-6
+        attrition timeline -- 100 percent of member_dead closures on
+        every scored wave-2 run carry tick==0. The boundary tick now
+        threads through; pure event-content fix, no decision surface.
+        """
         for key in list(self.monitors):
             mon = self.monitors[key]
             if mon.tier != tier or old_id not in (mon.a_id, mon.b_id):
                 continue
             if new_id is None or new_id in (mon.a_id, mon.b_id):
                 mon.state = "MEMBER_DEAD"
-                self._close(key, mon, "member_dead", 0)
+                self._close(key, mon, "member_dead", tick)
                 continue
             if mon.a_id == old_id:
                 mon.a_id = new_id
@@ -1309,9 +1378,11 @@ class PairMonitorPool:
                 self.closed_ledgers[key] = {
                     c: e.state for c, e in mon.channels.items()}
                 self._events.append(PairMonitorClosed(
-                    tick=0, tier=mon.tier, a_id=mon.a_id,
+                    tick=tick, tier=mon.tier, a_id=mon.a_id,
                     b_id=mon.b_id, reason="member_dead",
-                    n_events_a=mon.events_a, n_events_b=mon.events_b))
+                    n_events_a=mon.events_a, n_events_b=mon.events_b,
+                    last_event_tick=mon.last_event_tick,
+                    n_eff=mon.n_eff))
             else:
                 self.monitors[nkey] = mon
         # RU-VAR-1: directional monitors follow aliases or die with a
@@ -1324,7 +1395,7 @@ class PairMonitorPool:
             if new_id is None or new_id in (ru.stream_id, ru.rival_id):
                 ru.state = "MEMBER_DEAD"
                 self._events.append(PairMonitorClosed(
-                    tick=0, tier=tier, a_id=ru.stream_id,
+                    tick=tick, tier=tier, a_id=ru.stream_id,
                     b_id=ru.rival_id, reason="member_dead",
                     n_events_a=ru.events, n_events_b=0))
                 del self.ru_monitors[key]
@@ -1338,7 +1409,7 @@ class PairMonitorPool:
             if nkey in self.ru_monitors:
                 ru.state = "MEMBER_DEAD"
                 self._events.append(PairMonitorClosed(
-                    tick=0, tier=tier, a_id=ru.stream_id,
+                    tick=tick, tier=tier, a_id=ru.stream_id,
                     b_id=ru.rival_id, reason="member_dead",
                     n_events_a=ru.events, n_events_b=0))
             else:
@@ -1829,6 +1900,65 @@ def _selftest() -> int:  # noqa: C901
           "(fired %s)" % fired5c,
           bool(fired5c) and fired5c[-1] == "hoist",
           "SM-11 no-residue condition still binds")
+
+    # --- (5f) TRK3-FILL-1 route "f": channel-grain challenge death
+    # completes the FILL-21 no-SHARED guard. Dead-end shape: one
+    # strongly-divergent channel + one DEAD (both-useless) channel --
+    # the pooled D wealths dilute (band inflated by the heterogeneous
+    # mix, DEAD events pay ~ -band) and never cross, so the pooled
+    # build leaves the fully-certified no-SHARED ledger to decay
+    # retirement; route f closes it as challenge death.
+    def run_deadend(grain: bool, seed: int = 77, starve_b: bool = False):
+        r = np.random.default_rng(seed)
+        pp = pool()
+        pp.channel_grain_challenge = grain
+        mm = pp.nominate(31, 32, "coactivation", "concept", 0)
+        died_t = None
+        for t in range(1, 500):
+            # divergent channel: A ~ 0.14 at home, B ~ -0.14 at home.
+            x = float(r.normal(0.14, 0.08))
+            la, lb = gauss_ll(x, 0.14, 0.08), gauss_ll(x, -0.14, 0.08)
+            mm.observe("a", "t:0:curl", "b%d" % t, la - lb,
+                       la - log_fb, lb - log_fb, encounter_id=t)
+            if not starve_b:
+                x = float(r.normal(-0.14, 0.08))
+                la, lb = (gauss_ll(x, 0.14, 0.08),
+                          gauss_ll(x, -0.14, 0.08))
+                mm.observe("b", "t:0:curl", "b%d" % t, la - lb,
+                           la - log_fb, lb - log_fb, encounter_id=t)
+            # junk channel: truth 0.9, both predict 0.5 -> DEAD.
+            for stream in ("a",) if starve_b else ("a", "b"):
+                x = float(r.normal(0.9, 0.08))
+                la, lb = (gauss_ll(x, 0.5, 0.08),
+                          gauss_ll(x, 0.5, 0.08))
+                mm.observe(stream, "f:hue", "b%d" % t, la - lb,
+                           la - log_fb, lb - log_fb, encounter_id=t)
+            for e in pp.verdicts(t):
+                if isinstance(e, ChallengeDied):
+                    died_t = t
+            if died_t is not None:
+                break
+        return pp, mm, died_t
+
+    p5f_off, m5f_off, off_died = run_deadend(False)
+    check("5f pooled build leaves the no-SHARED dead-end unclosed "
+          "(died=%s)" % off_died,
+          off_died is None and m5f_off.state in ("LIVE", "ARMED"),
+          "pooled D diluted below crossing; FILL-21 guard defers")
+    p5f_on, m5f_on, on_died = run_deadend(True)
+    led5f = p5f_on.closed_ledgers.get(("concept", 31, 32), {})
+    check("5f route f closes it as challenge death (t=%s) with the "
+          "divergent channel certified" % on_died,
+          on_died is not None
+          and led5f.get("t:0:curl") == "DIVERGENT"
+          and led5f.get("f:hue") == "DEAD"
+          and ("concept", 31, 32) in p5f_on.distinctness_certificates,
+          "SM-21 read at the 2.8 per-channel grain")
+    _, m5f_g, g_died = run_deadend(True, starve_b=True)
+    check("5f starved b-stream never challenge-dies under route f "
+          "(died=%s)" % g_died,
+          g_died is None,
+          "both home directions still required, per channel")
 
     # --- (6) SMD 4.4 Phase 1: birth at dusk (TenureBirthMonitor) ---
     class _Bg:

@@ -262,6 +262,15 @@ class Learner:
                     self.pair_pool.familiarity_floor = 2
                 if "d" in self.routes:
                     self.pair_pool.dedup_rearm = True
+                if "f" in self.routes:
+                    # TRK3-FILL-1 (AUTHOR-FLAGGED; track-3 closeout):
+                    # SM-21 challenge-death quorum additionally read
+                    # at the SMD 2.8 per-channel grain (one certified
+                    # DIVERGENT channel with both home-direction
+                    # crossings) -- the pooled pair-level D wealths
+                    # sum heterogeneous channels and are structurally
+                    # uncrossable on partially-divergent pairs.
+                    self.pair_pool.channel_grain_challenge = True
                 # RU-VAR-1: reroute concept-tier peer nominations to
                 # directional runner-up monitors; masses = the same
                 # frozen commit-time population the ruling-#13
@@ -2258,7 +2267,7 @@ class Learner:
                 self._pool_clock = self._att_clock
             events.extend(pool.verdicts(t))
             for (tier, old, new) in self._pool_moves:
-                pool.on_structure_moved(tier, old, new)
+                pool.on_structure_moved(tier, old, new, tick=t)
             self._pool_moves.clear()
             # A context-tier full merge can absorb the active tenure.
             if self.active_context is not None:
