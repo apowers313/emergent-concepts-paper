@@ -2373,9 +2373,15 @@ class PairMonitorClosed(EventRecord):
     n_events_b: int = 0
     # TRK3-LOG-1 (additive, pure logging): last scored-evidence tick
     # and decayed effective evidence at closure -- the retirement
-    # forensics surface (lapsed-traffic vs active-traffic decay).
+    # forensics surface (lapsed-traffic vs active-traffic decay) --
+    # plus the closure-time channel-ledger state histogram (the
+    # closed_ledgers content the artifacts previously discarded).
     last_event_tick: int = 0
     n_eff: float = 0.0
+    n_open: int = 0
+    n_shared: int = 0
+    n_divergent: int = 0
+    n_dead: int = 0
 
 
 @dataclass

@@ -2453,3 +2453,102 @@ twin-proven byte-identical modulo TRK2-LOG-1 fields)
     K9 positive controls); probe outputs
     runs/track2-incumbent-probe-*-out.txt; results recorded in
     registry.md (Track 2 closeout).
+
+TRK3-FIX-1 member_dead closures journaled at the literal tick 0 --
+defect fix, event content only (track-3 closeout)
+  MOTIVATION: track-3(a) forensics on the wave-2 artifacts: 100 pct
+    of member_dead pair-monitor closures on every scored run carry
+    tick==0 (gc-s1 2387/2387, mule-s1 404/404) -- the SM-14
+    on_structure_moved path never received the boundary tick and
+    passed a literal 0 into every closure event, destroying the
+    K17/W2R-6 attrition timeline for the whole closure class.
+  WHY IT SHOULD WORK: the caller (learner._pool_boundary) has the
+    boundary tick in hand at the only call site; threading it through
+    changes journaled event content only -- no decision surface reads
+    a closure event's tick.
+  HOW IT WORKS: PairMonitorPool.on_structure_moved(tier, old_id,
+    new_id, tick=0); the four member_dead emission sites use the
+    passed tick; learner passes t at the pool boundary.
+  STATUS: implemented; twin-proven (runs/trk3-twin-gc-t4000-s1-rabcde
+    vs runs/w3fix-gridcreatures-t4000-s1-rabcde: closure lines differ
+    only by the real tick and the TRK3-LOG-1 additive fields).
+
+TRK3-LOG-1 retirement-forensics fields on the pair-monitor closure
+event (pure logging; additive)
+  MOTIVATION: the wave-2 K17 modal closure is decay retirement, and
+    the artifacts cannot distinguish lapsed-traffic retirement (the
+    SM-13 designed bound: "a pair whose traffic lapses") from
+    active-traffic retirement (decay outpacing live accrual, which
+    would contradict the SMD reading) -- no closure records when the
+    monitor last scored evidence or how much decayed evidence
+    remained.
+  WHY IT SHOULD WORK: additive fields on an existing event, stamped
+    from state the monitor already holds; the REM8-FILL-1/TRK2-LOG-1
+    additive-fields precedent. No decision surface reads them.
+  HOW IT WORKS: PairMonitor.last_event_tick stamped in
+    PairMonitorPool.score_event on every scored (non-deduped) event;
+    PairMonitorClosed carries last_event_tick and n_eff (decayed
+    effective evidence at closure) from every closure site.
+  STATUS: implemented; self-tests pass; twin-proven additive (see
+    TRK3-FIX-1 twin).
+
+TRK3-FILL-1 channel-grain challenge-death quorum completing FILL-21's
+no-SHARED guard -- route "f" (AUTHOR-FLAGGED; --routes f, default off,
+default build byte-identical modulo TRK3-FIX-1/TRK3-LOG-1 event
+content)
+  MOTIVATION: track-3(a) forensics (final-report 3.3 / registry Q-4):
+    the wave-2 modal monitor closure is attrition for EVERY
+    ground-truth class. Decomposition on gc-s1 concept tier (18414
+    retired of 22380 closures): 54.8 pct one-sided (SM-22
+    commit-routing starvation -- the known mechanism surface, author
+    queue 1/9); of the two-sided remainder, 5301 monitors retired
+    holding ONLY certified-DIVERGENT channels vs 46 challenge deaths
+    all run.  The pair-level challenge-death quorum (stream-pooled
+    D_plus AND D_minus crossings, FILL-20) is structurally
+    uncrossable on a multi-channel partially-divergent pair: the
+    pooled payoff sums divergent-channel terms against
+    agreeing/dead-channel terms (negative in expectation), so the
+    pooled wealth is a supermartingale exactly where the world puts
+    most true SAME-KIND-DISTINCT pairs.  FILL-21's guard sends the
+    fully-certified no-SHARED ledger to "defer to decay retirement"
+    on the stated assumption the challenge-death route may still
+    cross -- an assumption the pooling breaks; the earned
+    distinctness is then discarded as attrition and no
+    DistinctnessCertificate (FILL-5 gate) is ever stored.
+    Lifecycle-events-not-feeding-the-pool is EXONERATED by the same
+    forensics: zero base-route merge/context_merge events exist on
+    any wave-2 run, so every id-killing edit went through the
+    notifying executor path.
+  WHY IT SHOULD WORK: SMD 2.4/SM-21 defines the distinctness
+    instruments "per stream, and per channel (2.8)"; the both-home-
+    crossings bound argument (false distinctness requires BOTH
+    crossings, P(both) <= P(either) <= alpha) applies verbatim at the
+    per-channel grain.  Scoping the new quorum to FULLY-certified
+    ledgers with NO SHARED channel means no hoist or merge payload
+    exists, so no reversible or destructive formation shape is
+    preempted -- the route converts only the class the selector
+    already consigned to decay retirement.  FILL-20's certificate
+    content is preserved (the qualifying channel is certified
+    DIVERGENT, floor-respecting under W3R-FILL-3).
+  HOW IT WORKS: PairMonitorPool.channel_grain_challenge (route "f",
+    learner-wired from --routes): in verdicts(), challenge death also
+    fires when the ledger has no OPEN and no SHARED channel and some
+    certified-DIVERGENT channel's OWN stream-a D_plus AND stream-b
+    D_minus have both crossed at alpha_e; closure via the unchanged
+    _close_challenge_dead (distinctness certificate stored, FILL-5
+    gate live).  Pooled quorum unchanged and checked first.
+    Dissolution monitors untouched (FILL-17 single-stream basis).
+  AUTHOR SURFACE (why FLAGGED): whether SM-21's challenge-death
+    clause ("D_plus crosses on stream_A AND D_minus crosses on
+    stream_B") reads at the pooled pair grain, the per-channel grain,
+    or their union is a theory reading; the SMD text carries both
+    grains ("per stream, and per channel (2.8)").  This entry
+    implements the smallest union reading, flag-scoped, for the
+    author to adopt or reject.
+  STATUS: implemented; self-tests 35/35 (three new 5f checks: pooled
+    build leaves the dead-end unclosed; route f closes it with the
+    certificate; a starved b-stream never challenge-dies).
+    CONFIRMATION RUNS: runs/trk3-confirm-gc-t6000-s1-rabcde vs
+    runs/trk3-confirm-gc-t6000-s1-rabcdef (verdict-to-attrition
+    ratio + false-verdict budgets); results in registry.md (track-3
+    closeout).

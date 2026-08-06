@@ -38,6 +38,7 @@ Sibling learner modules (edges.py, founding.py) are imported LAZILY so
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -1240,12 +1241,16 @@ class PairMonitorPool:
                reason: str, tick: int) -> None:
         self.closed_ledgers[key] = {
             c: e.state for c, e in mon.channels.items()}
+        st = Counter(e.state for e in mon.channels.values())
         self._events.append(PairMonitorClosed(
             tick=tick, tier=mon.tier, a_id=mon.a_id, b_id=mon.b_id,
             reason=reason, n_events_a=mon.events_a,
             n_events_b=mon.events_b,
             last_event_tick=mon.last_event_tick,  # TRK3-LOG-1
-            n_eff=mon.n_eff))
+            n_eff=mon.n_eff,
+            n_open=st.get("OPEN", 0), n_shared=st.get("SHARED", 0),
+            n_divergent=st.get("DIVERGENT", 0),
+            n_dead=st.get("DEAD", 0)))
         del self.monitors[key]
 
     def _channels_outside(self, mon: PairMonitor,
@@ -1377,12 +1382,17 @@ class PairMonitorPool:
                 mon.state = "MEMBER_DEAD"
                 self.closed_ledgers[key] = {
                     c: e.state for c, e in mon.channels.items()}
+                stc = Counter(e.state for e in mon.channels.values())
                 self._events.append(PairMonitorClosed(
                     tick=tick, tier=mon.tier, a_id=mon.a_id,
                     b_id=mon.b_id, reason="member_dead",
                     n_events_a=mon.events_a, n_events_b=mon.events_b,
                     last_event_tick=mon.last_event_tick,
-                    n_eff=mon.n_eff))
+                    n_eff=mon.n_eff,
+                    n_open=stc.get("OPEN", 0),
+                    n_shared=stc.get("SHARED", 0),
+                    n_divergent=stc.get("DIVERGENT", 0),
+                    n_dead=stc.get("DEAD", 0)))
             else:
                 self.monitors[nkey] = mon
         # RU-VAR-1: directional monitors follow aliases or die with a
