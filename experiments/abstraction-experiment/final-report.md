@@ -128,6 +128,33 @@ before verdict). Those three, plus the veteran-regime regression in
 transfer, are the whole of the remaining work, and the first of them
 is one author ruling away from testable.
 
+CLOSEOUT UPDATE (2026-08-05, rounds R10-R14; details in Section 6 and
+in the amended Sections 3.2-3.4). After this report was first written,
+five author-capped closeout rounds ran. Their net effect on the
+summary above: (a) the ATTRITION half of Section 3.3 is now fully
+attributed (routing starvation + an uncrossable pooled quorum + decay
+as designed + one fixed tick-stamp bug) and the dissolution-over-fire
+half remains the open piece; (b) the transfer crossover of Section 3.4
+is attributed to the inherited-to-own HANDOFF, a composition of three
+individually-ruled behaviors -- a mechanism verdict with three pacing
+questions for the theory text; (c) the context flood of Section 3.2 is
+attributed to a cold-start displacement chain, and the in-theory
+incumbent floor, built and measured, halves the flood but trips the
+named over-suppression control -- so the trigger ruling is now the
+only blocker; (d) the runner-up evidence species (the Section 3.1
+candidate) gained a sound prequential verdict form (the refit passes
+the merge-reliability bar the certificate path set) but LOST its
+formation evidence: the celebrated threetier kind parent turns out to
+sit over a same-object re-encounter pair the oracle says should
+simply merge -- and the refit merges it. NO route, on any build, has
+yet formed a genuine two-individual kind parent: Section 3.1's
+commit-routing ruling owns hierarchy formation outright. Every
+closeout change is flag-scoped or event-content-only; the default
+build's decisions are untouched. The author-decision queue now holds
+twelve items (registry.md); the three added by closeout are the
+challenge-death quorum grain, the handoff pacing, and the context
+incumbent floor.
+
 --------------------------------------------------------------------------
 ## 2. What works, and why
 --------------------------------------------------------------------------
@@ -470,6 +497,38 @@ must be fast (in which case consolidation's 3-orders-of-magnitude lag
 becomes the ruled defect instead). Either ruling is implementable; the
 current text supports both readings and the flood lives in the gap.
 
+CLOSEOUT (2026-08-05, R14 -- adversarially judged; artifacts:
+runs/track2-*). The afternoon probe was run and CONVICTS the
+cold-start artifact in its sharpest form: on the wave-2 runs, 83.8
+and 86.3 percent of context births displace an incumbent that was
+ITSELF born on the previous tick, and the median incumbent tenure at
+a mid-spell birth is ONE TICK -- the flood is a self-sustaining chain
+of cold hypotheses deposing each other, not many independent
+challenges to a warm incumbent. The incumbent floor was then built
+exactly as prescribed here, from the theory's own two devices (defer
+displacement unless the incumbent's evidence-only terms fall below
+the flat reserved-rung reference; no new constants), flag-scoped and
+default-off (ledger TRK2-FILL-1, AUTHOR-FLAGGED; TRK2-LOG-1 adds the
+incumbent's score to the birth event, twin-proven additive). On the
+confirmation pair (truncated by the round's wall to ~1,800-2,000 of
+6,000 ticks, clean dumps, judged at the common horizon): births fall
+56 percent, every deferral fires at exactly the floor's stated
+condition, the cold-displacement share falls from 43.9 percent of
+births to zero, and the charter's birth-rate-falls clause flips from
+FAIL to PASS -- but the OVER-SUPPRESSION DETECTOR THIS SECTION NAMED
+ALSO FIRES: own-context recall drops from a passing 0.046 (above
+chance, p=0.028) to a failing 0.016 (below chance; the between-arm
+drop is significant at p~0.017). The floor as smallest-reading blocks
+some births whose contexts the learner would later correctly recall.
+The mid-spell SHARE is unchanged (~90 percent both arms): the floor
+scales the flood without re-timing it. STATE: the ISSUE half of the
+next steps is complete (attribution measured, device built and
+measured); the floor stays gated; the THEORY ruling above is now the
+only blocker, with measured stakes on both sides (author queue item
+12). If adoption is ever considered, the one owed measurement is the
+full-horizon re-run of the pair (regime association and recall are
+underpowered at the truncated horizon).
+
 ### 3.3 PRIORITY 3 -- The verdict layer closes by attrition, and
 ### dissolution over-fires
 
@@ -516,6 +575,38 @@ tied to member lifetimes (inherit the question to the successor on
 respawn?) so that verdicts, not deaths, close questions in worlds with
 mortality.
 
+CLOSEOUT (2026-08-05, R13/R14 -- adversarially judged; full numbers:
+track3-verdict-transfer-report.md). The owed per-event forensics ran
+for the ATTRITION half, and the modal closure now decomposes cleanly
+into three known causes plus one bug. (1) 54.8 percent of retirements
+are ONE-SIDED -- one stream empty since nomination -- which is the
+commit-routing starvation of Section 3.1 seen from the monitor side
+(88-100 percent at the context tier, amplified by the 3.2 flood); no
+new mechanism. (2) Of the two-sided remainder, 5,301 monitors in one
+run retired holding ONLY certified-DIVERGENT channels against 46
+challenge deaths: the pooled challenge-death quorum sums divergent-
+channel payoffs against agreeing-channel payoffs, so it is
+structurally uncrossable exactly where the world puts true
+same-kind-distinct pairs, and the earned distinctness is discarded as
+attrition. A per-channel quorum reading (ledger TRK3-FILL-1, route
+"f", default-off) recovers +43 percent of verdicts with byte-equal
+structure -- but breaches the false-verdict budget (43 same-object
+distinctness closures vs 11.9), exposing that the certificate band
+under-protects real within-law variation at the channel grain; the
+route stays GATED and the grain question is author queue item 10.
+(3) The rest is lapsed-traffic decay exactly as the theory schedules
+it (now instrumented: median close-minus-last-event gap 191 ticks;
+active-traffic retirements 0.1 percent). The BUG: 100 percent of
+member-death closures were journaled at tick zero (fixed,
+twin-proven, TRK3-FIX-1); and "lifecycle events not feeding the
+pool" is exonerated on the forensics runs (with one wording
+correction: the objectworld run does carry 16 base-route merges, none
+of which left a dangling monitor). STILL OPEN in this section: the
+DISSOLUTION-OVER-FIRE half -- the 106 false consolidation-shape
+fires, all dissolution-shaped, reproduce unchanged on both closeout
+arms; the single-stream verdict-basis question above remains the
+suspect and remains an author surface.
+
 ### 3.4 PRIORITY 4 -- Transfer's late crossover: n=1 wins, veterans
 ### regress
 
@@ -558,6 +649,34 @@ band (when a child's own outcomes earn an override) and the retirement
 of inherited assertions may need explicit pacing in the text; if wrong
 parents drive it, this issue collapses into 3.1/3.5 and needs no
 separate ruling.
+
+CLOSEOUT (2026-08-05, R13/R14 -- adversarially judged; full numbers:
+track3-verdict-transfer-report.md Section 2). The forensics ran on
+the twinned runs and the crossover does NOT collapse into 3.1/3.5:
+suspects (ii) wrong parents and (iii) inherited-tier-bad are
+EXONERATED (late inherited success is flat across pure vs impure
+holders, 0.962 vs 0.958; the inherited tier beats the flat twin
+late on the creature world, and the one-encounter inherited rows
+stay above the twin at every phase on the object world). Suspect
+(i), the HANDOFF, is CONVICTED in refined form: override births
+convert inherited transforms into the child's own at a median of
+eleven observations, and those own transforms then underperform BOTH
+the inherited tier they displace and the flat twin on matched rows
+-- on the object world with EQUAL error but ~26 percent tighter
+emitted scales (a pure calibration loss), on the creature world with
+2.1x the error on the regime-moving channels, exactly the channels
+the transfer KPI scores. Every link in the chain is ruled text: the
+one-observation auto-win asserts the young own transform
+unconditionally, the consistent-observation update excludes exactly
+the failures that would widen it back, and the same exclusion
+shields it from retirement (which reaches only 1.5-6.6 percent of
+these births). The COMPOSITION of three individually-ruled behaviors
+is the defect, so this is a MECHANISM verdict -- documented, nothing
+changed -- and the three pacing questions the theory text must
+answer (must the own transform beat the inherited holder before
+assertion; does override founding inherit the holder's predictive
+width; do the asserting transform's own failures feed its update)
+are author queue item 11.
 
 ### 3.5 PRIORITY 5 -- Record-route hierarchy theater
 
@@ -1316,3 +1435,80 @@ feeds acquisition too much, lifecycles that end before the instrument
 speaks. The theory's core constructions survived their hardest test;
 what needs the author now is not repair of the machinery but rulings
 on its supply lines.
+
+--------------------------------------------------------------------------
+## 6. Closeout rounds (R10-R14): what was ordered, what was learned
+--------------------------------------------------------------------------
+
+After the report above was written, the author capped a short budget
+of closeout rounds. Each ran under the campaign's standing discipline
+(every change ledgered and flag-scoped or event-content-only; the
+default build twin-proven untouched; every claim recomputed from
+artifacts by an adversarial judge; deterministic hashing; small runs
+of 2,000-8,000 ticks). The tex's authored Matching & Acquisition
+section became authoritative during these rounds; every closeout
+classification was checked against it, and ruled behaviors were
+documented as mechanism findings rather than changed.
+
+THE RUNNER-UP EXPERIMENT (R10-R12, amended R14; full record in
+runnerup-monitor-report.md). The author ordered a variant answering
+Section 3.1's starvation: instead of pairwise equivalence monitors
+starving on the argmax loser's empty stream, directional monitors ask
+"is the runner-up adequate on the winner's committed stream" -- no
+second stream needed. The variant was built flag-scoped, judged, and
+split cleanly in two. The EVIDENCE half works: evidence flows where
+the pairwise design starved (zero starved fires against the
+comparator's 58 of 58), and the destructive sub-kind guard held on
+every run. The VERDICT half was unsound twice -- the prequential
+"pool" hypothesis carried a structural self-fit bias no retention
+schedule could close -- until the third corrective route (refit the
+pooled AND separate hypotheses from recorded outcomes, the certified
+path's own forms) passed the bar the judge had set: on the
+supply-proven world the refit delivers the certificate path's exact
+2-of-2 merge record, both seeds, directly and without detour. The
+lasting surprise came from re-judging the variant's original triumph:
+the "kind parent" it formed on the three-tier world sits over a pair
+the ground-truth oracle marks as the SAME OBJECT re-encountered (a
+scheduled lineage duplicate) -- structure the theory says should
+simply merge, and which the repaired verdict does merge, directly.
+With that evidence withdrawn, no route in the campaign has ever
+formed a genuine two-individual kind parent: hierarchy formation is
+wholly, and now provably, behind the Section 3.1 commit-routing
+ruling.
+
+TRACK 2 -- THE CONTEXT FLOOD (R14; Section 3.2 amended). The
+prescribed probe convicted the flood as a cold-start chain: 84-86
+percent of births depose an incumbent itself one tick old. The
+in-theory floor (defer displacement while the incumbent's evidence
+still covers the snapshot at least as well as the flat reference)
+was built default-off and measured: births halve, the birth rate
+finally FALLS, the floor provably binds at exactly its stated
+condition -- and the over-suppression control this report named
+fires (own-context recall drops below chance). The confirmation pair
+was wall-truncated to ~2,000 ticks, so the two association controls
+are underpowered; but the recall breach is significant between arms
+and suffices to keep the floor gated. The trigger ruling (Section
+3.2 NEXT STEPS -- THEORY) is now the only blocker, with measured
+stakes on both sides.
+
+TRACK 3 -- ATTRITION AND CROSSOVER (R13, verified R14; Sections 3.3
+and 3.4 amended). The owed forensics ran. Attrition decomposed into
+routing starvation (the 3.1 surface), an uncrossable pooled
+challenge-death quorum (a per-channel reading recovers +43 percent
+of verdicts but breaches the false-verdict budget -- gated, author
+grain question), designed decay (now instrumented), and one fixed
+bug (member-death closures journaled at tick zero). The crossover
+decomposed into an exonerated pair of suspects and one convicted
+chain: override births assert eleven-observation own transforms over
+better inherited ones, the ruled update then starves their repair,
+and retirement cannot reach them -- three ruled behaviors composing
+a defect, queued as pacing questions for the theory text.
+
+WHAT THE CLOSEOUT LEAVES. The mechanism specification is as complete
+as implementation-side work can make it. Every open defect now
+terminates at a named author surface: commit routing (1, 9 -- owns
+hierarchy formation), the challenge-death quorum grain (10), the
+handoff pacing (11), the context trigger (12), the dissolution
+verdict basis (3.3's remaining half), and the standing adopt/reject
+batch (Section 4.9). Nothing on this list is further measurable
+without a ruling; everything on it has its stakes measured.

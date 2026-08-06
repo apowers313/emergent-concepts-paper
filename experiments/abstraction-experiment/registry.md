@@ -389,6 +389,155 @@ filling, frozen per wave registration).
   the decay reading as hygiene (bars honestly 1 passed / 1 failed /
   1 unrun); KEEP the certificate path as the merge decider.
 
+### R13. Track-3 closeout -- verdict attrition + late crossover
+### (2026-08-05, LEAN round; track3-verdict-transfer-report.md;
+### ledger TRK3-FIX-1, TRK3-LOG-1, TRK3-FILL-1 AUTHOR-FLAGGED) --
+### forensics landed; attrition fix SPLIT (ratio bar MET, false-
+### verdict guard BREACHED -> route stays gated); crossover chain
+### identified as MECHANISM and documented
+- (a) ATTRITION forensics (wave-2 artifacts, per-episode): gc-s1
+  concept tier 82.3 pct attrition decomposes into 54.8 pct one-sided
+  starvation (commit routing -- the KNOWN Q-2/author-queue-1 surface;
+  context tier 88-100 pct same shape under the Q-3 flood), a 5301-
+  monitor two-sided class retired holding ONLY certified-DIVERGENT
+  channels vs 46 challenge deaths (the pooled SM-21 quorum is
+  structurally uncrossable on multi-channel partially-divergent
+  pairs), and lapsed-traffic decay per SM-13 as designed (TRK3-LOG-1
+  instrument on the 6k arms: p50 close-minus-last-event 191 ticks,
+  active-traffic retirements 0.1 pct). Lifecycle-events-not-feeding-
+  the-pool EXONERATED (zero base-route merges on any wave-2 run).
+  BUG convicted+fixed: 100 pct of member_dead closures journaled at
+  the literal tick 0 (TRK3-FIX-1; twin-proven event-content-only,
+  runs/trk3-twin-gc-t4000-s1-rabcde, 0 failures).
+- TRK3-FILL-1 (route "f", --routes f, default off): challenge death
+  read at the SMD 2.8 per-channel grain (no-SHARED ledger; one
+  certified-DIVERGENT channel with BOTH home crossings). The
+  totality-scoped first cut measured EMPTY (2k anatomy probe: 1117/
+  1118 retirements die with OPEN remainder; totality-scoped 6k arm
+  BYTE-IDENTICAL to control -- preserved as -ftight). The widened
+  (SMD-faithful) reading on the 6k confirmation pair
+  (runs/trk3-confirm-gc-t6000-s1-rabcde vs -rabcdef): verdict-to-
+  attrition ratio 0.0663 -> 0.0948 (+43 pct; challenge deaths 19 ->
+  297, above-band class 0 -> 83, structure byte-equal, K18(i)
+  unchanged) -- ratio bar MET -- but K17(iii) destructive off-
+  diagonal BREACHES budget (43 SAME-OBJECT distinctness closures vs
+  11.93; control has the same leak within budget only because the
+  pooled quorum rarely fires: 9/19) and K18(iv) alternations 1 ->
+  16. VERDICT: route f stays GATED default-off; the grain reading
+  plus the measured same-object crossing leak (bands/floors under-
+  protect real within-law variation at the channel grain) go to the
+  author queue (item 10).
+- (b) LATE CROSSOVER forensics (wave-2 twinned runs, matched-row and
+  provenance-split): suspects (ii) wrong parents and (iii) inherited-
+  tier-bad EXONERATED (holder-purity split flat: gc 0.958 impure vs
+  0.962 pure; ow inherited n=1 0.989, above twin at every phase).
+  CONVICTED CHAIN (mechanism, tex-ruled -- documented, not changed):
+  override handoff births own transforms at evidence_n p50=11 that
+  are WORSE than both the inherited tier they displace and the flat
+  twin on the same rows (ow: equal error 0.0228 vs 0.0229 but ~26
+  pct tighter emitted scales -> pure calibration loss, own deficit
+  p=0.0000; gc: 2.1x error on tint at similar scale, own deficit
+  +892/-491 p=0.0000 while inherited BEATS the twin +2053/-911);
+  AMD 4.1's L1 auto-win asserts them unconditionally, tex
+  sec:sculpting's consistent-observation NG update excludes exactly
+  the failures that would repair them, and the same loop shields
+  them from AMD 4.4 retirement (fires on 1.5-6.6 pct of births).
+  Every link ruled; the composition is the defect. Mechanism branch
+  of the track bar taken; author questions queued (item 11).
+- Self-tests: shadow_monitors 36/36 (four new 5f checks), merge 0,
+  kpi 17/17, hierarchy 0, edges 29/29, matching PASS, acquisition
+  PASS, prediction PASS, background 21/21.
+
+### R14. LEAN closeout -- joint adversarial judgment of tracks 1-3
+### (2026-08-05; every bar recomputed from artifacts by the judge;
+### final-report 3.2-3.4 + Section 6 amended; runnerup-monitor-report
+### Section 7 added) -- TRACK 1 CLOSED-FIXED (refit passes the
+### supplyproven gate bar; threetier "formation" claim WITHDRAWN as
+### oracle-invalid), TRACK 2 CLOSED-MECHANISM-DOCUMENTED (flood =
+### cold-start chain; floor GATED on a breached recall control),
+### TRACK 3 verdicts CONFIRMED (one overclaim corrected)
+- TRACK 1 (RU-FILL-2 refit pooled predictive, flag-scoped to
+  --consolidation runnerup). Supplyproven bar MET, recomputed
+  (tmp/judge-ru-census.py + pre-merge commit split): 2/2 full merges
+  BOTH seeds at t3, DIRECT pool verdicts (no hoist detour, 0 starved,
+  0 challenge deaths), and the SAME concept pairs (1,3)/(2,4) the
+  certificate comparator merges at t69-98. The R11/R12 gating
+  condition on the prequential verdict ("a corrective route passing
+  the supplyproven 2/2 bar") is SATISFIED; the sep-bias is removed by
+  construction (both legs refit via ml_record_channel over recorded
+  outcomes; code reviewed, no smuggled thresholds; ripeness/refutation
+  kept on the decayed prequential records). Mule guard bar MET on the
+  covered span (run interrupted by signal 15 at t3669/4000, clean
+  dump): zero cw/ccw merges (3 merges, all same-individual,
+  K15-clean). Cost documented: 110 challenge deaths vs comparator 3,
+  and one standing cross-kind absorber parent (38 children spanning
+  glider/drifter/pulser -- the R11-3.2 record-route present-class,
+  larger here). Threetier bar MISSED AS WRITTEN (0 final parents at
+  8k; the two same-individual pacer hoists dissolve by t3263) -- and
+  the judge finds THE BAR ITSELF ORACLE-INVALID: R10's "waltzer kind
+  parent" (concepts 2+13) sat over the pair (waltzer#0, waltzer#2),
+  which pair_oracle.json marks SAME-OBJECT (waltzer#2 = the t1501
+  scheduled re-encounter, lineage_root waltzer#0). The refit resolves
+  that same pair as a DIRECT FULL MERGE at t1500 -- the oracle-correct
+  dedup -- and lands 8/8 sanctioned merges, 0 false, 0 starved (vs
+  comparator 58/58 starved), 0 spurious parents. CONSEQUENCE: the
+  runner-up species' "formation deadlock breaks" evidence is
+  WITHDRAWN; NO build has ever formed a GENUINE two-individual kind
+  parent on threetier; formation remains wholly owned by the
+  commit-routing ruling (Q-2, author queue 1/9). Amended final
+  verdict: runnerup-monitor-report.md Section 7.
+- TRACK 2 (TRK2-LOG-1 pure logging + TRK2-FILL-1 incumbent floor,
+  --context-floor, default off, twin-proven). Part-A probe CONVICTS
+  the cold-start chain on the wave-2 artifacts
+  (runs/track2-incumbent-probe-artifact-out.txt): 83.8/86.3 pct of gc
+  births displace an incumbent ITSELF born the previous tick; median
+  incumbent tenure at mid-spell births 1 tick. Confirmation pair
+  TRUNCATED by signal 15 (nofloor t1802, floor t2024 of a planned
+  6000; clean dumps; judge scored the common horizon t<=1802): births
+  1232 -> 540 (-56 pct; per-2k 1367 -> 599; monitor-route births 10
+  -> 23); 479 deferrals, all at incumbent evidence >= 0, and births
+  displacing an evidence-covered incumbent fall 43.9 -> 0.0 pct (the
+  floor provably binds at exactly the FILL-24 flat reference);
+  population 1252 -> 616; K2(iii) birth-rate-falls FAIL -> PASS
+  (P=0.0085). Mid-spell SHARE unchanged (~90 pct both arms): the
+  floor scales the flood, it does not re-time it. POSITIVE-CONTROL
+  BREACH: K9(i) own-context recall PASS (0.046 vs chance 0.043, perm
+  p=0.028) -> FAIL (0.016 vs 0.031, p=0.858); between-arm Fisher
+  p~0.017. The over-suppression detector the bar named FIRES; K2(i)
+  regime association is UNDERPOWERED in BOTH arms at this horizon
+  (block-perm p=0.18/0.28). Floor stays GATED default-off; author
+  queue item 12. Cheapest next probe IF adoption is considered:
+  re-run the registered pair to its full 6k horizon (powers
+  K2(i)/K9(i)).
+- TRACK 3 (R13) verified by recomputation: twin proof PASS 0 failures
+  (764 member_dead ticks repaired; all other diffs additive);
+  attrition decomposition reproduced exactly (82.3 pct retired, 54.8
+  pct one-sided, 5,301 all-DIVERGENT retirements vs 46 challenge
+  deaths, member_dead tick==0 2,387/2,387, context tier 88.2 pct
+  one-sided); 6k confirmation pair reproduced exactly (challenge
+  deaths 19 -> 297 by independent grep; ratio 0.0663 -> 0.0948;
+  K17(iii) 43 vs 11.93 BREACH with the control at 9 in budget;
+  K18(iv) 1 -> 16; K18(i) 106 UNCHANGED both arms; ontology sections
+  byte-equal except a 1-byte learner_state delta; -ftight arm's
+  events.jsonl byte-identical to control, confirming the empty
+  totality scope). Crossover chain reproduced (override births
+  evidence_n p50=11; own-provenance deficit concentrated on the
+  moving channels: speed own 0.778 vs twin 0.819, tint 0.953 vs
+  0.984, hue 0.869 vs 0.899; inherited beats the twin late).
+  ONE OVERCLAIM CORRECTED: "zero base-route merge/context_merge
+  events exist on ANY wave-2 run" is false --
+  wave2-objectworld-t10000-s1 carries 16 base-route matching-face
+  merges (theta_m/eta/lambda events). The EXONERATION STANDS: zero on
+  the three forensics runs (gc/tt/mule), and on ow zero pair-monitor
+  events reference an absorbed id after its merge tick. Ledger
+  amended (TRK3-FILL-1, RU-FILL-2, TRK2-FILL-1).
+- Self-tests re-run by the judge, all pass: shadow_monitors 36/36,
+  merge 0, kpi 17/17, hierarchy 0, edges 29/29, matching PASS,
+  acquisition PASS, prediction PASS, background 21/21.
+  PYTHONHASHSEED=0 throughout; all closeout runs within the LEAN
+  2k-8k cap (the track-2 "6k" pair actually covered ~1.8-2k before
+  the orchestrator's signal).
+
 --------------------------------------------------------------------------
 ## Open questions (post-wave-2)
 --------------------------------------------------------------------------
@@ -421,6 +570,14 @@ Q-2. FORMATION UNDER FULL CERTIFICATION -- ANSWERED NEGATIVE at the
   58/58 fires starved at 8k); the remaining blocker is COMMIT-ROUTING
   starvation (argmax loser never commits; SM-22/FILL-33 cap) --
   owner now author queue 1 + W2R-6.
+  R14 UPDATE: the R10/R11 runner-up counter-evidence ("threetier
+  deadlock breaks; waltzer kind parent survives to 8k") is WITHDRAWN
+  as oracle-invalid -- that parent sat over the SAME-OBJECT pair
+  (waltzer#0, waltzer#2 = its scheduled-re-encounter lineage
+  duplicate), which the refit build correctly resolves as a direct
+  full merge. No build on any route has formed a genuine
+  two-individual kind parent on threetier. Q-2's negative stands in
+  full, and commit routing (author queue 1/9) is its sole owner.
 
 Q-3. CONTEXT ACQUISITION -- REMEDIATION MEASURED INEFFECTIVE (wave 2).
   Mid-spell residue 80.8-91.7 pct vs baseline 80-92 (evaluator re-ran
@@ -432,14 +589,32 @@ Q-3. CONTEXT ACQUISITION -- REMEDIATION MEASURED INEFFECTIVE (wave 2).
   (INT-FILL-1/FILL-24 devices applied at the context-acquisition
   boundary); one more filling-level attempt owed before mechanism
   attribution.
+  R14 UPDATE -- MECHANISM ATTRIBUTION LANDED: the flood is a
+  COLD-START CHAIN (84-86 pct of births displace a 1-tick-old
+  incumbent; median incumbent tenure at mid-spell births 1 tick;
+  runs/track2-incumbent-probe-artifact-out.txt). The owed
+  filling-level attempt (TRK2-FILL-1 incumbent floor) halves births
+  and flips K2(iii) to PASS but BREACHES the K9(i) own-context
+  recall control on the truncated confirmation pair -- floor GATED
+  default-off. What remains is the AUTHOR TRIGGER RULING
+  (final-report 3.2 NEXT STEPS -- THEORY; author queue item 12),
+  now with measured stakes on both sides.
 
-Q-4 (NEW). VERDICT-LAYER ATTRITION + DISSOLUTION OVER-FIRE -- OPEN,
-  attribution UNKNOWN (first exercise of W8/W10): false dissolutions
-  60-619 per run vs alpha budgets; K17 modal outcome = attrition
-  closures for every true class; K22 zero-fresh-evidence reversals
-  reappeared (gc-s2 21). W2R-6 per-event forensics owed before any
-  attribution (FILL-17 basis / FILL-2 class bypass / W8 oracle
-  mismatch / mechanism).
+Q-4. VERDICT-LAYER ATTRITION + DISSOLUTION OVER-FIRE -- ATTRIBUTION
+  LANDED for the attrition half (R13, track3-verdict-transfer-
+  report.md): one-sided starvation = commit routing (owner Q-2 /
+  author queue 1); the certified-DIVERGENT dead-end = the pooled
+  SM-21 quorum grain (TRK3-FILL-1 route f built and measured -- ratio
+  bar met, false-verdict guard breached, GATED; author queue 10);
+  the remainder = SM-13 lapsed-traffic decay as designed (now
+  instrumented, TRK3-LOG-1) plus world mortality (the monitor-
+  lifetime theory question of final-report 3.3 stands). member_dead
+  tick defect fixed (TRK3-FIX-1). STILL OPEN: the dissolution
+  over-fire half (K16 false dissolutions 60-619 vs budgets; K18(i)
+  106 false consolidation-shape fires -- all dissolution shape --
+  reproduced UNCHANGED on both R13 6k arms) and K22 reversals --
+  the FILL-17 single-stream basis question remains the suspect
+  (final-report 3.3 NEXT STEPS -- THEORY).
 
 Carried watch items: K7 headline reversal (now 14/14 cumulative loss;
 mule REGRESSED below flat -- V3 further away); K25 provenance-honest
@@ -495,3 +670,38 @@ slopes positive -- W2R-5).
    nomination is now OUTCOME-CRITICAL (2690 one-sided DIVERGENT
    certificates on mule-s1, some with an empty stream) -- decision
    requested with the W2R-2 batch (supersedes the priority of item 6).
+10. (NEW, R13 track-3) SM-21 challenge-death quorum GRAIN: pooled
+   pair-level (implemented; structurally uncrossable on multi-channel
+   partially-divergent pairs -- the wave-2 5301-monitor dead-end) vs
+   the SMD 2.8 per-channel reading (TRK3-FILL-1 route f, GATED:
+   ratio bar met, +43 pct verdicts, but 43 SAME-OBJECT distinctness
+   closures vs 11.93 budget on the 6k arm). The leak itself is
+   informative: per-channel home crossings fire above alpha on true
+   same-law pairs, so the SM-2 band / W3R-FILL-3 floor machinery
+   under-protects real within-law variation at that grain. Adopt /
+   reject / order a corrective reading (e.g. a derived per-channel
+   crossing floor) with the W2R-2 batch.
+11. (NEW, R13 track-3) Transfer handoff (final-report 3.4, chain now
+   measured): (i) should the override-born own transform have to
+   BEAT the inherited holder prequentially before AMD 4.1's L1
+   auto-win asserts it; (ii) should override founding inherit the
+   holder's predictive WIDTH (ow deficit is pure calibration: equal
+   error, 26 pct tighter scales); (iii) does sec:sculpting's
+   consistent-observation NG update intend to exclude the asserting
+   transform's own failures (the measured confirmation-bias freeze
+   that also disables AMD 4.4 retirement, firing on 1.5-6.6 pct of
+   births). Numbers in track3-verdict-transfer-report.md Section 2.
+12. (NEW, R14 track-2) Context-tier incumbent floor (TRK2-FILL-1,
+   --context-floor, GATED default-off): the flood is convicted as a
+   cold-start chain (84-86 pct of births displace a 1-tick-old
+   incumbent). The smallest in-theory floor (defer displacement when
+   the incumbent's evidence-only terms cover the snapshot at least
+   as well as the FILL-24 flat reference) halves births and makes
+   the birth rate FALL (K2(iii) FAIL -> PASS) but BREACHES the
+   K9(i) own-context recall positive control (0.046 -> 0.016,
+   between-arm p~0.017) on the truncated ~2k pair. Decide: (a)
+   adopt a floor reading -- likely needing a form that spares
+   later-recallable births; (b) rule the flood lawful and order
+   fast consolidation instead (final-report 3.2 THEORY names both
+   readings); or (c) order the full-6k confirmation pair first
+   (K2(i)/K9(i) are underpowered at the truncated horizon).

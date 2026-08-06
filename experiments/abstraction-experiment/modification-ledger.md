@@ -2361,8 +2361,24 @@ runnerup, default pairwise build unreachable)
     record matched for the first time on this path);
     runs/rurefit-mule-t4000-s1 -- cw/ccw guard bar;
     runs/rurefit-threetier-t8000-s1 -- waltzer-parent bar; censuses
-    recomputed with tmp/judge-ru-census.py (results recorded in
-    registry.md R13).
+    recomputed with tmp/judge-ru-census.py.
+  AMENDED (R14 judge, 2026-08-05; results in registry.md R14 and
+    runnerup-monitor-report.md Section 7): supplyproven bar CONFIRMED
+    as claimed (2/2 both seeds, t3 direct, same concept pairs as the
+    certificate comparator; the R11/R12 gate condition on the
+    prequential verdict is MET). Mule guard bar MET on the covered
+    span -- the run was INTERRUPTED by signal 15 at t3669/4000 (clean
+    dump); zero cw/ccw merges; cost: 110 challenge deaths (comparator
+    3) and one standing cross-kind absorber parent (38 children, 3
+    kinds; record-route present-class). Threetier waltzer-parent bar
+    MISSED AS WRITTEN (0 final parents at 8k) AND RULED ORACLE-
+    INVALID: the R10 "waltzer kind parent" pair (concepts 2+13) is
+    the SAME-OBJECT pair (waltzer#0, waltzer#2 = scheduled
+    re-encounter, lineage_root waltzer#0); the refit full-merges it
+    directly at t1500 (oracle-correct) -- 8/8 sanctioned merges, 0
+    false, 0 starved vs comparator 58/58 starved. The species'
+    "formation" evidence is withdrawn; genuine kind-parent formation
+    remains commit-routing-owned (author queue 1/9).
 
 TRK2-LOG-1 incumbent fields on the context-birth event (pure logging;
 LEAN closeout round Track 2, 2026-08-05; the W2R-7 probe surface)
@@ -2451,8 +2467,21 @@ twin-proven byte-identical modulo TRK2-LOG-1 fields)
     runs/track2-gc-t6000-s1-nofloor vs runs/track2-gc-t6000-s1-floor
     (before/after: births per 2k window, mid-spell residue, K2(i) +
     K9 positive controls); probe outputs
-    runs/track2-incumbent-probe-*-out.txt; results recorded in
-    registry.md (Track 2 closeout).
+    runs/track2-incumbent-probe-*-out.txt.
+  AMENDED (R14 judge, 2026-08-05; results in registry.md R14): BOTH
+    confirmation runs were truncated by signal 15 (nofloor t1802,
+    floor t2024 of 6000; clean dumps); judged at the common horizon
+    t<=1802. Births 1232 -> 540 (-56 pct); 479 deferrals, all at
+    incumbent evidence >= 0 (births displacing an evidence-covered
+    incumbent 43.9 -> 0.0 pct -- the floor binds exactly at the
+    FILL-24 flat reference, no tuned threshold); K2(iii) birth-rate-
+    falls FAIL -> PASS (P=0.0085); mid-spell SHARE unchanged (~90
+    pct). POSITIVE-CONTROL BREACH: K9(i) own-context recall PASS
+    (0.046, perm p=0.028) -> FAIL (0.016, p=0.858; between-arm
+    Fisher p~0.017); K2(i) underpowered in both arms at this
+    horizon. STATUS: GATED default-off; author queue item 12 (adopt
+    a recall-sparing floor form / rule the flood lawful + fast
+    consolidation / order the full-6k pair first).
 
 TRK3-FIX-1 member_dead closures journaled at the literal tick 0 --
 defect fix, event content only (track-3 closeout)
@@ -2524,7 +2553,12 @@ content)
     Lifecycle-events-not-feeding-the-pool is EXONERATED by the same
     forensics: zero base-route merge/context_merge events exist on
     any wave-2 run, so every id-killing edit went through the
-    notifying executor path.
+    notifying executor path. [CORRECTED, R14 judge: the universal
+    claim is false -- wave2-objectworld-t10000-s1 carries 16
+    base-route matching-face merges (theta_m events). The
+    exoneration itself STANDS: zero base-route merges on the three
+    forensics runs (gc/tt/mule), and on ow zero pair-monitor events
+    reference an absorbed id after its merge tick.]
   WHY IT SHOULD WORK: SMD 2.4/SM-21 defines the distinctness
     instruments "per stream, and per channel (2.8)"; the both-home-
     crossings bound argument (false distinctness requires BOTH
@@ -2538,12 +2572,28 @@ content)
     DIVERGENT, floor-respecting under W3R-FILL-3).
   HOW IT WORKS: PairMonitorPool.channel_grain_challenge (route "f",
     learner-wired from --routes): in verdicts(), challenge death also
-    fires when the ledger has no OPEN and no SHARED channel and some
-    certified-DIVERGENT channel's OWN stream-a D_plus AND stream-b
-    D_minus have both crossed at alpha_e; closure via the unchanged
+    fires when NO channel is certified SHARED and some certified-
+    DIVERGENT channel's OWN stream-a D_plus AND stream-b D_minus have
+    both crossed at alpha_e; closure via the unchanged
     _close_challenge_dead (distinctness certificate stored, FILL-5
     gate live).  Pooled quorum unchanged and checked first.
     Dissolution monitors untouched (FILL-17 single-stream basis).
+  AMENDED (same round, before any treated evidence was scored): the
+    first cut additionally required ledger TOTALITY (no OPEN
+    channel).  The 2k anatomy probe (runs/trk3-probe-gc-t2000-s1-
+    rabcdef, TRK3-LOG-1 state histograms) measured that scope EMPTY:
+    1117 of 1118 concept-tier retirements die with OPEN remainder --
+    decay never allows totality, so the guard-completion reading
+    converts nothing.  The totality condition is a FILL-21 SHAPE
+    concept (merge/hoist payload selection); SMD 2.4's challenge
+    death -- including the implemented POOLED quorum -- has never
+    waited for totality (FILL-20 certificate content is the stated
+    requirement, and it is present).  The no-SHARED condition is
+    kept (a SHARED certificate marks genuine shared payload; the
+    consolidation shapes keep priority there), which makes route f
+    strictly more conservative than the pooled route's own scope.
+    Tight-variant run preserved: runs/trk3-confirm-gc-t6000-s1-
+    rabcdef-ftight (zero route-f fires, confirming the empty scope).
   AUTHOR SURFACE (why FLAGGED): whether SM-21's challenge-death
     clause ("D_plus crosses on stream_A AND D_minus crosses on
     stream_B") reads at the pooled pair grain, the per-channel grain,
@@ -2551,10 +2601,19 @@ content)
     grains ("per stream, and per channel (2.8)").  This entry
     implements the smallest union reading, flag-scoped, for the
     author to adopt or reject.
-  STATUS: implemented; self-tests 35/35 (three new 5f checks: pooled
-    build leaves the dead-end unclosed; route f closes it with the
-    certificate; a starved b-stream never challenge-dies).
-    CONFIRMATION RUNS: runs/trk3-confirm-gc-t6000-s1-rabcde vs
-    runs/trk3-confirm-gc-t6000-s1-rabcdef (verdict-to-attrition
-    ratio + false-verdict budgets); results in registry.md (track-3
-    closeout).
+  STATUS: implemented, GATED default-off; self-tests 36/36 (four 5f
+    checks: pooled build leaves the dead-end unclosed; route f
+    closes it with the certificate; a starved b-stream never
+    challenge-dies; an OPEN remainder does not block the verdict).
+    CONFIRMATION (runs/trk3-confirm-gc-t6000-s1-rabcde vs -rabcdef;
+    -rabcdef-ftight = totality-scoped variant, byte-identical to
+    control): SPLIT -- verdict-to-attrition 0.0663 -> 0.0948 (+43
+    pct; challenge deaths 19 -> 297; structure byte-equal; K18(i)
+    unchanged) so the ratio bar is MET, but K17(iii) destructive
+    off-diagonal 43 vs 11.93 (SAME-OBJECT distinctness closures)
+    and K18(iv) 1 -> 16 BREACH the no-new-false-verdicts guard --
+    the per-channel home crossings fire above alpha on true
+    same-law pairs (SM-2 band / W3R-FILL-3 floor under-protection
+    at the channel grain). Route stays gated; author decision
+    queued (registry author-queue item 10). Full numbers:
+    track3-verdict-transfer-report.md Section 1.3.

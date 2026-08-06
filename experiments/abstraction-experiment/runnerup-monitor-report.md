@@ -299,6 +299,9 @@ one-directional forward log-losses are not one.
 
 --------------------------------------------------------------------------
 ## 6. FINAL VERDICT (R12 micro-round, 2026-08-05): SPLIT STANDS
+## [SUPERSEDED IN PART by Section 7: route (ii) was subsequently run
+## and PASSES the supplyproven bar; the threetier formation evidence
+## is withdrawn as oracle-invalid]
 
 This section closes the experiment. It judges the one thing R11 left
 open: the judge's named cheapest decisive probe -- re-run the variant
@@ -426,3 +429,89 @@ census, re-run on the rudecay dirs), tmp/ru_probe_verdicts.py
 re-run for Section 6), tmp/ruvar-census.py and tmp/ru_decay_probe.py
 (implementer's scripts, not relied on), modification-ledger.md
 RU-VAR-1 / RU-FILL-1 (e AMENDED), registry.md R10/R11/R12.
+
+--------------------------------------------------------------------------
+## 7. R14 CLOSEOUT (2026-08-05): route (ii) run -- FINAL VERDICT
+## AMENDED
+--------------------------------------------------------------------------
+
+Section 6's named next probe was run: RU-FILL-2 (ledger,
+AUTHOR-FLAGGED) implements corrective route (ii) -- the pooled AND
+separate hypotheses of the prequential three-way are both REFIT from
+the pair's recorded outcomes via ml_record_channel (the certified
+path's own conjugate forms), so every leg conditions on its own past
+and the R11/R12 self-fit asymmetry cannot arise by construction. The
+monitors' decayed prequential records remain the ripeness gate and
+refutation basis. Flag-scoped; the default pairwise build is
+unreachable. Self-tests all pass; all numbers below recomputed by the
+judge from artifacts (tmp/judge-ru-census.py plus pre-merge commit
+splits; PYTHONHASHSEED=0).
+
+THE NAMED BAR IS PASSED. runs/rurefit-supplyproven-t2000-s{1,2}: 2/2
+certified-equivalent full merges on BOTH seeds, at t3, by DIRECT pool
+verdict -- no hoist detour, zero starved fires, zero challenge
+deaths, and the SAME concept pairs (1,3)/(2,4) the certificate
+comparator merges at t69-98. This is the first time any prequential-
+verdict build has matched the certificate path's supplyproven record,
+and it is the exact gate condition Sections 3.1 and 6 set for
+un-gating the verdict half. Route (ii) is MEASURED SUFFICIENT where
+route (i) decay was measured insufficient.
+
+THE THREETIER VALIDATION IS WITHDRAWN (judge's finding against his
+own R11 confirmation). runs/rurefit-threetier-t8000-s1 forms NO
+parent at 8,000 ticks (two same-individual transient hoists dissolve
+by t3263) -- the R10/R12 "waltzer parent still forms" bar is missed
+as written. But the bar itself does not survive the oracle: the
+R10/R11 "waltzer kind parent" (concepts 2+13) sits over the pair
+(waltzer#0, waltzer#2), and pair_oracle.json marks waltzer#2 as the
+SAME OBJECT -- the t1501 scheduled re-encounter with lineage_root
+waltzer#0 (the same duplicates.jsonl supply the certificate path
+merges on other worlds). R10-R12 read that pair at the kind grain
+and celebrated a parent over it; the refit instead FULL-MERGES it
+directly at t1500, which is the oracle-correct resolution. The
+refit's threetier record is 8/8 sanctioned merges, 0 false, 0
+starved (comparator: 0 merges, 58/58 starved), 0 spurious parents.
+The genuine kind pairs (e.g. waltzer#0 vs waltzer#1, divergent
+above band on size) correctly refuse to merge -- and form nothing,
+on this route as on every other. The species' "formation deadlock
+breaks" claim is therefore WITHDRAWN: what broke was duplicate-
+supply consumption misread as kind abstraction.
+
+MULE GUARD, RE-HELD WITH COSTS. runs/rurefit-mule-t4000-s1
+(interrupted by signal 15 at t3669, clean dump): zero cw/ccw
+sub-kind merges (3 merges, all same-individual, K15-clean). Costs on
+the covered span: 110 challenge deaths (comparator 3; undecayed
+variant 176) and ONE standing cross-kind absorber parent (38
+children spanning three kinds) -- the record-route present-class of
+Section 3.2, consolidated here into a single larger absorber
+(dissolution churn fell 239 -> 29).
+
+FINAL VERDICT, AMENDED. The R12 split inverts its halves:
+- The VERDICT half is now SOUND ON ITS NAMED BAR: the refit form is
+  the correct prequential merge decider if this species is ever
+  adopted. Route (i) decay stays adopted as hygiene beneath it.
+- The EVIDENCE half's adoption case NARROWS: it rests on routing-
+  starvation relief (evidence flows; 0 starved vs 58/58) and the
+  held destructive guard -- NOT on hierarchy formation. No build,
+  on any route, has formed a genuine two-individual kind parent;
+  formation is wholly owned by the commit-routing ruling (registry
+  author queue 1/9).
+
+ARCHITECTURE RECOMMENDATION (unchanged in its default, re-based in
+its reasons): KEEP the certificate path as the default merge decider
+-- not because the prequential verdict is unsound (it no longer is,
+on the measured bar), but because the runner-up package still buys
+no formation, costs measurable cross-kind absorber structure on
+mule, and remains a flag-scoped author surface (RU-VAR-1). IF the
+author adopts the runner-up species to answer Section 3.1, adopt it
+WITH RU-FILL-2; the pre-refit prequential verdict should never be
+enabled. The threetier and mule bars should be re-run to completion
+under any adoption decision (mule was interrupted at t3669; the
+threetier verdict here is one seed).
+
+Bars, honestly: supplyproven PASSED 2/2 both seeds; mule guard
+PASSED on the covered span (interrupted t3669/4000); threetier
+MISSED-AS-WRITTEN and the bar itself ruled ORACLE-INVALID (the
+corrected reading -- direct merge of the same-object pair --
+PASSED). Evidence index additions: runs/rurefit-*, ledger RU-FILL-2
+(AMENDED R14), registry.md R14.

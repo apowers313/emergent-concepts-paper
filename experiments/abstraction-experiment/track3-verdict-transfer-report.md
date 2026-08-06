@@ -82,19 +82,56 @@ and the current-build R8 comparator w3fix-gc-4k.
    pooling breaks that assumption, and the earned distinctness (5,301
    monitors on gc-s1) is discarded as attrition with no
    DistinctnessCertificate stored (so the FILL-5 reopen gate never
-   engages either). Route f completes the guard at the per-channel
-   grain, scoped to fully-certified no-SHARED ledgers (no hoist or
-   merge payload exists, so no formation shape is preempted) and
-   requiring BOTH home-direction crossings on one certified channel
-   (the SMD both-crossings alpha bound verbatim, one grain down).
+   engages either). Route f reads the quorum at the per-channel
+   grain: no channel certified SHARED (a SHARED certificate marks
+   genuine shared payload, so the consolidation shapes keep priority
+   there) and BOTH home-direction crossings on one certified-
+   DIVERGENT channel (the SMD both-crossings alpha bound verbatim,
+   one grain down). Like the pooled quorum -- and unlike the FILL-21
+   consolidation SHAPES -- the distinctness verdict does not wait for
+   ledger totality: the first cut of route f DID require totality,
+   and the 2k anatomy probe (TRK3-LOG-1 state histograms) measured
+   that scope EMPTY -- 1,117 of 1,118 concept-tier retirements die
+   with OPEN remainder, and the totality-scoped treated 6k arm is
+   BYTE-IDENTICAL to its control (zero fires; run preserved as
+   -ftight). The ledger entry carries the amendment.
 
 ### 1.3 Confirmation (6k GC, control routes abcde vs treated abcdef)
+### -- SPLIT: ratio bar MET, false-verdict guard BREACHED, route
+### stays GATED
 
-See registry entry for the headline numbers (runs/
-trk3-confirm-gc-t6000-s1-rabcde vs -rabcdef; analysis
-tmp/trk3-confirm-analysis.py): verdict-to-attrition ratio, K17
-confusion rows, K18(i)/K17(iii) false-verdict budgets, and the
-TRK3-LOG-1 lapsed-vs-active retirement split on both arms.
+runs/trk3-confirm-gc-t6000-s1-rabcde (control) vs -rabcdef (treated,
+widened reading); -rabcdef-ftight preserved (totality-scoped variant,
+BYTE-IDENTICAL to control over all 6k ticks = zero fires); analysis
+tmp/trk3-confirm-analysis.py.
+
+- Verdict-to-attrition ratio: 0.0663 -> 0.0948 (+43 percent).
+  Challenge deaths 19 -> 297 (289 pairs; all 19 control pairs
+  recur -- the 270 new pairs are route-f closures). By ground-truth
+  class: UNRELATED 162, above-band 83 (both correct classes for the
+  verdict), sub-band 9, SAME-OBJECT 43.
+- No formation interference: structure censuses byte-equal between
+  arms at every window (549 concepts / 3018 contexts / 1902
+  transforms at 5k; consolidated 677 = the same dissolution fires);
+  K18(i) false consolidations IDENTICAL (106 both arms -- the Q-4
+  dissolution-over-fire half, untouched by this track); K18(iii)
+  PASS both arms.
+- GUARD BREACH: K17(iii) destructive off-diagonal 43 (SAME-OBJECT
+  challenge deaths) vs budget 11.93, p=0.0000 (control: 9 vs 11.88,
+  PASS). K18(iv) split/consolidate alternations 1 -> 16. The
+  widened quorum's per-channel home crossings fire above alpha on
+  true same-law pairs -- which indicts the SM-2 band / W3R-FILL-3
+  floor protection at the channel grain rather than the grain
+  reading itself, and is exactly the kind of leak the pooled quorum
+  hides by rarely firing (its own 9 SAME-OBJECT deaths are the same
+  disease inside budget).
+- TRK3-LOG-1 retirement anatomy on the control arm: close-minus-
+  last-event p50 = 191-192 ticks, active-traffic retirements 0.1
+  percent -- retirement IS the designed lapsed-traffic bound
+  (SM-13), closing the decay-pacing question as MECHANISM.
+- DISPOSITION: route f remains default-off (--routes f). Both
+  readings' evidence is on disk; the grain decision plus the
+  crossing-leak finding go to the author (registry queue item 10).
 
 --------------------------------------------------------------------------
 ## 2. Track 3(b): the late-crossover corruption chain
@@ -127,14 +164,17 @@ Deficit decomposition on the matched rows of the late half:
 
 - ow: total treated-vs-twin gap 339 rows; 69% carried by
   OWN-provenance rows (own 0.9528 vs twin 0.9556 on n=84,202
-  matched), 34% inherited, fallback negative (treated ahead).
+  matched; discordant sign test twin-better +1393 / treated-better
+  -1159, p=0.0000), 34% inherited (+437/-323, p=0.0000, rate gap
+  0.9861 vs 0.9883), fallback negative (treated ahead).
 - gc: treated is AHEAD overall on matched rows late (-1,124 total;
-  inherited BEATS the twin 0.980 vs 0.966 on 82k rows) -- but the
-  OWN-provenance rows lose +401 (0.881 vs 0.914 on 12,279 rows), and
-  those rows concentrate exactly on the moving channels K25 scores
-  (tint 0.953 vs 0.984, speed 0.778 vs 0.819, hue 0.869 vs 0.899),
-  which is why the per-case veteran curves cross while the aggregate
-  does not.
+  inherited BEATS the twin 0.980 vs 0.966 on 82k rows, sign test
+  +911 twin / -2053 treated: treated significantly better) -- but
+  the OWN-provenance rows lose (0.881 vs 0.914 on 12,279 rows;
+  twin-better +892/-491, p=0.0000), and those rows concentrate
+  exactly on the moving channels K25 scores (tint 0.953 vs 0.984,
+  speed 0.778 vs 0.819, hue 0.869 vs 0.899), which is why the
+  per-case veteran curves cross while the aggregate does not.
 
 Channel-controlled driving quantities (same rows, same channels):
 
@@ -209,15 +249,22 @@ transfer.
 - TRK3-FIX-1: member_dead closures now journal the real boundary tick
   (was literal 0 on 100% of the class). Event content only.
 - TRK3-LOG-1: closure events carry last_event_tick + n_eff (decayed
-  evidence at closure) -- the lapsed-vs-active retirement split is
-  now measurable on every future run.
-- TRK3-FILL-1 (AUTHOR-FLAGGED, --routes f, default off): channel-
-  grain challenge-death quorum completing FILL-21's no-SHARED guard.
+  evidence at closure) plus the closure-time channel-state histogram
+  (n_open/n_shared/n_divergent/n_dead) -- the lapsed-vs-active
+  retirement split and the certification anatomy are now measurable
+  on every future run.
+- TRK3-FILL-1 (AUTHOR-FLAGGED, --routes f, default off, GATED after
+  confirmation): challenge-death quorum at the SMD 2.8 per-channel
+  grain (no-SHARED ledger, both home crossings on one certified
+  channel; OPEN remainder permitted per the amendment).
 - Twin proof: runs/trk3-twin-gc-t4000-s1-rabcde vs the R8 build's
   w3fix-gridcreatures-t4000-s1-rabcde -- 125,516 lines, PASS, zero
   unexplained diffs (6,950 closure lines additive-only, 764
   member_dead ticks repaired, 2,169 context lines carry the parallel
   track-2 TRK2-LOG-1 additive fields).
-- Self-tests: shadow_monitors 35/35 (three new 5f checks), merge 0,
+- Runs this round (all small, per the LEAN cap): trk3-twin-gc-4k,
+  trk3-probe-gc-2k (anatomy), trk3-confirm-gc-6k x2 arms (+ the
+  preserved -ftight 6k variant, byte-identical to control).
+- Self-tests: shadow_monitors 36/36 (four new 5f checks), merge 0,
   kpi 17/17, hierarchy 0, edges 29/29, matching PASS, acquisition
-  PASS.
+  PASS, prediction PASS, background 21/21.
