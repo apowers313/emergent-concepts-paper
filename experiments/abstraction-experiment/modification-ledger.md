@@ -2489,6 +2489,12 @@ event (pure logging; additive)
     PairMonitorPool.score_event on every scored (non-deduped) event;
     PairMonitorClosed carries last_event_tick and n_eff (decayed
     effective evidence at closure) from every closure site.
+  AMENDED (same round): PairMonitorClosed additionally carries the
+    closure-time channel-ledger state histogram (n_open / n_shared /
+    n_divergent / n_dead) -- the closed_ledgers content the journaled
+    artifacts previously discarded; needed to attribute WHY a retired
+    monitor never reached a verdict (open remainder vs certified
+    dead-end vs crossings shortfall). Same additive discipline.
   STATUS: implemented; self-tests pass; twin-proven additive (see
     TRK3-FIX-1 twin).
 

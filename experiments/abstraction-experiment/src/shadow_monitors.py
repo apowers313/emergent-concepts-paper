@@ -1024,34 +1024,36 @@ class PairMonitorPool:
                          and mon.stream_b.d_minus.crossed(self.alpha_e)
                          and any(e.state == "DIVERGENT"
                                  for e in mon.channels.values()))
-            # TRK3-FILL-1 (route "f", AUTHOR-FLAGGED): FILL-21's guard
-            # sends a FULLY-certified ledger with NO SHARED channel to
-            # "defer to decay retirement" on the stated assumption the
-            # challenge-death route may still cross -- but the pooled
+            # TRK3-FILL-1 (route "f", AUTHOR-FLAGGED): the pooled
             # pair-level D wealths sum divergent-channel payoffs
             # against agreeing/dead-channel payoffs, so on the modal
-            # multi-channel partially-divergent pair that route is
-            # structurally uncrossable and the earned distinctness
-            # closes as attrition (wave-2 K17 forensics: gc-s1 5301
-            # all-DIVERGENT-certified retirements vs 46 challenge
-            # deaths).
-            # This route completes the guard at the grain SM-21's own
-            # instruments are defined on ("per stream, and per channel
-            # (2.8)"): challenge death also fires when the ledger is
-            # fully certified with NO SHARED channel (so no hoist or
-            # merge payload exists -- nothing is preempted) and SOME
-            # certified-DIVERGENT channel crossed BOTH home directions
-            # (its stream-a D_plus AND its stream-b D_minus, each its
-            # own alpha_e e-process; the SMD both-crossings bound
-            # argument unchanged, applied per channel). Certificates
-            # are floor-respecting (W3R-FILL-3), so this route is
-            # gated exactly as every certificate is.
+            # multi-channel partially-divergent pair the pooled
+            # quorum is structurally uncrossable and the earned
+            # distinctness closes as attrition (wave-2 K17 forensics:
+            # gc-s1 5301 DIVERGENT-certified retirements vs 46
+            # challenge deaths; the 2k anatomy probe shows the class
+            # retires with OPEN remainder, waiting on certification
+            # totality that decay never allows). This route reads the
+            # SM-21 quorum at the grain its instruments are defined
+            # on ("per stream, and per channel (2.8)"): challenge
+            # death also fires when NO channel is certified SHARED
+            # (a SHARED certificate = genuine shared payload; the
+            # consolidation shapes keep priority there) and SOME
+            # certified-DIVERGENT channel crossed BOTH home
+            # directions (its stream-a D_plus AND its stream-b
+            # D_minus, each its own alpha_e e-process; the SMD
+            # both-crossings bound argument unchanged, applied per
+            # channel). Like the pooled quorum -- and unlike the
+            # FILL-21 consolidation SHAPES -- the distinctness
+            # verdict does not wait for ledger totality; an OPEN
+            # remainder is permitted (FILL-20's certificate content
+            # is what SM-21 requires, and it is present).
+            # Certificates are floor-respecting (W3R-FILL-3), so
+            # this route is gated exactly as every certificate is.
             channel_cd = False
             if self.channel_grain_challenge and not pooled_cd:
                 states = mon.ledger_states()
-                channel_cd = (bool(mon.channels)
-                              and not states["OPEN"]
-                              and not states["SHARED"]
+                channel_cd = (not states["SHARED"]
                               and any(
                                   e.state == "DIVERGENT"
                                   and e.stream_a.d_plus.crossed(
@@ -1911,14 +1913,16 @@ def _selftest() -> int:  # noqa: C901
           bool(fired5c) and fired5c[-1] == "hoist",
           "SM-11 no-residue condition still binds")
 
-    # --- (5f) TRK3-FILL-1 route "f": channel-grain challenge death
-    # completes the FILL-21 no-SHARED guard. Dead-end shape: one
-    # strongly-divergent channel + one DEAD (both-useless) channel --
-    # the pooled D wealths dilute (band inflated by the heterogeneous
-    # mix, DEAD events pay ~ -band) and never cross, so the pooled
-    # build leaves the fully-certified no-SHARED ledger to decay
-    # retirement; route f closes it as challenge death.
-    def run_deadend(grain: bool, seed: int = 77, starve_b: bool = False):
+    # --- (5f) TRK3-FILL-1 route "f": channel-grain challenge death.
+    # Dead-end shape: one strongly-divergent channel + one DEAD
+    # (both-useless) channel -- the pooled D wealths dilute (band
+    # inflated by the heterogeneous mix, DEAD events pay ~ -band) and
+    # never cross, so the pooled build leaves the no-SHARED ledger to
+    # decay retirement; route f closes it as challenge death (OPEN
+    # remainder permitted -- the distinctness verdict, like the
+    # pooled quorum, does not wait for ledger totality).
+    def run_deadend(grain: bool, seed: int = 77, starve_b: bool = False,
+                    open_ch: bool = False):
         r = np.random.default_rng(seed)
         pp = pool()
         pp.channel_grain_challenge = grain
@@ -1942,6 +1946,13 @@ def _selftest() -> int:  # noqa: C901
                 la, lb = (gauss_ll(x, 0.5, 0.08),
                           gauss_ll(x, 0.5, 0.08))
                 mm.observe(stream, "f:hue", "b%d" % t, la - lb,
+                           la - log_fb, lb - log_fb, encounter_id=t)
+            if open_ch and t % 40 == 0:
+                # rarely-exercised channel: stays OPEN forever.
+                x = float(r.normal(0.3, 0.08))
+                la, lb = (gauss_ll(x, 0.3, 0.08),
+                          gauss_ll(x, 0.3, 0.08))
+                mm.observe("a", "f:tex", "b%d" % t, la - lb,
                            la - log_fb, lb - log_fb, encounter_id=t)
             for e in pp.verdicts(t):
                 if isinstance(e, ChallengeDied):
@@ -1969,6 +1980,12 @@ def _selftest() -> int:  # noqa: C901
           "(died=%s)" % g_died,
           g_died is None,
           "both home directions still required, per channel")
+    p5f_o, m5f_o, o_died = run_deadend(True, open_ch=True)
+    led5fo = p5f_o.closed_ledgers.get(("concept", 31, 32), {})
+    check("5f OPEN remainder does not block the distinctness verdict "
+          "(died=%s, f:tex=%s)" % (o_died, led5fo.get("f:tex")),
+          o_died is not None and led5fo.get("f:tex") == "OPEN",
+          "the verdict needs FILL-20 content, not ledger totality")
 
     # --- (6) SMD 4.4 Phase 1: birth at dusk (TenureBirthMonitor) ---
     class _Bg:
