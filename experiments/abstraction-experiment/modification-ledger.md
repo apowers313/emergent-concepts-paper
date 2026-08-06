@@ -2307,3 +2307,59 @@ reasonable; one entry as ordered)
     ru_monitors_open / ru_refuted_pairs only under the flag so
     pairwise dumps stay byte-identical.
   STATUS: implemented (flag-scoped to --consolidation runnerup)
+
+RU-FILL-2 refit pooled predictive for the prequential three-way
+(AUTHOR-FLAGGED -- RU-VAR-1 corrective route (ii), the R12 named next
+probe; LEAN closeout round, 2026-08-05; flag-scoped to --consolidation
+runnerup, default pairwise build unreachable)
+  MOTIVATION: R11/R12 measured the prequential verdict's pool
+    hypothesis structurally sep-biased -- the forward-log-loss proxies
+    compare the stream owner's SELF-FIT (own predictive conditioning
+    on own past) against the counterpart's cross-fit (conditioning
+    only on its own stream), a per-event asymmetry of 10-50x the
+    ~0.2-0.7 nat pooling price that no retention schedule can close
+    (route (i) decay measured INSUFFICIENT, registry R12). The tex
+    (sec:matching) rules the scoring/argmax/founding forms and the
+    build conforms; nothing in it licenses an asymmetric pooled
+    hypothesis.
+  WHY IT SHOULD WORK: the certified path's pooled hypothesis is a
+    refit over the union of both concepts' records (AMD 2.2/2.3
+    conjugate marginals, merge.ml_record_channel) and carries no
+    self-fit asymmetry: every hypothesis leg conditions on its own
+    past by the chain rule (exact conjugate marginal = the model's
+    own prequential forward score over the same outcomes). Feeding
+    the SAME three-way comparison those marginals removes the bias
+    while keeping the runner-up species' nomination/gating/refutation
+    and the verdict cadence.
+  HOW IT WORKS: learner._ru_pair_verdict now builds its channel
+    marginals by refit over recorded outcomes: recs_a/recs_b =
+    subtree_records of the resolved pair; roster = record_channels
+    (DECISION-17 sibling override basis unchanged); per channel
+    ml_pool = ml_record_channel(recs_a + recs_b) (the certified
+    path's pooled hypothesis EXACTLY), ml_sep = ml_record_channel(
+    recs_a) + ml_record_channel(recs_b). merge.three_way_prequential
+    is otherwise untouched (same price, placement marginal, etas,
+    DECISION-11 tie-break; separate eta registry per RU-FILL-1(f) --
+    its increments are now record-route scale, consistently).
+    SURFACED READING (author-flagged): the order names only the POOL
+    leg ("replacing the sum-of-self-fits"), but a marginal-vs-
+    forward-ll comparison would be unit-incoherent (different event
+    sets, different counts), so SEP is refit on the same recorded
+    outcomes -- the runnerup-monitor-report route (ii) text
+    ("recovers the certified path's pooled hypothesis exactly")
+    already implies a common basis. The monitors' decayed prequential
+    perf records are KEPT as the ripeness gate (contributing
+    directions spanning >= 2 FILL-1 encounters) and the refutation
+    basis (RU-FILL-1(d)-(e) unchanged); pairs with an empty record
+    set on either side defer. No new statistics, no new constants.
+  STATUS: implemented; self-tests all pass (shadow_monitors 32/32,
+    merge 0, kpi 17/17, hierarchy 0, edges 29/29, matching PASS,
+    acquisition PASS). CONFIRMATION RUNS (LEAN closeout bars):
+    runs/rurefit-supplyproven-t2000-s{1,2} -- 2/2 full merges BOTH
+    seeds, DIRECT pool verdicts at t3 (no hoist detour, zero starved,
+    zero cross-kind, K15-clean; the certificate comparator's 2/2
+    record matched for the first time on this path);
+    runs/rurefit-mule-t4000-s1 -- cw/ccw guard bar;
+    runs/rurefit-threetier-t8000-s1 -- waltzer-parent bar; censuses
+    recomputed with tmp/judge-ru-census.py (results recorded in
+    registry.md R13).
