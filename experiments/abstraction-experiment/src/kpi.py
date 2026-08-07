@@ -2893,6 +2893,20 @@ def k17_confusion_matrix(bundle: RunBundle, ctx: dict) -> dict:
         clauses.append(_clause("iii", r["verdict"],
                                "destructive off-diagonal cells: "
                                + r["detail"]))
+    # SCR2-FILL-1 (arm "c") carried caveat: per-channel refutation
+    # marks draw on the SAME distinctness budget as challenge deaths
+    # (they arrive as challenge_died events and are counted above);
+    # the budget is reported in every run per the PREP-2 order.
+    n_marks = sum(1 for e in bundle.events_of("challenge_died")
+                  if e.get("channel_mark"))
+    if n_marks:
+        notes.append(
+            "SCR2-FILL-1 arm-c per-channel refutation marks: {} "
+            "(scored inside (iii) against the distinctness budget "
+            "{:.2f} = pair_nominated x alpha_e; TRK3-FILL-1 caveat "
+            "carried -- the widened grain breached this budget 43 vs "
+            "11.93 on the R13 6k confirmation)".format(
+                n_marks, n_family * ctx.get("alpha_e", ALPHA_E)))
     return _kpi_result("K17", clauses, notes)
 
 

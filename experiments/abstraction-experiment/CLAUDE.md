@@ -160,6 +160,12 @@ reachability).
 
 ## Implementation notes beyond gym's
 
+- Inherits gap 0 from experiments/CLAUDE.md: `Concept.feature_edges` is the
+  matched structure, which the author's 2026-08-07 ruling excludes. This bears
+  directly on the hierarchy results -- with no FeatureGroup layer, appearance
+  variants of one kind had nowhere to go except into separate Concepts, so
+  some of what was asked of abstraction here may belong one level lower.
+  Consider it when reading the 14/14 K7 loss and the merge-refusal findings.
 - The ledger gains a per-parent localized-novelty sub-ledger (`_parents`,
   `p_new_under`, `on_child_created`, `apportion_to_parent` in `graph.py`),
   where a hoist parent takes half of each child's decayed mass.

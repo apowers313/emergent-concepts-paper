@@ -2617,3 +2617,257 @@ content)
     at the channel grain). Route stays gated; author decision
     queued (registry author-queue item 10). Full numbers:
     track3-verdict-transfer-report.md Section 1.3.
+
+SCR-MOD-1 pricing-consistent placement prior in the three-way
+comparison (AUTHOR-FLAGGED -- amends the FILL-6 / AMD DECISION-2
+uniform (1/2, 1/2) structural placement prior; SCREEN-1 PREP-1(a),
+2026-08-07; landed BEFORE any SCREEN-1 arm/lever run as the ordered
+safety prerequisite for the sufficiency levers)
+  MOTIVATION: under the DECISION-2 uniform placement prior, H_part's
+    per-channel contribution relative to H_sep is
+    logsumexp(ml_pool - ml_sep, 0) - log 2: AGREEMENT is rewarded
+    without bound (a truly shared channel's pooling gain grows ~
+    (1/2) log n plus presence-pooling terms) while DISAGREEMENT is
+    capped at a flat log 2 = 0.693 nats per channel however violent
+    the divergence.  At maturity ONE genuinely shared channel
+    therefore pays for arbitrarily many disagreeing channels and
+    founds a parent over a mostly-disagreeing pair -- the
+    final-report 3.5 fabrication engine's scoring face (cross-kind
+    spurious parents 99 vs budget 38.4; depth 5-9 vs true 1+1).
+    With the SCREEN-1 evidence levers about to multiply pair
+    evidence (arm b runner-up feeds; lever "suff" ledger-grain
+    fires), this asymmetry is the single cheapest fabrication
+    route and had to be closed first.
+  WHY IT SHOULD WORK: the correction is derived entirely from the
+    comparison's own declared construction, no tuned constants.
+    Choosing OVERRIDE for a channel is not a free coin flip: per
+    AMD 2.4 the override placement RETAINS one child-unique law
+    that the SHARED placement deduplicates (override channels keep
+    both children's edges; shared channels live once at P).  One
+    retained extra law is one unit of novel structure, and the
+    theory's one structural currency already prices a unit of novel
+    structure at exactly the node price this same comparison
+    charges: price = log(1/p_new) - log(1 + |v|/v0).  So the
+    placement prior odds become (override : shared) = e^-price : 1,
+    normalized (w_shared = 1/(1 + e^-price), w_override =
+    e^-price/(1 + e^-price)).  A disagreeing channel now costs
+    ~price nats -- the price of the structural claim its escape
+    makes -- and the cost SCALES with the number of disagreeing
+    channels: founding over m divergent channels must fund ~(m+1)
+    novelty purchases.  The form remains a proper Bayesian model
+    average (FILL-6's stated virtue); DECISION 2's uniform prior is
+    recovered EXACTLY at price = log 2.  S_sep and S_pool are
+    untouched, so the true-duplicate merge corner and the
+    divergence guard corner are unchanged by construction.
+  HOW IT WORKS: merge._placement_log_weights(price) returns
+    (log w_shared, log w_override); merge.three_way_comparison and
+    merge.three_way_prequential (the RU-VAR-1 mirror, which declares
+    the comparison verbatim) accumulate s_part_ml +=
+    logsumexp(ml_pool + log w_shared, ml_sep + log w_override); the
+    price/eta/DECISION-11 verdict block, the s_adopt = s_part_ml
+    identity, and the AMD 2.4 partition read-off (SHARED iff
+    ml_pool >= ml_sep) are unchanged.  The partition read-off is
+    DELIBERATELY left evidence-only: prior-weighting it would push
+    weakly-evidenced channels toward SHARED (the fabrication
+    direction); flagged as part of the author surface.
+    WORKED EXAMPLE (tmp/scr-mod1-worked-example.py + -out.txt; AMD
+    2.3 worked constants, p_new = 0.05 so price = 2.996, neutral
+    valence; pair sharing f:hue exactly (0.50 = 0.50) and
+    disagreeing violently on f:size (1.0 vs 3.0, 20 sigma), f:hair
+    (0.2 vs 0.8, 6 sigma), f:curl (0.1 vs 0.9, 14 sigma)):
+      FOUNDING GRAIN (n = 1/side): BEFORE s_sep -17.28, s_pool
+      -19.31, s_part -19.69 (verdict sep); AFTER s_part -23.26
+      (verdict sep).  Neither form founds; pool/sep corners
+      identical -- at founding grain the fix is inert.
+      MATURITY (n = 100/side): shared-channel gain +9.74 nats and
+      growing; BEFORE the three divergent channels cost a flat
+      0.69 each, s_part 1137.23 vs s_sep 1133.26 -- H_part WINS
+      (+3.97) and a parent is founded over a pair disagreeing on
+      3 of 4 channels; AFTER each divergent escape costs ~3.04,
+      s_part 1130.82 -- part - sep = -2.44, verdict sep, the
+      fabrication refused.  Genuine-kind shapes keep founding: the
+      merge self-test's SMD 3.2 guard case (2 shared channels, 1
+      divergent behavior channel, n = 10/side) still returns part
+      (s_part 49.9 > s_pool 47.3 > s_sep 44.4), and its per-shared-
+      channel net gain rises from ~+1.8 (old log-2 tax) to ~+2.68
+      (the ~0.05 priced-prior tax).
+  AUTHOR SURFACE (why FLAGGED): DECISION 2 declared the uniform
+    prior explicitly ("a constant DERIVED from the uniform
+    structural prior, not tuned"); this entry replaces that uniform
+    with the pricing-derived placement prior.  Whether the placement
+    prior should read the live ledger price (implemented), stay
+    uniform (DECISION 2 as written), or use a third derivation --
+    and whether the partition read-off should also be prior-weighted
+    -- are author decisions.
+  STATUS: implemented (src/merge.py only); self-tests all pass
+    (merge 0 failures incl. two new SCR-MOD-1 checks: the old prior
+    provably founds the 1-shared/3-divergent n=100 parent, the
+    priced prior refuses it; hierarchy 0; shadow_monitors 36/36;
+    kpi 17/17; edges 29/29; matching/acquisition/prediction/
+    background PASS).  Exercised by the self-tests and the worked-
+    example probe; HONESTY NOTE: in the PREP-1 threetier 4k
+    confirmation runs every record-route merge_test deferred at the
+    pair-evidence floor (222/222 and 240/240), so the amended
+    placement scoring was never reached live there -- a record-
+    comparison-active world (GC/OW, where the 3.5 fabrication was
+    measured) still owes the live before/after.
+
+SCR-FILL-1 pair-monitor evidence admissibility matrix -- SCREEN-1 arms
+(AUTHOR-FLAGGED -- final-report 3.1 NEXT STEPS item (b) made a ruled,
+flag-scoped surface; PREP-1(b) 2026-08-07 confirms arm "b".  --arm
+{a|b|c}; default "a" = the pairwise-commit build, byte-identical: with
+mirror_mode "none" the added branch never executes and no state
+changes)
+  MOTIVATION: Q-2 commit-routing starvation (registry; final-report
+    3.1): matching commits each token to the argmax winner, so a
+    displaced or consistently-losing member of a nominated pair NEVER
+    receives committed observations; its monitor stream stays empty
+    since nomination and the SM-22 starved cap defers forever.  The
+    theory computes BOTH scores on every co-activation (the
+    cross-scoring feed exists); what was missing is a ruling that
+    runner-up observation is admissible monitor evidence.  The SMD
+    describes the pair monitor's streams by attribution, and the
+    sources leave the admissibility of non-committed observations
+    open -- a FILLING, flagged because it is exactly the reading
+    final-report 3.1 queued for the author.
+  WHY IT SHOULD WORK: the co-activation signal (winner and runner-up
+    each outscoring the reserved novelty rung) is the theory's own
+    definition of "this observation seriously implicates both
+    structures"; on such an observation both members' likelihoods are
+    already computed, so the runner-up's side of the pair ledger can
+    be fed the SAME counterfactually-scored event with no new
+    statistics and no new scans.  The starved direction then fills
+    exactly when the world keeps presenting tokens both structures
+    bid on -- which is the situation the pair monitor exists to
+    adjudicate.
+  HOW IT WORKS: three arms, pool-level switch (PairMonitorPool
+    .mirror_mode), everything else untouched (per-channel
+    certificates, guards, certified merge shapes, lifecycle, SM-7
+    alpha accounting, FILL-1 dedup):
+      arm a ("none", DEFAULT): committed-stream-only -- the R14
+        build.
+      arm b ("event", THIS CELL): learner tracks, per committing
+        chain, the token's co-activation set (every scored candidate
+        outscoring the reserved novelty rung -- MatchCommitted's
+        n_above_novelty basis; cleared when the binding is not
+        co-activated).  PairMonitorPool.score_event feeds the SAME
+        deduplicated evidence event to the OTHER member's stream when
+        that member is in the committing token's mirror set
+        (learner._mirror_ids -> score_event(mirror_ids=...)); (d,
+        m_a, m_b) are the canonical a-relative quantities -- only
+        stream attribution changes.  Reading chosen (recorded): the
+        mirror set is the full above-novelty co-activation set, not
+        the top-two runner-up only; since SM-8 nomination stays
+        top-two, this affects only already-open monitors.
+      arm c ("state"): a pair that has co-activated on
+        cold_start_len(alpha_e) DISTINCT FILL-1 encounters (the
+        monitor's own first-bet clock; no new constant) holds a
+        licensed evidence-sharing state; thereafter every event of
+        either member feeds both streams.  Built, UNEXERCISED in
+        PREP-1 (its confirmation belongs to its own cell).
+    Related SCREEN-1 entries: SCR-LOG-1 (the pure-logging
+    co-activation-set fields), SCR-FILL-2 (lever "basis": N-ary
+    nomination), SCR-FILL-3 (lever "suff": ledger-grain fire
+    sufficiency).
+  CONFIRMATION (ordered by the PREP-1 brief; runs/prep1-threetier-
+    t4000-s1-rabcde-arm{a,b}, threetier 4k seed 1, routes abcde, the
+    SCR-MOD-1 build; census runs/prep1-armb-census.py +
+    tmp/prep1-census-out.txt, oracle-checked against truth.jsonl +
+    pair_oracle.json):
+      ARM A (before): 20/20 consolidation fires STARVED, every one
+      with the displaced member's stream at ZERO events since
+      nomination (SM-22's exact condition; fires log wA=0.00).  The
+      exhibit pair that stalled at zero: (6,18) -- waltzer#1's
+      displaced concept 6 vs its successor -- nominated t1376
+      (near_spawn), starved fire t1386 (wA=0.00, wB=7.28), ZERO
+      certificates, deferred to end of run.  Same shape on (2,13)
+      (waltzer#0 lineage): nom t626, starved fire t633, wA=0.00, 0
+      certificates.  0 merges, 0 hoists, 0 parents in 4000 ticks.
+      ARM B (after): 0/45 fires starved.  The same-role exhibit pair
+      (6,17) -- same nomination route and tick (near_spawn t1376) --
+      fires NON-STARVED at t1386 (wA=7.45, wB=7.33) and certifies
+      8/8 exercised channels SHARED with the previously-empty stream
+      carrying nA=19..55 events per channel at certification, ALL of
+      them runner-up (bid) events: concept 6 wins ZERO commits at
+      t >= 1386.  Every SAME-KIND-DIFF-INDIVIDUAL pair now carries
+      two-sided evidence (e.g. the waltzer pair (2,6): certificates
+      6 SHARED / 1 DIVERGENT / 1 DEAD, per-channel stream counts up
+      to a=132/b=126) -- the primary-bar precondition the starved
+      build never reached.
+      CONTAMINATION RISK (watched as ordered; REALIZED once at this
+      grain): a lookalike bidding on the other member's tokens makes
+      the two streams near-photocopies (pair (19,22): nA == nB on
+      every certificate and at closure, 754/754 -- the pair ledger
+      loses per-population information).  Measured cost: ONE
+      cross-kind FULL MERGE at t2104 -- survivor 19 (a pre-existing
+      mongrel: commits stump#1 1132, dome#1 893, dome#0 421,
+      stump#0 792) absorbed 22 (dome#1, 102 commits).  stump/dome
+      share the TRUE stander-family constants (shape, speed) and
+      differ lawfully on hue (0.86 vs 0.96 = 5 sigma), but f:hue --
+      the one discriminating channel -- certified DEAD (the
+      absorber's smeared hue edge beats fallback for neither
+      member), and DEAD is excluded from the all-SHARED merge
+      condition in both directions, so the certified path merged a
+      cross-kind pair.  The correct verdict (hoist with hue
+      override) was available; DEAD-exclusion + stream photocopying
+      + the pre-existing absorber composed into the false merge.
+      Arm a control: 0 merges (and 0 of everything else).  The
+      mule cw/ccw sub-kind guard is NOT exercised by this world;
+      arm b must clear it in its own cell before any wave claim.
+      Also formed (oracle-checked, reported without bar claims):
+      two stander-family hoist parents survive to t4000 (parent 32
+      over dome#1-concept 28 + parent 29 whose committed leaf is
+      stump#0 concept 1) -- a superordinate-family shape over two
+      kinds, but with f:hue wrongly hoisted as shared payload on
+      parent 32, and NO genuine two-individual kind parent formed
+      (the primary bar stays unmet at this grain).
+  AUTHOR SURFACE (why FLAGGED): whether runner-up (bid) observation
+    is admissible pair-monitor evidence is the single highest-
+    leverage ruling of final-report 3.1; the mirror-set grain
+    (above-novelty set vs top-two), the arm-c licensing clock, and
+    the DEAD-exclusion interaction exhibited above are all parts of
+    that surface.
+  STATUS: implemented flag-scoped (src/learner.py, src/shadow_
+    monitors.py, src/harness.py); default arm a byte-path-inert;
+    self-tests all pass (shadow_monitors 36/36, merge 0, hierarchy 0,
+    kpi 17/17, edges 29/29, matching/acquisition/prediction/
+    background PASS); arm b CONFIRMED on the ordered exhibit;
+    contamination cost recorded above for the arm's evaluator.
+
+SCR-LOG-1 co-activation-set logging on MatchCommitted (pure logging)
+  MOTIVATION: SCREEN-1 needs the co-activation participant basis
+    visible in events for censusing and for the SCR-FILL-2 lever.
+  WHY IT SHOULD WORK: reads quantities matching already computed
+    (per-candidate weights vs the reserved novelty rung); no decision
+    surface reads the new fields.
+  HOW IT WORKS: MatchCommitted carries n_above_novelty (size of the
+    above-novelty candidate set) alongside the existing coactivation
+    flag; learner builds the set where the scores already exist.
+  STATUS: implemented; exercised by the PREP-1 runs.
+
+SCR-FILL-2 co-activation participant basis read N-ARY (lever "basis",
+AUTHOR-FLAGGED; --levers basis, default off)
+  MOTIVATION: SM-8's top-two nomination is the |set| == 2 special
+    case of the co-activation event; the N-ary reading nominates
+    every admissible pair inside the above-novelty set.
+  WHY IT SHOULD WORK / HOW IT WORKS: same signal, wider pair basis;
+    learner loops the co-activation set at the existing nomination
+    call site.  UNEXERCISED in PREP-1; its cell owes the
+    confirmation and the alpha-budget watch (SM-7 accounting scales
+    with nominations).
+  STATUS: implemented flag-scoped, default off (byte-path-inert).
+
+SCR-FILL-3 consolidation-fire sufficiency at the per-channel ledger
+grain (lever "suff", AUTHOR-FLAGGED; --levers suff, default off)
+  MOTIVATION: the pooled SM-5 quorum sums heterogeneous channels, so
+    a partially-divergent pair -- exactly the hoist's own signature
+    -- can never cross it (the wave-2/R13 dead-end class).
+  WHY IT SHOULD WORK / HOW IT WORKS: a non-starved monitor whose
+    exercised ledger is FULLY certified (no OPEN channel) is ripe;
+    FILL-21 (as amended) decides the shape from that ledger exactly
+    as today; certification still requires both streams and starved
+    pairs still defer, so no structure is bought from one-sided
+    evidence.  SCR-MOD-1 was ordered landed first as this lever's
+    safety prerequisite.  UNEXERCISED in PREP-1; its cell owes the
+    confirmation.
+  STATUS: implemented flag-scoped, default off (byte-path-inert).

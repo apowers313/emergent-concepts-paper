@@ -747,6 +747,38 @@ class PairMonitorPool:
         # quorum only.
         self.ledger_grain_fire: bool = False
         self.ledger_grain_fires: int = 0
+        # ---- PREP-2 (SCR2-FILL-1/3, AUTHOR-FLAGGED; defaults = the
+        # SCREEN-1 build, byte-identical). ----
+        # ARM "c" as redefined by PREP-2: runner-up monitors as the
+        # single species made PER-CHANNEL EXPRESSIVE -- a fired monitor
+        # marks ONLY the channels responsible (the TRK3-FILL-1
+        # per-channel challenge-death grain, reused: a per-channel
+        # distinctness verdict with the pair left open) instead of
+        # killing the pair; the verdict half stays the RU-FILL-2
+        # refit-pooled-predictive three-way at encounter closes.
+        # Carried caveat (TRK3-FILL-1): the widened grain BREACHED the
+        # K17(iii) distinctness budget on the R13 6k confirmation (43
+        # SAME-OBJECT closures vs 11.93) -- distinctness_budget() is
+        # reported in every run (learner dump + K17 note).
+        self.ru_channel_refutation: bool = False
+        # Pair-grain settled-DIVERGENT channel marks, keyed
+        # self._key(tier, a, b); score_event skips marked channels and
+        # the RU-FILL-2 verdict prices around them (they stay with the
+        # children, exactly as certified-DIVERGENT channels do).
+        self.ru_divergent: dict[tuple[str, int, int], set[str]] = {}
+        self.ru_channel_marks: int = 0
+        # LEVER "suff" as redefined by PREP-2 (SCR2-FILL-3): the fire
+        # is ripe when the certified-SHARED channels pay the node
+        # price on their own (sum over SHARED channels of the
+        # conservative min-stream consolidation wealth >= the tier
+        # ledger's log(1/p_new) - log(1+|v|/v0), via node_price_fn);
+        # unsettled (OPEN) channels no longer block the verdict -- the
+        # shape is decided on the certified subset and OPEN channels
+        # stay with the children (the divergent placement), moved up
+        # later by the existing AMD 7.1 re-hoisting path.
+        self.suff_fire: bool = False
+        self.suff_fires: int = 0
+        self.node_price_fn: Optional[Any] = None
 
     # ------------------------------------------------------------------
     def _key(self, tier: str, a_id: int, b_id: int
@@ -758,6 +790,15 @@ class PairMonitorPool:
         monitors opened x families x alpha_e (families = 2 while the
         early-hoist family stays PENDING)."""
         return self.monitors_opened * 2 * self.alpha_e
+
+    def distinctness_budget(self) -> float:
+        """SCR2-FILL-1 carried caveat surface: the distinctness
+        family's own SM-7 linear bound (monitors opened x alpha_e).
+        Under arm "c" every per-channel refutation mark draws on this
+        budget; the TRK3-FILL-1 record shows the per-channel grain
+        BREACHING its K17(iii) budget (43 vs 11.93), so the budget and
+        the mark count are reported in every run."""
+        return self.monitors_opened * self.alpha_e
 
     def nominate(self, a_id: int, b_id: int, route: str, tier: str,
                  tick: int, pair_seed: float = 0.0,
@@ -881,6 +922,54 @@ class PairMonitorPool:
             d_plus_a=ru.im.W, d_minus_b=0.0, divergent_channels=div))
         self._close_runnerup_pair(ru.tier, pkey[1], pkey[2],
                                   "challenge_dead", tick)
+
+    def _mark_runnerup_channels(self, key: tuple[str, int, int],
+                                ru: RunnerUpMonitor, tick: int) -> None:
+        """ARM "c" (SCR2-FILL-1, AUTHOR-FLAGGED): the per-channel
+        expressive refutation. A fired runner-up monitor marks ONLY
+        the channels responsible -- those whose net prequential record
+        favors the stream owner over the rival (the SAME attribution
+        _refute_runnerup already computes; the TRK3-FILL-1 discipline
+        applied: a distinctness verdict lands at the channel grain,
+        the pair stays OPEN) -- instead of killing the pair.
+
+        Settlement: the marked channels are dropped from BOTH
+        directions' prequential records and score_event stops feeding
+        them (they are settled DIVERGENT for the pair; the RU-FILL-2
+        verdict prices around them and they stay with the children).
+        The FIRED monitor's wealth is spent on that statement: it is
+        replaced by a fresh ruling-#13 e-process (same alpha, fresh
+        frozen masses), and monitors_opened increments -- the SM-7
+        linear alpha accounting stays honest, one budget draw per
+        opened bet. The un-fired direction keeps its wealth (a valid
+        e-process; its future feeds simply skip the marked channels).
+        An unattributable fire (no channel with owner-favoring net
+        record) marks nothing and only resets the spent monitor --
+        instrumented via the empty-channel mark event."""
+        pkey = self._key(ru.tier, ru.stream_id, ru.rival_id)
+        div = sorted(c for c, p in ru.perf.items() if p[2] > p[1])
+        marked = self.ru_divergent.setdefault(pkey, set())
+        new_marks = [c for c in div if c not in marked]
+        marked.update(new_marks)
+        self.ru_channel_marks += len(new_marks)
+        self._events.append(ChallengeDied(
+            tick=tick, tier=ru.tier, a_id=pkey[1], b_id=pkey[2],
+            d_plus_a=ru.im.W, d_minus_b=0.0,
+            divergent_channels=new_marks, channel_mark=True))
+        # Drop settled channels from BOTH directions' records.
+        members = {ru.stream_id, ru.rival_id}
+        for other in self.ru_monitors.values():
+            if (other.tier == ru.tier
+                    and {other.stream_id, other.rival_id} == members):
+                for c in div:
+                    other.perf.pop(c, None)
+        # Fresh e-process for the fired direction only.
+        from .monitors import IdentityMonitor  # lazy sibling (MM-1)
+        masses = (self.ru_masses_fn()
+                  if self.ru_masses_fn is not None else {})
+        ru.im = IdentityMonitor(-1, ru.rival_id, self.alpha_e, None,
+                                masses)
+        self.monitors_opened += 1  # SM-7 linear alpha accounting
 
     def _close_runnerup_pair(self, tier: str, a_id: int, b_id: int,
                              reason: str, tick: int) -> None:
@@ -1031,6 +1120,13 @@ class PairMonitorPool:
                 l_r = l_counterpart_of.get(ru.rival_id)
                 if l_r is None:
                     continue
+                # ARM "c" (SCR2-FILL-1): a refutation-marked channel is
+                # settled DIVERGENT for the pair -- no further feeds.
+                if (self.ru_channel_refutation
+                        and channel in self.ru_divergent.get(
+                            self._key(tier, ru.stream_id,
+                                      ru.rival_id), ())):
+                    continue
                 before = ru.im.n_events
                 ru.im.update((ekey, channel), l_r,
                              {str(committed_id): l_committed})
@@ -1157,6 +1253,29 @@ class PairMonitorPool:
                     and not mon.ledger_states()["OPEN"]):
                 fired = True
                 self.ledger_grain_fires += 1
+            # LEVER "suff" as redefined by PREP-2 (SCR2-FILL-3,
+            # AUTHOR-FLAGGED): the fire is ripe when the certified-
+            # SHARED channels PAY THE NODE PRICE on their own -- the
+            # sum over SHARED-certified channels of the conservative
+            # min-stream consolidation wealth (each >= log(1/alpha_e)
+            # at certification; the same min-of-four instrument the
+            # pooled quorum reads) against the tier ledger's own node
+            # price log(1/p_new) - log(1+|v|/v0) (node_price_fn,
+            # learner-wired). Unsettled channels no longer gate
+            # ripeness; starved monitors still defer (REM-2), and
+            # certification still requires both streams, so no
+            # structure is bought from one-sided evidence.
+            if (self.suff_fire and not fired and starved is None
+                    and self.node_price_fn is not None):
+                shared_e = [e for e in mon.channels.values()
+                            if e.state == "SHARED"]
+                if shared_e:
+                    paid = sum(min(e.stream_a.min_of_four(),
+                                   e.stream_b.min_of_four())
+                               for e in shared_e)
+                    if paid >= self.node_price_fn(mon.tier):
+                        fired = True
+                        self.suff_fires += 1
             if fired:
                 self._consolidation_fire(key, mon, tick,
                                          starved is not None)
@@ -1170,7 +1289,12 @@ class PairMonitorPool:
                 if ru is None or ru.state != "LIVE":
                     continue
                 if ru.im.fired(0.0, 1.0):
-                    self._refute_runnerup(k, ru, tick)
+                    if self.ru_channel_refutation:
+                        # ARM "c" (SCR2-FILL-1): mark the responsible
+                        # channels only; the pair stays open.
+                        self._mark_runnerup_channels(k, ru, tick)
+                    else:
+                        self._refute_runnerup(k, ru, tick)
         out = self._events
         self._events = []
         return out
@@ -1224,15 +1348,27 @@ class PairMonitorPool:
         if starved:
             self._arm_deferred(mon, tick, starved=True)
             return
-        if states["OPEN"] or not exercised:
+        # SCR2-FILL-3 (lever "suff", AUTHOR-FLAGGED): unsettled (OPEN)
+        # channels no longer block the verdict WHEN shared payload is
+        # certified -- the shape is decided on the certified subset;
+        # OPEN channels remain exercised support, land in the
+        # override set (exercised - shared, exactly the divergent
+        # placement: they stay with the children), and the existing
+        # AMD 7.1 re-hoisting path moves them up if they later
+        # certify shared. Default (suff off) = REM-1 verbatim: any
+        # OPEN remainder ARMs and defers.
+        if states["OPEN"] and not (self.suff_fire and shared):
+            self._arm_deferred(mon, tick, starved=False)
+            return
+        if not exercised:
             self._arm_deferred(mon, tick, starved=False)
             return
         if not shared:
             self._arm_deferred(mon, tick, starved=False)
             return
         no_residue = not self._channels_outside(mon, exercised)
-        shape = ("full_merge" if not divergent and no_residue
-                 else "hoist")
+        shape = ("full_merge" if not divergent and not states["OPEN"]
+                 and no_residue else "hoist")
         cert = ConsolidationCertificate(
             pair=(mon.a_id, mon.b_id), tier=mon.tier, shape=shape,
             terminal_channel_bands={
@@ -1504,6 +1640,20 @@ class PairMonitorPool:
                     n_events_a=ru.events, n_events_b=0))
             else:
                 self.ru_monitors[nkey] = ru
+        # SCR2-FILL-1: the pair-grain channel-mark ledger follows
+        # aliases (SM-14 discipline; sets union on collision). A move
+        # that collapses the pair onto itself drops the entry with the
+        # dead pair.
+        if self.ru_channel_refutation:
+            for dkey in list(self.ru_divergent):
+                if dkey[0] != tier or old_id not in (dkey[1], dkey[2]):
+                    continue
+                marks = self.ru_divergent.pop(dkey)
+                if new_id is None or new_id in (dkey[1], dkey[2]):
+                    continue  # pair collapsed: entry dies with it
+                other = dkey[2] if dkey[1] == old_id else dkey[1]
+                nkey2 = self._key(tier, other, new_id)
+                self.ru_divergent.setdefault(nkey2, set()).update(marks)
         for ckey in list(self.consolidation_certificates):
             if ckey == (tier, old_id) and new_id is not None:
                 self.consolidation_certificates[(tier, new_id)] = (
@@ -2181,6 +2331,118 @@ def _selftest() -> int:  # noqa: C901
                           committed_view=None, ledger_masses={})
     check("identity monitor default path unchanged (no certificate)",
           im3.banded_wealth is None, "twin-proof safety")
+
+    # --- (11) SCR2-FILL-1 arm "c": per-channel expressive refutation.
+    # A fired runner-up monitor marks ONLY the responsible channels
+    # (owner-favoring net prequential record) and the pair stays open;
+    # the fired direction's e-process is respent (monitors_opened
+    # accounting); the marked channel stops feeding.
+    p11 = pool()
+    p11.runnerup_mode = True
+    p11.ru_channel_refutation = True
+    p11.nominate(41, 42, "coactivation", "concept", 0)
+    opened_before = p11.monitors_opened
+    ru11 = p11.ru_monitors[("concept", 41, 42)]
+    ru11b = p11.ru_monitors[("concept", 42, 41)]
+    ru11.perf["f:bad"] = [5.0, -10.0, 5.0]   # owner beats rival
+    ru11.perf["f:ok"] = [5.0, 3.0, 1.0]      # rival adequate
+    ru11b.perf["f:bad"] = [4.0, -8.0, 4.0]
+    ru11.im.W = 10.0                          # above the 6.91 boundary
+    evs11 = p11.verdicts(5)
+    marks11 = [e for e in evs11 if isinstance(e, ChallengeDied)]
+    check("SCR2 arm c: fired monitor marks only the responsible "
+          "channel (marks=%s)" % (sorted(
+              p11.ru_divergent.get(("concept", 41, 42), set()))),
+          p11.ru_divergent.get(("concept", 41, 42)) == {"f:bad"}
+          and len(marks11) == 1
+          and marks11[0].channel_mark is True
+          and marks11[0].divergent_channels == ["f:bad"], "")
+    check("SCR2 arm c: the pair is NOT killed (both directions live, "
+          "no closure, no ru_refuted entry)",
+          ("concept", 41, 42) in p11.ru_monitors
+          and ("concept", 42, 41) in p11.ru_monitors
+          and ru11.state == "LIVE" and ru11b.state == "LIVE"
+          and not any(isinstance(e, PairMonitorClosed) for e in evs11)
+          and ("concept", 41, 42) not in p11.ru_refuted, "")
+    check("SCR2 arm c: settlement -- marked perf dropped BOTH "
+          "directions, unmarked kept; fired e-process respent "
+          "(opened %d -> %d, W reset)"
+          % (opened_before, p11.monitors_opened),
+          "f:bad" not in ru11.perf and "f:bad" not in ru11b.perf
+          and "f:ok" in ru11.perf
+          and p11.monitors_opened == opened_before + 1
+          and ru11.im.W == 0.0, "")
+    ev_before = ru11.events
+    p11.score_event(41, "f:bad", "b0", -0.1, {42: -0.2}, log_fb,
+                    encounter_id=9, tick=6, tier="concept")
+    p11.score_event(41, "f:ok", "b0", -0.1, {42: -0.2}, log_fb,
+                    encounter_id=9, tick=6, tier="concept")
+    check("SCR2 arm c: marked channel no longer feeds; unmarked does",
+          "f:bad" not in ru11.perf and ru11.events == ev_before + 1
+          and ru11.perf.get("f:ok", [0])[0] >= 5.0, "")
+    check("SCR2 arm c: distinctness budget reported (marks=%d, "
+          "budget=%.4f)" % (p11.ru_channel_marks,
+                            p11.distinctness_budget()),
+          p11.ru_channel_marks == 1
+          and abs(p11.distinctness_budget()
+                  - p11.monitors_opened * ALPHA_E) < 1e-15, "")
+
+    # --- (12) SCR2-FILL-3 lever "suff": certified subset + node price.
+    def suff_pool(on: bool, price: float):
+        p = pool()
+        p.suff_fire = on
+        p.node_price_fn = (lambda tier: price) if on else None
+        m = p.nominate(51, 52, "coactivation", "concept", 0)
+        m.events_a = m.events_b = 5  # two-sided (not starved)
+        e_sh = ChannelLedgerEntry(channel="f:sh")
+        e_sh.state = "SHARED"
+        for sw in (e_sh.stream_a, e_sh.stream_b):
+            for w in (sw.w_plus, sw.w_minus, sw.w_0a, sw.w_0b):
+                w.log_wealth = 8.0
+        m.channels["f:sh"] = e_sh
+        m.channels["f:open"] = ChannelLedgerEntry(channel="f:open")
+        return p, m
+
+    p12off, m12off = suff_pool(False, 0.0)
+    evs12off = p12off.verdicts(7)
+    check("SCR2 suff OFF: certified-SHARED + OPEN remainder, pooled "
+          "quorum uncrossed -> no fire (REM-1 verbatim)",
+          not any(isinstance(e, ConsolidationFired) for e in evs12off)
+          and m12off.state == "LIVE", "")
+    p12, m12 = suff_pool(True, 0.5)
+    evs12 = p12.verdicts(8)
+    fired12 = [e for e in evs12 if isinstance(e, ConsolidationFired)]
+    cert12 = p12.consolidation_certificates.get(("concept", 51))
+    check("SCR2 suff ON: shared pays the price -> fires and decides "
+          "on the certified subset (shape=%s)"
+          % (fired12[0].shape if fired12 else None),
+          len(fired12) == 1 and fired12[0].shape == "hoist"
+          and p12.pending_executions
+          and p12.pending_executions[-1][1] == "hoist"
+          and cert12 is not None and cert12.shared == ["f:sh"]
+          and "f:open" in cert12.exercised_support
+          and "f:open" not in cert12.shared, "")
+    check("SCR2 suff ON: unsettled channel takes the divergent "
+          "placement (override = exercised - shared keeps f:open "
+          "with the children)",
+          cert12 is not None
+          and sorted(set(cert12.exercised_support)
+                     - set(cert12.shared)) == ["f:open"], "")
+    p12hi, m12hi = suff_pool(True, 1.0e9)
+    evs12hi = p12hi.verdicts(9)
+    check("SCR2 suff ON: shared that cannot pay the node price "
+          "defers (no fire at price 1e9)",
+          not any(isinstance(e, ConsolidationFired) for e in evs12hi)
+          and m12hi.state == "LIVE", "")
+    p12st, m12st = suff_pool(True, 0.5)
+    m12st.events_b = 0  # one-sided since nomination
+    evs12st = p12st.verdicts(10)
+    f12st = [e for e in evs12st if isinstance(e, ConsolidationFired)]
+    check("SCR2 suff ON: starved monitor still defers (REM-2 "
+          "unchanged; shape=%s)"
+          % (f12st[0].shape if f12st else None),
+          (not f12st or (f12st[0].shape == "deferred"
+                         and f12st[0].starved)), "")
 
     # ---- report ----
     n_bad = 0

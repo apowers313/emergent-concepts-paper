@@ -1420,7 +1420,23 @@ class LearnerConfig:
     #         on the committing token (both beat the reserved novelty
     #         rung). Per-event admissibility; the cross-score already
     #         exists (SM-6 read-only cross-scoring).
-    #   "c" = sustained-co-activation sharing state (candidate 2): the
+    #   "c" = PREP-2 REDEFINITION (ledger SCR2-FILL-1, AUTHOR-FLAGGED;
+    #         supersedes the SCREEN-1 "c", preserved below as
+    #         "cstate"): runner-up monitors as the SINGLE species on
+    #         the concept peer tier (RU-VAR-1 scope: dissolution and
+    #         the context tier keep the pairwise species), made
+    #         PER-CHANNEL EXPRESSIVE -- a refutation (fired monitor)
+    #         marks ONLY the channels responsible (the TRK3-FILL-1
+    #         per-channel challenge-death grain, reused) instead of
+    #         killing the pair; the verdict comes from the RU-FILL-2
+    #         refit-pooled-predictive three-way comparison over the
+    #         monitors' records. Carries the TRK3-FILL-1 caveat: the
+    #         widened grain breached the K17(iii) distinctness budget
+    #         (43 vs 11.93 on the R13 6k confirmation); the budget is
+    #         reported in every run (ontology dump + K17 note).
+    #   "cstate" = the SCREEN-1 "c" reading (sustained-co-activation
+    #         sharing state), RENAMED and preserved verbatim so the
+    #         completed screen1-tt-c-* cells stay reproducible: the
     #         mirrored feed is licensed only after the pair has been
     #         co-activated on >= cold_start_len(alpha_e) DISTINCT
     #         FILL-1 encounters, and then applies to every evidence
@@ -1442,6 +1458,29 @@ class LearnerConfig:
     #     fires still defer, and a certificate still requires BOTH
     #     streams, so no structure is bought from one-sided evidence.
     levers: str = ""
+    # PREP-2 levers (separate flags; the SCREEN-1 `levers` string above
+    # is preserved verbatim for reproducibility of the screen1-* cells).
+    #   lever_basis (--lever-basis on; ledger SCR2-FILL-2,
+    #     AUTHOR-FLAGGED): the CONCEPT-TIER comparison's evidence basis
+    #     widened to relational participation ("r:<type>" presence +
+    #     value chain) and context participation ("k:<ctx>" presence),
+    #     bringing it to parity with the context tier (which already
+    #     compares relation presences/values and count rungs) -- a
+    #     fidelity repair toward the tex ("the concept instances ...
+    #     also contribute their known relationships and previous
+    #     behaviors"). Captured at commit onto the instance record;
+    #     read by record_channels/ml_record_channel.
+    lever_basis: bool = False
+    #   lever_suff (--lever-suff on; ledger SCR2-FILL-3,
+    #     AUTHOR-FLAGGED): the consolidation fire decides the shape on
+    #     the CERTIFIED SUBSET when the certified-SHARED channels pay
+    #     the node price (log(1/p_new) - log(1+|v|/v0), the tier
+    #     ledger's own price) on their own; unsettled (OPEN) channels
+    #     stay with the children (the same placement as divergent
+    #     ones) and are moved up by the existing AMD 7.1 re-hoisting
+    #     path if they later certify shared. Starved monitors still
+    #     defer (REM-2 unchanged).
+    lever_suff: bool = False
 
 
 @dataclass
@@ -2258,6 +2297,12 @@ class AdoptionEvent(EventRecord):
     s_adopt: float = 0.0
     s_sep: float = 0.0
     evidence_n: Optional[int] = None   # W10 action provenance (REM6-FILL-2)
+    # SCR2-LOG-1 (pure logging, additive; author's instrumentation
+    # note): the parent's live-child count AFTER this adoption, and
+    # whether the adoption made it a >= 3-member parent. No decision
+    # surface reads these.
+    parent_children_after: Optional[int] = None
+    gained_third_member: Optional[bool] = None
 
 
 @dataclass
@@ -2395,6 +2440,11 @@ class ChallengeDied(EventRecord):
     d_plus_a: float = 0.0
     d_minus_b: float = 0.0
     divergent_channels: list[str] = field(default_factory=list)
+    # SCR2-FILL-1 (arm "c", additive): True = a PER-CHANNEL refutation
+    # mark from a fired runner-up monitor -- the pair is NOT closed;
+    # only divergent_channels are settled DIVERGENT. None/absent = a
+    # pair-closing challenge death (every pre-PREP-2 line).
+    channel_mark: Optional[bool] = None
 
 
 @dataclass
@@ -2437,12 +2487,27 @@ class ContextBirthByMonitor(EventRecord):
     via_rollup: bool = False  # SM-17 cross-tenure accumulation
 
 
+@dataclass
+class CoactSetLogged(EventRecord):
+    """SCR2-LOG-1 (pure logging, every cell; author's instrumentation
+    note): a co-activation SET of size >= 3 -- three or more concepts
+    contended on one token (every scored candidate outscoring the
+    reserved novelty rung, the same set the SCREEN-1 "basis" lever
+    consumes; the committed rung included). No decision surface reads
+    this event."""
+
+    ev: ClassVar[str] = "coact_set"
+    token_idx: int = 0
+    committed_id: int = 0
+    member_ids: list[int] = field(default_factory=list)
+
+
 ABSTRACTION_EVENT_TYPES: tuple[type, ...] = (
     HoistEvent, DevolveEvent, ChannelHoisted, AdoptionEvent,
     EvictionEvent, DissolutionEvent, OverrideBorn, OverrideRetired,
     FreshChildBorn, PairNominated, PairChannelCertified,
     ConsolidationFired, ChallengeDied, PairMonitorClosed,
-    ContextBirthByMonitor,
+    ContextBirthByMonitor, CoactSetLogged,
 )
 
 ALL_EVENT_TYPES = ALL_EVENT_TYPES + ABSTRACTION_EVENT_TYPES

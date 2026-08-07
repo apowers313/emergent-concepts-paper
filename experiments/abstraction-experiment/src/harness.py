@@ -531,9 +531,10 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "FILL-24's flat reserved reference. "
                              "Default off = the R8/R9 build, "
                              "byte-identical.")
-    parser.add_argument("--arm", default="a", choices=["a", "b", "c"],
-                        help="SCREEN-1 attribution matrix (final-report "
-                             "3.1 NEXT STEPS; ledger SCR-FILL-1, "
+    parser.add_argument("--arm", default="a",
+                        choices=["a", "b", "c", "cstate"],
+                        help="attribution matrix arm (SCREEN-1 ledger "
+                             "SCR-FILL-1; PREP-2 ledger SCR2-FILL-1, "
                              "AUTHOR-FLAGGED): what evidence a pair "
                              "monitor may consume. 'a' = pairwise-"
                              "commit (default; byte-identical current "
@@ -543,11 +544,23 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "event also feeds the other member's "
                              "stream when that member was a "
                              "co-activated runner-up on the committing "
-                             "token); 'c' = sustained-co-activation "
-                             "sharing state (the mirrored feed is "
-                             "licensed after cold_start_len(alpha_e) "
-                             "distinct co-activation encounters and "
-                             "then applies to every event).")
+                             "token); 'c' = PREP-2 REDEFINITION "
+                             "(SCR2-FILL-1): runner-up monitors as the "
+                             "single species on the concept peer tier, "
+                             "made per-channel expressive -- a "
+                             "refutation marks ONLY the responsible "
+                             "channels (the TRK3-FILL-1 grain, reused) "
+                             "instead of killing the pair, and the "
+                             "verdict is the RU-FILL-2 refit-pooled-"
+                             "predictive three-way over the monitors' "
+                             "records; carries the TRK3-FILL-1 "
+                             "distinctness-budget caveat, reported in "
+                             "every run; 'cstate' = the SCREEN-1 'c' "
+                             "reading preserved verbatim (sustained-"
+                             "co-activation sharing state licensed "
+                             "after cold_start_len(alpha_e) distinct "
+                             "encounters) so the completed "
+                             "screen1-tt-c-* cells stay reproducible.")
     parser.add_argument("--levers", default="",
                         choices=["", "basis", "suff", "basis+suff"],
                         help="SCREEN-1 levers (ledger SCR-FILL-2/3, "
@@ -562,6 +575,36 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "monitor with a FULLY certified ledger "
                              "is ripe) instead of the pooled SM-5 "
                              "quorum. Default '' = neither.")
+    parser.add_argument("--lever-basis", default="off",
+                        choices=["on", "off"],
+                        help="PREP-2 lever (ledger SCR2-FILL-2, "
+                             "AUTHOR-FLAGGED): widen the CONCEPT-TIER "
+                             "comparison's evidence basis to "
+                             "relational participation (r:<type> "
+                             "presence + value chain) and context "
+                             "participation (k:<ctx> presence), "
+                             "parity with the context tier -- the "
+                             "fidelity repair toward the tex ('the "
+                             "concept instances ... also contribute "
+                             "their known relationships and previous "
+                             "behaviors'). Captured at commit; read "
+                             "by the record comparisons (three-way "
+                             "and the RU-FILL-2 refit verdict). "
+                             "Default off = byte-identical.")
+    parser.add_argument("--lever-suff", default="off",
+                        choices=["on", "off"],
+                        help="PREP-2 lever (ledger SCR2-FILL-3, "
+                             "AUTHOR-FLAGGED): decide the "
+                             "consolidation shape on the CERTIFIED "
+                             "SUBSET when the certified-SHARED "
+                             "channels pay the node price "
+                             "(log(1/p_new) - log(1+|v|/v0)) on "
+                             "their own; unsettled channels stay "
+                             "with the children (the divergent "
+                             "placement) and re-hoist later via the "
+                             "existing AMD 7.1 path; starved "
+                             "monitors still defer (REM-2). Default "
+                             "off = byte-identical.")
     parser.add_argument("--max-wall-seconds", type=float, default=None,
                         help="in-harness wall-clock cap (REM-5(c), "
                              "wave-1 CV-4): the run loop checks elapsed "
@@ -599,7 +642,9 @@ def main(argv: Optional[list[str]] = None) -> str:
                            routes=args.routes,
                            consolidation=args.consolidation,
                            context_floor=args.context_floor,
-                           arm=args.arm, levers=args.levers))
+                           arm=args.arm, levers=args.levers,
+                           lever_basis=(args.lever_basis == "on"),
+                           lever_suff=(args.lever_suff == "on")))
     gym = build_gym(args.gym, args.ticks)
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),

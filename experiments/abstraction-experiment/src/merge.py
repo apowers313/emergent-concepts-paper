@@ -1626,6 +1626,41 @@ def ml_record_channel(records: list, channel: str, background: Background,
             except KeyError:
                 pass
             return total
+        # SCR2-FILL-2 (lever "basis", AUTHOR-FLAGGED): the widened
+        # concept-tier evidence basis -- relational participation
+        # ("r:<type>": presence beta-binomial + the exact value chain
+        # at the relation type's declared scale, the f: form) and
+        # context participation ("k:<ctx>": presence only, the rung
+        # form). Data live as capture-time attributes on the instance
+        # record (populated ONLY under the lever; absent attributes
+        # price as absent -- the conservative undercount for legacy or
+        # materialized records, ledgered). Off-lever record sets carry
+        # no r:/k: channels, so this branch is unreachable there.
+        if channel.startswith("r:"):
+            rtype = channel[2:]
+            k = 0
+            values: list[float] = []
+            for r in recs:
+                vals = (getattr(r, "_rel_values", None) or {}).get(
+                    rtype, [])
+                if vals:
+                    k += 1
+                    values.extend(vals)
+            total = _log_beta_binomial(k, n)
+            try:
+                total += _value_chain(values, background.sigma_f(rtype),
+                                      background.log_p0(rtype))
+            except KeyError:
+                pass
+            return total
+        if channel.startswith("k:"):
+            try:
+                kid = int(channel[2:])
+            except ValueError:
+                return 0.0
+            k = sum(1 for r in recs
+                    if getattr(r, "_ctx_part", None) == kid)
+            return _log_beta_binomial(k, n)
         return 0.0
     # ---- context tier: records are TenureRecords (AMD 10.2, R4 grain)
     recs = sorted(records, key=lambda r: (r.start_tick, r.context_id))
@@ -1700,6 +1735,36 @@ def _background_ml_channel(records: list, channel: str,
         except KeyError:
             return 0.0
         return k * math.log(q) + (n - k) * math.log(1.0 - q) + k * lp0
+    if tier == "concept" and channel.startswith("r:"):
+        # SCR2-FILL-2 (lever "basis"): the AMD 6 background law for a
+        # relational-participation channel -- presences at the relation
+        # type's background rate, values at its base measure (exactly
+        # the f: form).
+        rtype = channel[2:]
+        k = 0
+        n_vals = 0
+        for r in records:
+            vals = (getattr(r, "_rel_values", None) or {}).get(rtype, [])
+            if vals:
+                k += 1
+                n_vals += len(vals)
+        try:
+            q = background.q_f(rtype)
+            lp0 = background.log_p0(rtype)
+        except KeyError:
+            return 0.0
+        return (k * math.log(q) + (n - k) * math.log(1.0 - q)
+                + n_vals * lp0)
+    if tier == "concept" and channel.startswith("k:"):
+        # Context participation carries no background presence rate;
+        # the fam-None convention below (0.5 either way) applies.
+        try:
+            kid = int(channel[2:])
+        except ValueError:
+            return 0.0
+        k = sum(1 for r in records
+                if getattr(r, "_ctx_part", None) == kid)
+        return k * math.log(0.5) + (n - k) * math.log(0.5)
     # Context tier: base measure per value, q from the relation type.
     fam = _ctx_value_family(channel)
     k = 0
@@ -1733,6 +1798,18 @@ def record_channels(recs_a: list, recs_b: list,
                     chans.add("f:" + t)
             for t in r.transform_outcomes:
                 chans.add("t:" + t)
+            # SCR2-FILL-2 (lever "basis"): relational participation and
+            # context participation channels, enumerated from the
+            # capture-time attributes (absent off-lever -- the default
+            # roster is byte-identical).
+            rv = getattr(r, "_rel_values", None)
+            if rv:
+                for t, vals in rv.items():
+                    if vals:
+                        chans.add("r:" + t)
+            kid = getattr(r, "_ctx_part", None)
+            if kid is not None:
+                chans.add("k:%d" % kid)
     else:
         for r in list(recs_a) + list(recs_b):
             chans |= set(r.presences) | set(r.values)
@@ -2313,6 +2390,14 @@ def apply_hoist(result: ThreeWayResult, ontology: Ontology,
         pooled_recs.sort(key=lambda r: (r.start_tick, r.context_id))
 
     for chan in result.shared:
+        if tier == "concept" and (chan.startswith("r:")
+                                  or chan.startswith("k:")):
+            # SCR2-FILL-2 (lever "basis"): relational/context
+            # participation channels are EVIDENCE-ONLY at the concept
+            # tier -- no committed structure exists to move (relation
+            # aggregation lives on the context tier); the records that
+            # carry them ride with the children as always.
+            continue
         if tier == "concept" and chan.startswith("f:"):
             ftype = chan[2:]
             k, n, values = _channel_presence_values(pooled_recs, ftype)
@@ -3738,6 +3823,49 @@ def _selftest() -> int:
     check("adoption dominates H_part (S_adopt = S_part + price)",
           res9.s_adopt is not None
           and abs(res9.s_adopt - (res9.s_part + res9.price)) < 1e-9)
+
+    # ---- 10. SCR2-FILL-2 (lever "basis"): widened concept basis ----
+    plain_a = [rec(1, 1, {"hue": 0.2}), rec(2, 1, {"hue": 0.21})]
+    plain_b = [rec(3, 2, {"hue": 0.2})]
+    check("SCR2 basis: off-lever roster carries no r:/k: channels",
+          record_channels(plain_a, plain_b) == ["f:hue"])
+    wide_a = [rec(1, 1, {"hue": 0.2}), rec(2, 1, {"hue": 0.21})]
+    wide_b = [rec(3, 2, {"hue": 0.2})]
+    wide_a[0]._rel_values = {"hair": [0.5]}     # capture-time attrs
+    wide_a[0]._ctx_part = 7
+    wide_b[0]._rel_values = {"hair": [0.52, 0.48]}
+    wide_b[0]._ctx_part = 7
+    roster10 = record_channels(wide_a, wide_b)
+    check("SCR2 basis: lever-captured records add r:/k: to the roster",
+          roster10 == ["f:hue", "k:7", "r:hair"])
+    ml_r = ml_record_channel(wide_a + wide_b, "r:hair", bg)
+    ml_k = ml_record_channel(wide_a + wide_b, "k:7", bg)
+    check("SCR2 basis: r: channel prices presence + value chain "
+          "(finite, ml=%.3f)" % ml_r,
+          math.isfinite(ml_r) and ml_r != 0.0)
+    check("SCR2 basis: k: channel prices presence only "
+          "(beta-binomial, ml=%.3f)" % ml_k,
+          abs(ml_k - (_log_beta_binomial(2, 3))) < 1e-12)
+    bml_r = _background_ml_channel(wide_a + wide_b, "r:hair", bg)
+    check("SCR2 basis: background law finite for r: (%.3f)" % bml_r,
+          math.isfinite(bml_r))
+    # The hoist executor skips evidence-only channels (no committed
+    # structure to move) without touching the rest of the payload.
+    ont10 = fresh_ontology()
+    c10a = concept_with(ont10, wide_a, {"hue": [0.2, 0.21]})
+    c10b = concept_with(ont10, wide_b, {"hue": [0.2]})
+    res10 = ThreeWayResult(a_id=c10a.concept_id, b_id=c10b.concept_id,
+                           tier="concept",
+                           shared=["f:hue", "r:hair", "k:7"],
+                           override=[], verdict="part", executed=True)
+    ev10 = apply_hoist(res10, ont10, bg, RealJournal(), 400)
+    parent10 = ont10.concepts[ev10.parent_id]
+    check("SCR2 basis: hoist lifts committed structure and skips the "
+          "evidence-only r:/k: channels",
+          "hue" in parent10.feature_edges
+          and "hue" not in c10a.feature_edges
+          and all(not k.startswith(("r:", "k:"))
+                  for k in parent10.feature_edges))
 
     print("merge.py abstraction-core self-test: %d failure(s)" % failures)
     return failures

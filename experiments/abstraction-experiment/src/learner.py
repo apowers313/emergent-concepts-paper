@@ -39,6 +39,7 @@ from typing import Any, Callable, Optional
 
 from .interfaces import (
     Bifurcation,
+    CoactSetLogged,
     ConsolidationFired,
     ContextAcquired,
     ContextBirthByMonitor,
@@ -177,10 +178,28 @@ class Learner:
         # byte-identical); levers = "basis" (N-ary co-activation
         # participant basis) and "suff" (per-channel ledger-grain fire
         # sufficiency), combinable.
+        # PREP-2 (SCR2-FILL-1): arm "c" is REDEFINED -- runner-up
+        # monitors as the single species, per-channel expressive
+        # refutation, RU-FILL-2 refit verdict; the SCREEN-1 "c"
+        # (sharing-state license) is preserved as "cstate" so the
+        # completed screen1-tt-c-* cells stay reproducible.
         self.arm: str = getattr(config, "arm", "a") or "a"
         self.levers: set[str] = {s for s in
                                  (getattr(config, "levers", "") or ""
                                   ).split("+") if s}
+        # PREP-2 levers (SCR2-FILL-2/3, AUTHOR-FLAGGED; separate flags,
+        # both default off = byte-identical): lever_basis widens the
+        # concept-tier record basis (relational + context
+        # participation, captured at commit); lever_suff makes the
+        # consolidation fire decide on the certified subset when the
+        # certified-SHARED channels pay the node price.
+        self.lever_basis: bool = bool(getattr(config, "lever_basis",
+                                              False))
+        self.lever_suff: bool = bool(getattr(config, "lever_suff",
+                                             False))
+        # Last step() valence (the node-price temper term for the
+        # SCR2-FILL-3 ripeness route; read only under lever_suff).
+        self._last_valence: float = 0.0
         # Per-chain admissible mirror set for arm "b" (the token's
         # co-activation set, refreshed at every commit).
         self._mirror_ids: dict[int, set[int]] = {}
@@ -294,10 +313,29 @@ class Learner:
                 # SCREEN-1 arms/levers (pool-level switches).
                 if self.arm == "b":
                     self.pair_pool.mirror_mode = "event"
-                elif self.arm == "c":
+                elif self.arm == "cstate":
+                    # The SCREEN-1 "c" reading, renamed (SCR2-FILL-1).
                     self.pair_pool.mirror_mode = "state"
+                elif self.arm == "c":
+                    # PREP-2 ARM C (SCR2-FILL-1, AUTHOR-FLAGGED):
+                    # runner-up monitors as the SINGLE species on the
+                    # concept peer tier (RU-VAR-1 plumbing reused; the
+                    # RU-FILL-2 refit-pooled-predictive three-way is
+                    # the verdict), made per-channel expressive: a
+                    # refutation marks only the responsible channels
+                    # (the TRK3-FILL-1 grain) instead of killing the
+                    # pair. Carries the TRK3-FILL-1 distinctness-
+                    # budget caveat; budget reported every run
+                    # (dump_ontology + K17 note).
+                    self.pair_pool.runnerup_mode = True
+                    self.pair_pool.ru_masses_fn = self._ledger_masses
+                    self.pair_pool.ru_channel_refutation = True
                 if "suff" in self.levers:
                     self.pair_pool.ledger_grain_fire = True
+                # PREP-2 levers (pool-level switches; SCR2-FILL-3).
+                if self.lever_suff:
+                    self.pair_pool.suff_fire = True
+                    self.pair_pool.node_price_fn = self._node_price
                 self._TenureBirthMonitor = TenureBirthMonitor
                 self._ShadowContext = ShadowContext
                 self.tenure_rollup = TenureRollup()
@@ -365,6 +403,9 @@ class Learner:
         out = TickOutput()
         events: list[EventRecord] = out.events
         valence = scene.valence
+        # SCR2-FILL-3: the node-price temper term for the suff-lever
+        # ripeness route (read only by _node_price under lever_suff).
+        self._last_valence = valence
 
         # -- step 1: background sculpt per bound token (spec 2.1; never
         # journaled -- global statistics, not generality sculpts).
@@ -493,6 +534,15 @@ class Learner:
                      and it.weight > nov_w})
                 if coact and interp.weight > nov_w and cid not in coact_set:
                     coact_set.append(cid)  # committed track rung
+                # SCR2-LOG-1 (pure logging, every cell; author's
+                # instrumentation note): co-activation SETS of size
+                # >= 3 -- three or more concepts contending on one
+                # token. No decision surface reads this event.
+                if len(coact_set) >= 3:
+                    events.append(CoactSetLogged(
+                        tick=t, token_idx=v.token_idx,
+                        committed_id=cid,
+                        member_ids=sorted(coact_set)))
                 events.append(MatchCommitted(
                     tick=t, token_idx=v.token_idx, chain_id=tr.chain_id,
                     concept_id=cid, score=interp.weight,
@@ -526,7 +576,10 @@ class Learner:
                     if self.arm == "b":
                         self._mirror_ids[tr.chain_id] = {
                             x for x in coact_set if x != cid}
-                    elif self.arm == "c" and self.pair_pool is not None:
+                    elif (self.arm == "cstate"
+                          and self.pair_pool is not None):
+                        # The SCREEN-1 "c" reading (SCR2-FILL-1
+                        # rename): sharing-state license advance.
                         enc = self._enc_id(tr)
                         if "basis" in self.levers:
                             partners = [x for x in coact_set if x != cid]
@@ -642,7 +695,17 @@ class Learner:
 
             # Match-commit sculpting (spec 8.1; journaled overlays, E7)
             # and unexplained present features for the escape locus.
-            un_feats = self._sculpt_match(tr, cid, tok, t, tick_outcomes)
+            # SCR2-FILL-2 (lever "basis"): the committed token's
+            # relation observations, per type, ride to the instance
+            # record (capture only; None off-lever).
+            rel_vals = None
+            if self.lever_basis:
+                rel_vals = {}
+                for r in scene.relations:
+                    if r.i == v.token_idx or r.j == v.token_idx:
+                        rel_vals.setdefault(r.name, []).append(r.value)
+            un_feats = self._sculpt_match(tr, cid, tok, t, tick_outcomes,
+                                          rel_values=rel_vals)
 
             unexplained[v.token_idx] = {
                 "chain_id": tr.chain_id, "concept_id": cid,
@@ -768,6 +831,25 @@ class Learner:
                     len(self.pair_pool.ru_monitors))
                 d["learner_state"]["pair_pool"]["ru_refuted_pairs"] = (
                     len(self.pair_pool.ru_refuted))
+            if getattr(self.pair_pool, "ru_channel_refutation", False):
+                # SCR2-FILL-1 (arm "c"): the carried TRK3-FILL-1
+                # caveat -- the per-channel distinctness grain BREACHED
+                # its K17(iii) budget on the R13 6k confirmation (43
+                # SAME-OBJECT closures vs 11.93). The budget and its
+                # consumption are REPORTED IN EVERY RUN (this block +
+                # the K17 note); keys present only under arm c so
+                # every other dump stays byte-identical.
+                d["learner_state"]["pair_pool"]["ru_channel_refutation"] = {
+                    "distinctness_budget":
+                        self.pair_pool.distinctness_budget(),
+                    "channel_marks": self.pair_pool.ru_channel_marks,
+                    "pairs_marked": len(self.pair_pool.ru_divergent),
+                    "caveat": ("TRK3-FILL-1 carried: the per-channel "
+                               "grain breached the K17(iii) "
+                               "distinctness budget (43 vs 11.93, R13 "
+                               "6k confirmation); marks here draw on "
+                               "the same budget"),
+                }
         return d
 
     # ------------------------------------------------------------------
@@ -831,6 +913,19 @@ class Learner:
         ledger = self.ontology.concept_ledger
         return {c.concept_id: math.exp(ledger.prior_weight(c.concept_id))
                 for c in self.ontology.live_concepts()}
+
+    def _node_price(self, tier: str) -> float:
+        """SCR2-FILL-3 (lever "suff"): the tier ledger's own node
+        price, log(1/p_new) - log(1 + |v|/v0) -- the EXACT price the
+        three-way comparison charges for one node (AMD 2.3); no new
+        constant. Wired to PairMonitorPool.node_price_fn only under
+        the lever."""
+        ledger = (self.ontology.concept_ledger if tier == "concept"
+                  else self.ontology.context_ledger)
+        p_new = ledger.p_new()
+        return (math.log(1.0 / p_new)
+                - math.log(1.0 + abs(self._last_valence)
+                           / self.config.v0))
 
     def _retire_dead_tracks(self, t: int, valence: float,
                             events: list[EventRecord]) -> None:
@@ -1067,7 +1162,8 @@ class Learner:
         mon.behavior_last[ttype] = bucket
 
     def _sculpt_match(self, tr: Track, cid: int, tok: LearnerToken,
-                      t: int, outcomes: Optional[dict[str, float]] = None
+                      t: int, outcomes: Optional[dict[str, float]] = None,
+                      rel_values: Optional[dict[str, list[float]]] = None
                       ) -> dict[str, Optional[float]]:
         """Sculpt on committed match (spec 8.1), all journaled (E7);
         instance record written immediately (instance-first, spec 0.5).
@@ -1160,9 +1256,27 @@ class Learner:
         # re-arbitration shadows/rivals and record materialization
         # (monitors._record_events, _materialize_from_records,
         # _replay_into -- all already outcome-aware) see behavior.
-        concept.instances.append(InstanceRecord(
+        rec = InstanceRecord(
             tick=t, chain_id=tr.chain_id, features=dict(tok.features),
-            transform_outcomes=dict(outcomes or {})))
+            transform_outcomes=dict(outcomes or {}))
+        # SCR2-FILL-2 (lever "basis", AUTHOR-FLAGGED): capture the
+        # instance's relational participation (this tick's relation
+        # observations involving the committed token, per type) and
+        # context participation (the resolved active context) onto the
+        # record as capture-time ATTRIBUTES (not dataclass fields --
+        # the ontology dump and every off-lever surface stay
+        # byte-identical; readers use getattr). This is the fidelity
+        # repair toward the tex: "the concept instances ... also
+        # contribute their known relationships and previous
+        # behaviors". Off-lever, nothing is captured.
+        if self.lever_basis:
+            if rel_values:
+                rec._rel_values = {k: list(v)
+                                   for k, v in rel_values.items() if v}
+            if self.active_context is not None:
+                rec._ctx_part = self.ontology.resolve_context(
+                    self.active_context)
+        concept.instances.append(rec)
         while len(concept.instances) > self.config.retained_cap:
             concept.instances.pop(0)  # FIFO cap, IC-7
         return unexplained
@@ -2174,6 +2288,20 @@ class Learner:
             return
         recs_ab = list(recs_a) + list(recs_b)
         chans = self._merge.record_channels(recs_a, recs_b, "concept")
+        # SCR2-FILL-1 (arm "c"): refutation-marked channels are settled
+        # DIVERGENT for the pair -- they are priced out of the pooled
+        # hypothesis (they stay with the children, the certified-
+        # DIVERGENT placement) and forbid the destructive full-merge
+        # shape below, exactly as a certified-DIVERGENT ledger channel
+        # does under FILL-21.
+        marked: set = set()
+        if getattr(pool, "ru_channel_refutation", False):
+            marked = set(pool.ru_divergent.get(
+                ("concept", min(ra, rb), max(ra, rb)), set()))
+            if marked:
+                chans = [c for c in chans if c not in marked]
+                if not chans:
+                    return
         if klass == "sibling":
             # DECISION 17 override-channel basis, exactly as
             # three_way_comparison restricts it: channels a sibling
@@ -2212,8 +2340,12 @@ class Learner:
             # SM-11's no-residue condition mirrored (FILL-35
             # enumeration): a pool verdict with committed structure
             # outside the exercised support executes the hoist shape.
+            # SCR2-FILL-1 (arm "c"): refutation-marked channels are
+            # settled DIVERGENT -- a marked pair can never full-merge
+            # (the FILL-21 mixed-ledger rule).
             residue = pool._channels_outside(shim, exercised)
-            shape = "full_merge" if not residue else "hoist"
+            shape = ("full_merge" if not residue and not marked
+                     else "hoist")
         if shape == "hoist" and not res.shared:
             # FILL-21's guard mirrored: no shared payload to lift.
             return
@@ -2222,7 +2354,7 @@ class Learner:
             pair=(ra, rb), tier="concept", shape=shape,
             terminal_channel_bands={c: 0.0 for c in exercised},
             exercised_support=exercised, shared=list(res.shared),
-            divergent=list(res.override), tick=t)
+            divergent=sorted(set(res.override) | marked), tick=t)
         shim = _RuPairShim(tier="concept", a_id=ra, b_id=rb)
         executed = self._pair_executor(shim, cert, shape, t)
         if not executed:
@@ -2412,6 +2544,16 @@ class Learner:
                     # W10 (REM6-FILL-2): the adopted child's record basis.
                     ev.evidence_n = len(self._hier.subtree_records(
                         onto, rid, tier))
+                    # SCR2-LOG-1 (pure logging; author's
+                    # instrumentation note): does this adoption give
+                    # the parent a THIRD member? child_ids lists live
+                    # children only (graph.py contract).
+                    pnode = (onto.concepts.get(pid)
+                             if tier == "concept"
+                             else onto.contexts.get(pid))
+                    n_kids = len(getattr(pnode, "child_ids", []) or [])
+                    ev.parent_children_after = n_kids
+                    ev.gained_third_member = n_kids == 3
                     events.append(ev)
                     if tier == "concept":
                         self._hier_invalidate(pid)
