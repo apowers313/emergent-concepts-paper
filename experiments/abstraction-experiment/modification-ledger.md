@@ -2765,6 +2765,16 @@ changes)
         licensed evidence-sharing state; thereafter every event of
         either member feeds both streams.  Built, UNEXERCISED in
         PREP-1 (its confirmation belongs to its own cell).
+        AMENDED (PREP-2, SCR2-FILL-1): the CLI value "c" is
+        REASSIGNED to the PREP-2 runner-up-species arm; this
+        sharing-state reading is preserved verbatim under
+        --arm cstate (behavior-identity proven: pre-build --arm c
+        vs post-build --arm cstate, threetier 400 s1, runs/prep2-armrename-
+        {pre-armc,post-armcstate}-tt400 -- ontology
+        byte-identical, all 10,862 event lines identical modulo the
+        SCR2-LOG-1 additive instrumentation).  Completed screen1
+        runs whose config records arm "c" mean THIS reading and
+        replay only under --arm cstate on the PREP-2 build.
     Related SCREEN-1 entries: SCR-LOG-1 (the pure-logging
     co-activation-set fields), SCR-FILL-2 (lever "basis": N-ary
     nomination), SCR-FILL-3 (lever "suff": ledger-grain fire
@@ -2871,3 +2881,238 @@ grain (lever "suff", AUTHOR-FLAGGED; --levers suff, default off)
     safety prerequisite.  UNEXERCISED in PREP-1; its cell owes the
     confirmation.
   STATUS: implemented flag-scoped, default off (byte-path-inert).
+
+SCR2-FILL-1 ARM C redefined: runner-up monitors as the single species,
+per-channel expressive (AUTHOR-FLAGGED; --arm c; the SCREEN-1
+sharing-state reading preserved as --arm cstate)
+  MOTIVATION: PREP-2 order (final-report 3.1 lineage).  The R10-R14
+    runner-up experiment split: the EVIDENCE species validated, the
+    certificate path kept as merge decider, the prequential verdict
+    gated until RU-FILL-2's refit passed the supplyproven 2/2 bar
+    (R14: passed).  Separately, R13/TRK3-FILL-1 showed the monitor
+    family's expressiveness problem at the PAIR grain: a fired
+    monitor kills the whole pair even when only some channels are
+    responsible.  Arm c composes the two closeout results: the
+    runner-up species as the ONLY concept-peer monitor species, with
+    refutation read at the per-channel grain.
+  WHY IT SHOULD WORK: the runner-up species fills the missing
+    evidence direction (bid-defined placement; R10/R11 validation);
+    the RU-FILL-2 refit three-way is the same AMD 2.3 comparison the
+    certificate path prices (sep-bias removed by construction; R14
+    gate bar met); and the per-channel refutation keeps lawful
+    within-pair divergence (an individual trait) from destroying the
+    pair whose remaining channels may still certify a kind -- the
+    exact expressiveness the TRK3-FILL-1 forensics showed the pooled
+    grain lacks.  Nothing new is invented: species, verdict, and
+    grain are each an already-built, separately-validated piece.
+  HOW IT WORKS: --arm c sets PairMonitorPool.runnerup_mode (RU-VAR-1
+    plumbing verbatim: concept-tier peer nominations open directional
+    ruling-#13 monitors; dissolution route and context tier keep the
+    pairwise species per RU-FILL-1) + ru_masses_fn +
+    ru_channel_refutation.  On a monitor fire, _mark_runnerup_channels
+    (instead of _refute_runnerup): responsible channels = those whose
+    net prequential record favors the stream owner (p[2] > p[1] --
+    the SAME attribution _refute_runnerup computes; chosen reading);
+    they are added to the pair-grain ru_divergent ledger, dropped
+    from BOTH directions' perf records, and stop feeding
+    (score_event skip); the event is ChallengeDied with
+    channel_mark=True (additive field) and ONLY the new marks as
+    divergent_channels; the pair is NOT closed and ru_refuted is
+    NOT written.  The FIRED direction's e-process is respent: a
+    fresh IdentityMonitor at the same alpha and fresh frozen masses,
+    monitors_opened += 1 (SM-7 linear accounting -- each opened bet
+    is one budget draw).  The un-fired direction keeps its wealth (a
+    valid e-process; chosen reading, AUTHOR SURFACE).  Verdicts stay
+    RU-FILL-2: three_way_prequential over refit record marginals at
+    encounter closes; marked channels are priced OUT of the pooled
+    hypothesis (they stay with the children, the certified-DIVERGENT
+    placement) and forbid the full-merge shape (FILL-21 mixed-ledger
+    rule); certificate divergent list carries them.  ru_divergent
+    follows aliases in on_structure_moved (SM-14 discipline; sets
+    union on collision; dies when the pair collapses).
+  CARRIED CAVEAT (ordered reported EVERY RUN): TRK3-FILL-1's
+    per-channel grain BREACHED its K17(iii) distinctness budget (43
+    SAME-OBJECT closures vs 11.93, R13 6k confirmation).  Under arm
+    c every mark draws on the same budget: (i) dump_ontology
+    publishes learner_state.pair_pool.ru_channel_refutation =
+    {distinctness_budget = monitors_opened x alpha_e, channel_marks,
+    pairs_marked, caveat text} (keys only under arm c); (ii) kpi K17
+    appends a note counting channel_mark events against the (iii)
+    budget (marks arrive as challenge_died events, so K17(iii)
+    scores them without modification).
+  AUTHOR SURFACE (why FLAGGED): (i) runner-up observation
+    admissibility (the SCR-FILL-1 surface, unchanged); (ii) the
+    per-channel refutation grain at the RU species (the SM-21 grain
+    question of author queue 10, here on prequential records instead
+    of D-wealth crossings -- the p[2] > p[1] net-record attribution
+    is a chosen reading with NO alpha-controlled per-channel test
+    behind it, exactly the under-protection the caveat records);
+    (iii) the fired-direction-only reset and monitors_opened
+    accounting.
+  STATUS: implemented flag-scoped (src/shadow_monitors.py,
+    src/learner.py, src/harness.py, src/kpi.py, src/interfaces.py);
+    default byte-path-inert (twin proof under SCR2-LOG-1); self-tests
+    pass (shadow_monitors 46/46 incl. five new arm-c checks: mark
+    grain, pair survival, settlement + respend accounting, feed
+    skip, budget report).  SMOKES (small runs first): supplyproven
+    2k s1+s2 --arm c: 2/2 DIRECT full merges at t3 BOTH seeds, the
+    same sanctioned duplicate pairs and tick as the R14 refit gate
+    bar, 0 marks, budget block present in dump
+    (tmp/prep2/smoke/smoke-armc-sp-s{1,2}).  mule 2k s1 --arm c
+    (tmp/prep2/smoke/smoke-armc-mule-s1, judged by
+    tmp/judge-ru-census.py): cw/ccw GLIDER guard holds (0
+    glider-subkind merges; 5 same-individual merges) BUT one
+    same-kind CROSS-INDIVIDUAL full merge (drifter#2 <- drifter#1,
+    t752), 123 marks, 14 hoists incl. cross-kind, 88 dissolutions,
+    one 20-child cross-kind absorber parent standing at 2k -- the
+    R11-3.2 record-route/absorber class plus mark-volume churn,
+    RECORDED FOR THE SCREEN'S EVALUATOR (guards K15/K16/K17 must
+    judge the cell); threetier 500-tick smoke: 17 marks, no
+    verdicts yet at that horizon (RU verdicts need encounter
+    ripeness; the 8k grain belongs to the screen).
+
+SCR2-FILL-2 concept-tier comparison basis widened to relational and
+context participation (lever --lever-basis on|off, AUTHOR-FLAGGED,
+default off; distinct from SCREEN-1's --levers basis = N-ary
+nomination, which is preserved unchanged)
+  MOTIVATION: PREP-2 order; FIDELITY REPAIR toward the tex ("the
+    concept instances ... also contribute their known relationships
+    and previous behaviors").  Concept-tier InstanceRecords carry
+    only observed features and transform outcomes; relations are
+    absent from the concept-tier comparison by a recorded choice
+    (the campaign CLAUDE.md's known shortfall: lam_families
+    ["relation"] == 0 by construction).  The context tier already
+    compares relation presences/values and count rungs; this lever
+    brings the concept tier to parity.
+  WHY IT SHOULD WORK: same conjugate forms, wider channel roster --
+    relational participation prices exactly as feature channels
+    (presence beta-binomial + the exact prequential value chain at
+    the relation type's declared scale, which Background already
+    registers), context participation as a presence-only channel
+    (the rung form).  Two same-kind individuals that share relational
+    behavior and regime participation gain SHARED evidence the
+    feature-only basis cannot see; distinct kinds gain divergent
+    evidence.  No new statistics.
+  HOW IT WORKS (readings chosen, all AUTHOR-FLAGGED):
+    (i) CAPTURE at commit: under the lever, _sculpt_match stores on
+    the new instance record the committed token's relation
+    observations per type (dict type -> [values], this tick) and the
+    RESOLVED active context id -- as capture-time ATTRIBUTES
+    (_rel_values, _ctx_part), NOT dataclass fields, so ontology.json
+    and every off-lever surface stay byte-identical (proven; the
+    dump omits the capture -- recorded limitation).
+    (ii) CHANNELS: record_channels enumerates "r:<type>" and
+    "k:<ctxid>" from the attributes; ml_record_channel prices r: as
+    presence + value chain (sigma_f/log_p0 of the relation type) and
+    k: as presence beta-binomial; _background_ml_channel prices r:
+    at the type's background rate and k: at the fam-None 0.5
+    convention.  Records without the attributes (legacy,
+    monitor-materialized, kind-store) count as ABSENT -- a
+    conservative undercount, recorded.
+    (iii) Context ids are capture-time resolved; later context
+    merges can stale them (k: channels then under-pool) -- recorded
+    limitation, smallest reading.
+    (iv) EXECUTION: r:/k: are EVIDENCE-ONLY channels -- apply_hoist
+    skips them in the shared-payload loop (no committed concept-tier
+    structure exists to move; relation aggregation lives on the
+    context tier); they participate in pricing, certificates, and
+    override placement lists only.
+    Scope: every concept-tier record comparison reads the widened
+    basis (three_way_comparison via subtree_records, the RU-FILL-2
+    refit verdict, near-spawn/confusion record routes); monitor
+    STREAMS are untouched (the tex clause is about instances'
+    contributions to the comparison, and the stream feed is
+    SCR-FILL-1's separate surface).
+  STATUS: implemented flag-scoped (src/learner.py, src/merge.py,
+    src/interfaces.py doc, src/harness.py); default byte-path-inert
+    (twin proof under SCR2-LOG-1; off-lever roster proven r:/k:-free
+    in the merge self-test); self-tests pass (merge 0 failures incl.
+    six new basis checks: roster off/on, r:/k: pricing forms,
+    background law, hoist skip).  SMOKE: gridcreatures 300 s1
+    --lever-basis on vs off control -- comparisons diverge (hoists
+    48 -> 62; 49 hoist events carry r:/k: channels in their
+    shared/override lists), no crashes
+    (tmp/prep2/smoke/smoke-basis vs smoke-gc-default).
+
+SCR2-FILL-3 consolidation shape decided on the certified subset when
+the certified-shared channels pay the node price (lever --lever-suff
+on|off, AUTHOR-FLAGGED, default off; distinct from SCREEN-1's
+--levers suff = full-certification ledger-grain fire, preserved
+unchanged)
+  MOTIVATION: PREP-2 order.  REM-1's totality condition (any OPEN
+    channel defers) plus SM-22 starvation is the formation deadlock's
+    other half: on multi-channel pairs, decay retires monitors before
+    every channel settles, so earned SHARED payload is discarded.
+    SCREEN-1's suff reading still requires totality; this reading
+    asks the theory's own pricing question instead: is the certified
+    shared payload ALREADY worth a node?
+  WHY IT SHOULD WORK: the price is the EXACT node price the
+    three-way comparison charges (log(1/p_new) - log(1+|v|/v0), the
+    tier ledger's own quantity; learner-wired node_price_fn, no new
+    constant); the payment is the certified-SHARED channels' own
+    certified evidence (sum over SHARED channels of the conservative
+    min-stream min-of-four wealth -- each >= log(1/alpha_e) at
+    certification; the instrument the pooled quorum already reads).
+    Unsettled channels lose nothing: they stay with the children
+    (the divergent placement) and the EXISTING AMD 7.1 re-hoisting
+    path (apply_channel_hoist via the W_over placement machinery)
+    moves them up if they later certify shared -- the K13 clause,
+    finally reachable.  Starved monitors still defer (REM-2
+    untouched) and certification still needs both streams, so no
+    structure from one-sided evidence.
+  HOW IT WORKS: PairMonitorPool.suff_fire + node_price_fn (wired
+    only under the lever).  verdicts(): a non-starved, non-fired
+    monitor with certified-SHARED channels fires when sum_{SHARED}
+    min(stream_a.min_of_four, stream_b.min_of_four) >= node_price
+    (suff_fires counted).  _consolidation_fire: OPEN remainder no
+    longer defers when SHARED payload exists (suff builds only);
+    shape = full_merge only if no DIVERGENT, no OPEN, and no residue
+    (unchanged), else HOIST -- OPEN channels remain exercised
+    support, land in the override set (exercised - shared), and stay
+    with the children.  Applies pool-wide (both tiers' peer
+    monitors); dissolution monitors keep their own verdict basis
+    (FILL-17).
+  AUTHOR SURFACE (why FLAGGED): (i) whether certified-wealth-sum vs
+    node price is the intended sufficiency reading of SM-5/SM-11
+    (the payment quantity is a chosen reading -- e-process wealth
+    reused as evidence mass); (ii) partial-shape hoists create
+    parents whose ledgers were never total -- the K18 oscillation
+    and K16 budgets must watch the cells.
+  STATUS: implemented flag-scoped (src/shadow_monitors.py,
+    src/learner.py, src/harness.py, src/interfaces.py); default
+    byte-path-inert (twin proof under SCR2-LOG-1); self-tests pass
+    (shadow_monitors 46/46 incl. five new suff checks: off-defers,
+    on-fires-and-decides-hoist, unsettled-as-override placement,
+    price-unpaid defers, starved defers).  SMOKE: threetier 300 s1
+    --lever-suff on: 23 non-starved hoist-shape fires vs control 0
+    at the same horizon, no crashes (tmp/prep2/smoke/smoke-suff vs
+    smoke-default).
+
+SCR2-LOG-1 co-activation-set events + adoption third-member fields
+(pure logging, every cell; author's instrumentation note -- record,
+do not test)
+  MOTIVATION: PREP-2 order: log co-activation SETS of size >= 3 (how
+    often three or more concepts contend on one token) and whether
+    any parent gains a third member by adoption.
+  WHY IT SHOULD WORK: reads quantities already computed (the
+    SCR-LOG-1 above-novelty set; the adoption executor's live-child
+    list); no decision surface reads any of it.
+  HOW IT WORKS: (i) new event CoactSetLogged (ev "coact_set":
+    token_idx, committed_id, member_ids) emitted whenever the
+    above-novelty co-activation set reaches size >= 3, every cell;
+    (ii) AdoptionEvent gains additive fields parent_children_after
+    (live-child count after the adoption; child_ids contract) and
+    gained_third_member (count == 3); (iii) ChallengeDied gains the
+    additive channel_mark field (SCR2-FILL-1's instrument
+    discriminator, None on every pair-closing death).
+  TWIN-PROVEN pure logging (runs/prep2-twin-{pre,post}-gc-t1000-s1
+    + runs/prep2-twin-compare.py; gridcreatures 1000 s1
+    routes abcde, default arms/levers, pre-change build vs PREP-2
+    build; 0 failures): ontology.json and all five
+    sidecars BYTE-IDENTICAL; all 29,304 pre event lines matched --
+    the only differences are 4,730 new coact_set lines (sizes 3-25)
+    and 42 lines with additive-default fields (21 challenge_died
+    channel_mark=None; 21 adoption lines carrying the new counts,
+    12 of them third-member adoptions); config.json adds only the
+    default-off lever keys.
+  STATUS: implemented; twin-proven; exercised on every PREP-2 smoke.
