@@ -3116,3 +3116,123 @@ do not test)
     12 of them third-member adoptions); config.json adds only the
     default-off lever keys.
   STATUS: implemented; twin-proven; exercised on every PREP-2 smoke.
+
+SCR2-CENSUS-1 SCREEN-2 attribution-matrix screening round: run
+disposition, the arm-"c" naming-collision reading, and the
+oracle-checked genuine-kind-parent census definition (analysis only --
+NO src change; AUTHOR-FLAGGED where a reading is chosen)
+  MOTIVATION: the ordered screening runner had to execute the
+    attribution matrix (arms {b, c} x levers {none, basis, suff,
+    basis+suff}, plus the current-default-build control) on the
+    three-level world at seed 1 / 8000 ticks and census every cell
+    against the PRIMARY BAR (a surviving parent over TWO DIFFERENT
+    ground-truth INDIVIDUALS of the SAME ground-truth kind, kind
+    constants hoisted and the individual size offset left as a child
+    override) and the SECONDARY BAR (a superordinate parent over two
+    kinds sharing exact constants).  Two things had to be settled
+    before any number could be reported: (i) the CLI token "c" names
+    two different readings across builds (SCR-FILL-1's sustained-
+    co-activation sharing state, renamed to "cstate" by SCR2-FILL-1,
+    vs SCR2-FILL-1's runner-up-species arm), and the retained
+    runs/screen1-tt-* cells were produced on the PRE-PREP-1/PREP-2
+    build (their config.json files predate the SCR-MOD-1 / SCR2-*
+    edits to src/, so they are not comparable to a current-build
+    control); (ii) "genuine kind parent" had to be given an
+    artifact-computable definition that cannot be satisfied by a
+    same-object re-encounter/molt lineage pair -- the exact error the
+    R14 retraction convicted.
+  WHY IT SHOULD WORK: (i) running BOTH readings of arm "c" on the
+    current build removes the naming collision from the evidence
+    rather than resolving it by fiat -- the matrix is reported with
+    "c" (PREP-2 runner-up species) and "cstate" (the SCREEN-1
+    sharing-state reading) as separate rows, so whichever reading the
+    author intended is present and neither is asserted to be the
+    other; (ii) the census reads ONLY artifacts (events.jsonl,
+    truth.jsonl, ontology.json, pair_oracle.json,
+    hierarchy_truth.json) per charter 2.4, and the lineage_root field
+    of pair_oracle is exactly the discriminator the R14 retraction
+    turned on.
+  HOW IT WORKS:
+    (a) RUN DISPOSITION.  13 detached cells, all on the current
+      PREP-2 build, threetier / seed 1 / 8000 ticks,
+      --max-wall-seconds 10800, routes and consolidation left at
+      their build defaults (routes "", consolidation pairwise) and
+      the PREP-2 levers --lever-basis/--lever-suff left OFF -- so the
+      only things varying across the matrix are --arm and --levers:
+        control  arm a  levers ""            (current default build)
+        arm b    levers "", basis, suff, basis+suff
+        arm c    levers "", basis, suff, basis+suff  (SCR2-FILL-1)
+        arm cstate levers "", basis, suff, basis+suff (SCR-FILL-1)
+      Run ids runs/scr2-tt-<arm>-<lever>-t8000-s1; launcher
+      tmp/scr2/launch.sh; PYTHONHASHSEED=0.  The retained
+      runs/screen1-tt-* cells are PRESERVED untouched as the
+      pre-PREP-2-build generation and are NOT mixed into this matrix.
+    (b) CENSUS DEFINITIONS (runs/scr2-attribution-census.py).
+      Concept -> ground-truth attribution is the modal object over
+      the (match_committed x truth.jsonl) join on (tick, token_idx),
+      accumulated on ALIAS-RESOLVED concept ids so a merge survivor
+      carries the absorbed side's commits.  A parent's MEMBERS are
+      the live leaf descendants of its final child_ids closure.  With
+      S = the set of distinct modal objects over the members:
+        GENUINE-KIND         |S| >= 2, all one kind, >= 2 distinct
+                             lineage_root values;
+        DUPLICATE-LINEAGE    |S| >= 2 but a single lineage_root
+                             (molt / scheduled re-encounter) -- dedup,
+                             counted separately, NEVER a kind parent;
+        SUPERORDINATE        kinds differ but share a group_chain
+                             super-kind (orbiter / walker / stander);
+        CROSS-KIND-SPURIOUS  kinds differ with no shared super-kind;
+        SINGLE-INDIVIDUAL / UNATTRIBUTED otherwise.
+      GKPAIR additionally counts surviving parents containing AT
+      LEAST ONE genuine kind member pair, so a mixed parent that also
+      spans kinds cannot hide a real pair inside a spurious
+      classification.  The payload check compares the parent's hoist
+      event shared_channels/override_channels against
+      hierarchy_truth's shared/divergent channels for that level and
+      reports CONSTANTS-MISSING, DIVERGENT-WRONGLY-HOISTED,
+      DIVERGENT-AS-OVERRIDE, DIVERGENT-NEITHER.  Parents FORMED then
+      LOST are hoist events whose parent_id is absent or childless in
+      the final ontology, reported with the dissolution/eviction
+      tick.  Depth is the maximum number of parent edges on any
+      root-to-leaf chain of the final ontology (true depth on this
+      world = 2).  A MERGE is sanctioned only over one individual's
+      lineage; every other oracle class is counted as a FALSE MERGE.
+      The co-activation histogram is the full distribution of
+      match_committed.n_above_novelty (SCR-LOG-1), which supersets
+      the SCR2-LOG-1 coact_set log (that log fires only at size >= 3).
+  AUTHOR SURFACE (why FLAGGED): (i) the arm-"c" naming collision is
+    reported, not resolved -- the author decides which reading the
+    screening order meant; (ii) MEMBERS-as-leaf-descendants means a
+    two-level parent is classified by the individuals at its leaves,
+    not by its direct children, which is the reading that makes the
+    primary and secondary bars distinguishable on a 3-level world;
+    (iii) modal attribution gives every member exactly one
+    ground-truth vote regardless of purity, so a mongrel concept can
+    carry a parent into a class its minority commits contradict --
+    purity and the top-3 attribution distribution are printed beside
+    every member so the reader can see it.
+  STATUS: implemented (runs/scr2-attribution-census.py,
+    tmp/scr2/launch.sh); NO src/ file changed by this round --
+    self-tests re-run on the unchanged build before launch and all
+    pass (shadow_monitors 46/46, merge 0 failures, hierarchy 0
+    failures, kpi 17/17, edges 29/29, matching/acquisition/
+    prediction/background PASS).  Screening result reported to the
+    ordering agent; no verdict rendered here (the round's charge was
+    census, not judgment).
+  SCREENING RESULT NOTE (facts only, recorded against the fillings
+  this round exercised; no verdict rendered):
+    - SCR-FILL-3 (lever "suff") is BYTE-INERT UNDER ARM c:
+      runs/scr2-tt-c-none-t8000-s1/events.jsonl and
+      runs/scr2-tt-c-suff-t8000-s1/events.jsonl are byte-identical, as
+      are the c-basis / c-basis+suff pair (verified with cmp).  Arm c
+      (SCR2-FILL-1) replaces the pooled SM-5 quorum verdict with the
+      RU-FILL-2 refit three-way, so SCR-FILL-3's sufficiency surface
+      is unreachable there.  Under arms b and cstate the lever is live
+      (both pairs differ).  Arm c's matrix therefore has 2 distinct
+      cells, not 4.
+    - SCR-FILL-1 arm a (control, current default build) reproduces
+      final-report 3.1 exactly at this grain: 58/58 consolidation
+      fires STARVED, 0 hoists, 0 parents, depth 0.
+    - SCR-FILL-1 arm b removes starvation entirely (0 starved fires in
+      all four lever cells, 102-193 fed fires); arm cstate only
+      partially (52-109 starved fires remain per cell).
