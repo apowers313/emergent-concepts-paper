@@ -1527,6 +1527,46 @@ def _log2sumexp(a: float, b: float) -> float:
     return m + math.log(math.exp(a - m) + math.exp(b - m))
 
 
+def _placement_log_weights(price: float) -> tuple[float, float]:
+    """SCR-MOD-1 (SCREEN-1 prerequisite correction, AUTHOR-FLAGGED):
+    the pricing-consistent placement prior of the H_part marginal,
+    (log w_shared, log w_override).
+
+    THE DEFECT (measured shape, final-report 3.5 fabrication engine):
+    under the DECISION-2 uniform (1/2, 1/2) placement prior, H_part's
+    per-channel contribution relative to H_sep is
+    logsumexp(ml_pool - ml_sep, 0) - log 2, which rewards AGREEMENT
+    without bound (a truly shared channel's pooling gain grows ~
+    (1/2) log n) while capping DISAGREEMENT at log 2 = 0.693 nats per
+    channel, however violent the divergence. At maturity ONE shared
+    channel therefore pays for arbitrarily many disagreeing channels
+    and founds a parent over a mostly-disagreeing pair.
+
+    THE CORRECTION, derived from the construction's own pricing (no
+    new constants): choosing OVERRIDE for a channel is not a free coin
+    flip -- it RETAINS one child-unique law that the SHARED placement
+    deduplicates (AMD 2.4: override channels keep both children's
+    edges; shared channels live once at P). One retained extra law is
+    one unit of novel structure, and the theory prices a unit of novel
+    structure at exactly the node price the same comparison already
+    charges: log(1/p_new) - log(1 + |v|/v0). So the placement prior
+    odds are (override : shared) = exp(-price) : 1, normalized:
+
+        w_shared   = 1 / (1 + e^-price)
+        w_override = e^-price / (1 + e^-price)
+
+    A disagreeing channel now costs ~price nats (the price of the
+    structure its escape asserts) instead of a flat 0.693, and the
+    cost scales with the number of disagreeing channels: founding a
+    parent over m divergent channels must fund ~(m+1) novelty
+    purchases. DECISION 2's uniform prior is recovered EXACTLY at
+    price = log 2 (a world where structure costs log 2); the form is
+    still a proper Bayesian model average (FILL-6's stated virtue),
+    only the placement prior changed."""
+    lz = _log2sumexp(0.0, -price)  # log(1 + e^-price)
+    return -lz, -price - lz
+
+
 # -------------------------------------------------------------------------
 # Per-channel conjugate marginals over record sets (AMD 2.2 / 10.2)
 # -------------------------------------------------------------------------
@@ -1842,9 +1882,14 @@ def three_way_comparison(a_id: int, b_id: int, ontology: Ontology,
 
       S_sep  = sum_c ml_sep(c)                      (2 nodes, baseline)
       S_pool = sum_c ml_pool(c) + price             (1 node: credit)
-      S_part = sum_c [logsumexp(ml_pool, ml_sep) - log 2] - price
-               (FILL-6 / DECISION 2: the placement MARGINAL, uniform
-               (1/2,1/2) structural prior, never the per-channel argmax)
+      S_part = sum_c logsumexp(ml_pool + log w_shared,
+                               ml_sep + log w_override) - price
+               (FILL-6: the placement MARGINAL, never the per-channel
+               argmax; SCR-MOD-1 AMENDS DECISION 2's uniform (1/2,1/2)
+               structural prior to the PRICING-CONSISTENT prior
+               (override : shared) = e^-price : 1 -- see
+               _placement_log_weights; uniform is the price = log 2
+               special case)
       S_adopt = log ML_part (root-parent pairs only; no price; 5.3)
 
     price = log(1/p_new) - log(1 + |v|/v0) from the tier's own ledger.
@@ -1878,6 +1923,13 @@ def three_way_comparison(a_id: int, b_id: int, ontology: Ontology,
                  if holds_own(ga, c, tier) or holds_own(gb, c, tier)
                  or not _common_ancestor_holds(ontology, pid, c, tier)]
 
+    ledger = (ontology.concept_ledger if tier == "concept"
+              else ontology.context_ledger)
+    p_new = ledger.p_new()
+    price = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
+    # SCR-MOD-1: pricing-consistent placement prior (uniform DECISION-2
+    # prior = the price = log 2 special case).
+    lw_shared, lw_over = _placement_log_weights(price)
     marginals: list[ChannelMarginal] = []
     s_sep = 0.0
     s_pool_ml = 0.0
@@ -1892,12 +1944,9 @@ def three_way_comparison(a_id: int, b_id: int, ontology: Ontology,
         state.channels[c] = cm
         s_sep += cm.ml_sep
         s_pool_ml += cm.ml_pool
-        s_part_ml += _log2sumexp(cm.ml_pool, cm.ml_sep) - math.log(2.0)
+        s_part_ml += _log2sumexp(cm.ml_pool + lw_shared,
+                                 cm.ml_sep + lw_over)
 
-    ledger = (ontology.concept_ledger if tier == "concept"
-              else ontology.context_ledger)
-    p_new = ledger.p_new()
-    price = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
     s_pool = s_pool_ml + price
     s_part = s_part_ml - price
     s_adopt = s_part_ml if klass == "root_parent" else None
@@ -1968,6 +2017,11 @@ def three_way_prequential(a_id: int, b_id: int, tier: str, klass: str,
     the executor has no adopt shape). The verdict block below mirrors
     three_way_comparison's verbatim. executed is ALWAYS False here
     (FILL-2: executors set it)."""
+    p_new = ledger.p_new()
+    price = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
+    # SCR-MOD-1: the same pricing-consistent placement prior as
+    # three_way_comparison (this function mirrors it verbatim).
+    lw_shared, lw_over = _placement_log_weights(price)
     s_sep = 0.0
     s_pool_ml = 0.0
     s_part_ml = 0.0
@@ -1975,10 +2029,9 @@ def three_way_prequential(a_id: int, b_id: int, tier: str, klass: str,
         state.channels[cm.channel] = cm
         s_sep += cm.ml_sep
         s_pool_ml += cm.ml_pool
-        s_part_ml += _log2sumexp(cm.ml_pool, cm.ml_sep) - math.log(2.0)
+        s_part_ml += _log2sumexp(cm.ml_pool + lw_shared,
+                                 cm.ml_sep + lw_over)
 
-    p_new = ledger.p_new()
-    price = math.log(1.0 / p_new) - math.log(1.0 + abs(valence) / v0)
     s_pool = s_pool_ml + price
     s_part = s_part_ml - price
 
@@ -3398,10 +3451,12 @@ def _selftest() -> int:
           2.0 < value_saving < 3.4,
           "ml_pool - ml_sep = %.2f (2.3 worked ~ +2.5 value + ~0.3 "
           "presence)" % value_saving)
-    part_net = (_log2sumexp(hue.ml_pool, hue.ml_sep) - math.log(2.0)
+    lw_s, lw_o = _placement_log_weights(res.price)
+    part_net = (_log2sumexp(hue.ml_pool + lw_s, hue.ml_sep + lw_o)
                 - hue.ml_sep)
-    check("net H_part gain per shared channel ~ +1.8..2.2",
-          1.4 < part_net < 2.6, "net = %.2f" % part_net)
+    check("net H_part gain per shared channel ~ value saving minus "
+          "the ~0.05 priced-prior tax (SCR-MOD-1)",
+          1.9 < part_net < 3.3, "net = %.2f" % part_net)
     check("price = log(1/p_new) ~ 3.0",
           abs(res.price - math.log(20.0)) < 1e-9,
           "price = %.3f" % res.price)
@@ -3467,6 +3522,41 @@ def _selftest() -> int:
           and {"f:hue", "f:size"} <= set(res.shared))
     check("divergence prices ~ a nat per observation (2.3 worked)",
           0.3 < div_rate < 4.0, "%.2f nats/observation" % div_rate)
+
+    # ---- 4b. SCR-MOD-1 asymmetry correction (SCREEN-1 prerequisite):
+    # a MATURE pair sharing ONE channel while disagreeing violently on
+    # the rest. Under the DECISION-2 uniform placement prior the shared
+    # channel's unbounded pooling gain outruns the flat log-2-per-
+    # channel disagreement cap and founds a parent; under the priced
+    # prior each disagreeing channel costs ~price (the structure its
+    # override escape retains) and the founding is refused.
+    ont4b = fresh_ontology()
+    recs_a4b = [rec(i, 1, {"hue": 0.50, "size": 1.00, "hair": 0.20,
+                           "curl": 0.10})
+                for i in range(100)]
+    recs_b4b = [rec(500 + i, 2,
+                    {"hue": 0.50, "size": 3.00, "hair": 0.80,
+                     "curl": 0.90})
+                for i in range(100)]
+    a4b = concept_with(ont4b, recs_a4b, {"hue": [0.5], "size": [1.0],
+                                         "hair": [0.2], "curl": [0.1]})
+    b4b = concept_with(ont4b, recs_b4b, {"hue": [0.5], "size": [3.0],
+                                         "hair": [0.8], "curl": [0.9]})
+    st4b = PairComparisonState(a_id=a4b.concept_id, b_id=b4b.concept_id)
+    res4b = three_way_comparison(a4b.concept_id, b4b.concept_id, ont4b,
+                                 bg, st4b, 0.0, 1.0)
+    s_part_old = sum(_log2sumexp(cm.ml_pool, cm.ml_sep) - math.log(2.0)
+                     for cm in res4b.channels) - res4b.price
+    check("SCR-MOD-1 exhibit: the OLD uniform prior would found a "
+          "parent here (1 shared vs 3 divergent channels, n=100)",
+          s_part_old > res4b.s_sep and s_part_old > res4b.s_pool,
+          "old s_part=%.1f s_sep=%.1f s_pool=%.1f"
+          % (s_part_old, res4b.s_sep, res4b.s_pool))
+    check("SCR-MOD-1: the priced prior refuses the mostly-disagreeing "
+          "parent (verdict != part)",
+          res4b.verdict != "part" and res4b.s_part < res4b.s_sep,
+          "verdict=%s s_sep=%.1f s_pool=%.1f s_part=%.1f"
+          % (res4b.verdict, res4b.s_sep, res4b.s_pool, res4b.s_part))
 
     # ---- 5. apply_hoist founding states (AMD 2.4, exact) ----
     journal = RealJournal()
