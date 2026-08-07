@@ -248,6 +248,11 @@ class MatchCommitted(EventRecord):
     # nomination condition of SMD 2.9, logged where it is computed).
     committed_parent_id: Optional[int] = None
     coactivation: bool = False
+    # SCR-LOG-1 (pure logging, all cells): the CO-ACTIVATION SET SIZE
+    # -- how many scored candidates outscored the reserved novelty
+    # rung on this token (the author's N-ary note; 0/1 = no
+    # co-activation, 2 = the top-two case SM-8 implements today).
+    n_above_novelty: int = 0
 
 
 @dataclass
@@ -1403,6 +1408,40 @@ class LearnerConfig:
     # re-elected. A fresh context can displace an adequately-predicting
     # incumbent only on real evidence (incumbent evidence < 0).
     context_floor: bool = False
+    # SCREEN-1 attribution matrix (final-report 3.1 NEXT STEPS; ledger
+    # SCR-FILL-1/2/3, all AUTHOR-FLAGGED). The ARM names what evidence
+    # a pair monitor may consume (3.1 NEXT STEPS -- THEORY):
+    #   "a" = pairwise-commit (DEFAULT; byte-identical current build):
+    #         a pair monitor's stream x is fed ONLY by observations
+    #         COMMITTED to member x by the tex sec:matching argmax.
+    #   "b" = runner-up feed (3.1 NEXT STEPS -- ISSUE (b), candidate 1):
+    #         the same evidence event ALSO feeds the other member's
+    #         stream whenever that member was a CO-ACTIVATED runner-up
+    #         on the committing token (both beat the reserved novelty
+    #         rung). Per-event admissibility; the cross-score already
+    #         exists (SM-6 read-only cross-scoring).
+    #   "c" = sustained-co-activation sharing state (candidate 2): the
+    #         mirrored feed is licensed only after the pair has been
+    #         co-activated on >= cold_start_len(alpha_e) DISTINCT
+    #         FILL-1 encounters, and then applies to every evidence
+    #         event of either member for the monitor's life.
+    arm: str = "a"
+    # LEVERS, independently combinable ("", "basis", "suff",
+    # "basis+suff"):
+    #   "basis" = the co-activation event's PARTICIPANT basis read
+    #     N-ARY (the author's N-ary note): the co-activation set is
+    #     every candidate outscoring the reserved novelty rung, and
+    #     SM-8 nominates every admissible pair within it, instead of
+    #     the top-two pair only. Where an arm consumes co-activation,
+    #     it consumes the same set.
+    #   "suff" = the consolidation fire's SUFFICIENCY condition read at
+    #     the SMD 2.8 per-channel LEDGER grain instead of the pooled
+    #     SM-5 quorum: a non-starved monitor whose exercised ledger is
+    #     FULLY certified fires (FILL-21-as-amended then decides the
+    #     shape from that ledger exactly as today). One-sided (starved)
+    #     fires still defer, and a certificate still requires BOTH
+    #     streams, so no structure is bought from one-sided evidence.
+    levers: str = ""
 
 
 @dataclass

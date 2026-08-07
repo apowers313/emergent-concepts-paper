@@ -171,6 +171,19 @@ class Learner:
         # build, byte-identical. Read ONLY in _context_step.
         self.context_floor: bool = bool(getattr(config, "context_floor",
                                                 False))
+        # SCREEN-1 attribution matrix (final-report 3.1 NEXT STEPS;
+        # ledger SCR-FILL-1/2/3, AUTHOR-FLAGGED). arm = what evidence
+        # a pair monitor may consume ("a" pairwise-commit = default,
+        # byte-identical); levers = "basis" (N-ary co-activation
+        # participant basis) and "suff" (per-channel ledger-grain fire
+        # sufficiency), combinable.
+        self.arm: str = getattr(config, "arm", "a") or "a"
+        self.levers: set[str] = {s for s in
+                                 (getattr(config, "levers", "") or ""
+                                  ).split("+") if s}
+        # Per-chain admissible mirror set for arm "b" (the token's
+        # co-activation set, refreshed at every commit).
+        self._mirror_ids: dict[int, set[int]] = {}
         # Route "e" (W3R-FILL-5, AUTHOR-FLAGGED): the gym-DECLARED
         # regime-modulated feature channels (ExtractorSpec
         # .regime_modulated -- the same set the W4 sidecar publishes;
@@ -278,6 +291,13 @@ class Learner:
                 if self.consolidation == "runnerup":
                     self.pair_pool.runnerup_mode = True
                     self.pair_pool.ru_masses_fn = self._ledger_masses
+                # SCREEN-1 arms/levers (pool-level switches).
+                if self.arm == "b":
+                    self.pair_pool.mirror_mode = "event"
+                elif self.arm == "c":
+                    self.pair_pool.mirror_mode = "state"
+                if "suff" in self.levers:
+                    self.pair_pool.ledger_grain_fire = True
                 self._TenureBirthMonitor = TenureBirthMonitor
                 self._ShadowContext = ShadowContext
                 self.tenure_rollup = TenureRollup()
@@ -461,6 +481,18 @@ class Learner:
                 coact = (ru_id is not None and ru_score is not None
                          and ru_id != cid
                          and interp.weight > nov_w and ru_score > nov_w)
+                # SCR-LOG-1 (pure logging, every cell) + the "basis"
+                # lever's participant set: EVERY scored candidate that
+                # outscores the reserved novelty rung. The top-two
+                # reading SM-8 implements today is the |set| == 2
+                # special case of this set.
+                coact_set = sorted(
+                    {self.ontology.resolve(it.concept_id)
+                     for it in interps
+                     if it.kind != "novelty" and it.concept_id is not None
+                     and it.weight > nov_w})
+                if coact and interp.weight > nov_w and cid not in coact_set:
+                    coact_set.append(cid)  # committed track rung
                 events.append(MatchCommitted(
                     tick=t, token_idx=v.token_idx, chain_id=tr.chain_id,
                     concept_id=cid, score=interp.weight,
@@ -470,12 +502,42 @@ class Learner:
                     via_fast_path=interp.via_fast_path,
                     committed_parent_id=self._matching.parent_id_of(
                         self.ontology, cid),
-                    coactivation=coact))
+                    coactivation=coact,
+                    n_above_novelty=len(coact_set)))
                 if coact:
                     # SM-8: at most ONE pair per co-activation event
                     # (top two only); an ancestor pair routes to the
                     # dissolution monitor at the pool (AMD 3.1).
-                    self._nominate_pair(cid, ru_id, "coactivation", t)
+                    # LEVER "basis" (SCR-FILL-2, AUTHOR-FLAGGED): the
+                    # N-ary reading nominates every admissible pair
+                    # inside the co-activation SET instead.
+                    if "basis" in self.levers and len(coact_set) > 2:
+                        for ii in range(len(coact_set)):
+                            for jj in range(ii + 1, len(coact_set)):
+                                self._nominate_pair(coact_set[ii],
+                                                    coact_set[jj],
+                                                    "coactivation", t)
+                    else:
+                        self._nominate_pair(cid, ru_id, "coactivation", t)
+                    # ARM b: this token's co-activation set is the
+                    # admissible mirror set for the evidence events
+                    # this binding produces. ARM c: the same event
+                    # advances the pair's sharing-state license.
+                    if self.arm == "b":
+                        self._mirror_ids[tr.chain_id] = {
+                            x for x in coact_set if x != cid}
+                    elif self.arm == "c" and self.pair_pool is not None:
+                        enc = self._enc_id(tr)
+                        if "basis" in self.levers:
+                            partners = [x for x in coact_set if x != cid]
+                        else:
+                            partners = [ru_id]
+                        for pid in partners:
+                            self.pair_pool.note_coactivation(
+                                "concept", self.ontology.resolve(cid),
+                                self.ontology.resolve(pid), enc)
+                elif self.arm == "b":
+                    self._mirror_ids.pop(tr.chain_id, None)
 
             self._record_confusion(interps, nov_w)
 
@@ -1808,7 +1870,9 @@ class Learner:
         if others:
             pool.score_event(cid, channel, bucket, l_committed, l_of,
                              0.0, self._enc_id(tr), self._tick_no,
-                             tier="concept")  # W3R-FIX-1 tier filter
+                             tier="concept",  # W3R-FIX-1 tier filter
+                             mirror_ids=self._mirror_ids.get(
+                                 tr.chain_id))
         for oid in sorted(cert_partners):
             if oid not in l_of:
                 continue

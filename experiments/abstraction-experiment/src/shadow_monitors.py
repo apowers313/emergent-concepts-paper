@@ -726,6 +726,27 @@ class PairMonitorPool:
                                RunnerUpMonitor] = {}
         self.ru_refuted: dict[tuple[str, int, int], list[str]] = {}
         self.ru_masses_fn: Optional[Any] = None
+        # SCREEN-1 attribution matrix (final-report 3.1; SCR-FILL-1/3,
+        # AUTHOR-FLAGGED). Defaults = the pairwise-commit control,
+        # byte-identical to the R14 build.
+        #   mirror_mode: "none" = committed-stream-only evidence
+        #     (control); "event" = arm b (mirror on a co-activated
+        #     runner-up, per event); "state" = arm c (mirror once the
+        #     pair holds a licensed sharing state).
+        self.mirror_mode: str = "none"
+        # Arm c licensing bookkeeping: per pair key, (distinct
+        # co-activation encounters seen, last encounter id). A pair is
+        # licensed once the count reaches the SAME cold-start length
+        # the monitor's own first bet uses (no new constant).
+        self.coact_license_n: int = cold_start_len(ALPHA_E)
+        self._coact_enc: dict[tuple[str, int, int],
+                              tuple[int, int]] = {}
+        self.licensed_pairs: set[tuple[str, int, int]] = set()
+        # Lever "suff" (SCR-FILL-3): consolidation fire sufficiency at
+        # the per-channel ledger grain. False (default) = pooled SM-5
+        # quorum only.
+        self.ledger_grain_fire: bool = False
+        self.ledger_grain_fires: int = 0
 
     # ------------------------------------------------------------------
     def _key(self, tier: str, a_id: int, b_id: int
@@ -909,11 +930,33 @@ class PairMonitorPool:
         per[channel] = ((mean * n + d) / (n + 1), n + 1)
 
     # ------------------------------------------------------------------
+    def note_coactivation(self, tier: str, a_id: int, b_id: int,
+                          encounter_id: int) -> None:
+        """ARM c (SCR-FILL-1 reading "state"): count the DISTINCT
+        FILL-1 encounters on which this pair co-activated. At
+        cold_start_len(alpha_e) distinct encounters -- the same clock
+        the monitor's own first bet uses, no new constant -- the pair
+        holds the evidence-sharing state and every later evidence
+        event of either member feeds both streams."""
+        if self.mirror_mode != "state":
+            return
+        key = self._key(tier, a_id, b_id)
+        if key in self.licensed_pairs:
+            return
+        n, last = self._coact_enc.get(key, (0, -1))
+        if encounter_id == last:
+            return
+        n += 1
+        self._coact_enc[key] = (n, encounter_id)
+        if n >= self.coact_license_n:
+            self.licensed_pairs.add(key)
+
     def score_event(self, committed_id: int, channel: str, bucket: str,
                     l_committed: float,
                     l_counterpart_of: dict[int, float],
                     l_fallback: float, encounter_id: int,
-                    tick: int, tier: str = "concept") -> None:
+                    tick: int, tier: str = "concept",
+                    mirror_ids: Optional[set[int]] = None) -> None:
         """Feed one deduplicated evidence event of a committed instance
         to every live monitor OF THE EVENT'S TIER holding committed_id
         as a member (READ-ONLY cross-scoring, SM-6).
@@ -955,6 +998,23 @@ class PairMonitorPool:
             if mon.observe(stream, channel, bucket, d, m_a, m_b,
                            encounter_id):
                 mon.last_event_tick = tick  # TRK3-LOG-1
+            # SCREEN-1 arms b/c (SCR-FILL-1, AUTHOR-FLAGGED): the SAME
+            # evidence event also feeds the OTHER member's stream when
+            # that member is an admissible non-committed observer.
+            # (d, m_a, m_b) are canonical a-relative quantities -- only
+            # the stream attribution changes, so the mirrored feed adds
+            # no arithmetic and no new statistic; it rules that the
+            # runner-up's cross-score IS observation of the runner-up.
+            if self.mirror_mode != "none":
+                if self.mirror_mode == "event":
+                    ok = (mirror_ids is not None and other in mirror_ids)
+                else:
+                    ok = (self._key(mon.tier, mon.a_id, mon.b_id)
+                          in self.licensed_pairs)
+                if ok and mon.observe("b" if stream == "a" else "a",
+                                      channel, bucket, d, m_a, m_b,
+                                      encounter_id):
+                    mon.last_event_tick = tick
         if self.runnerup_mode:
             # RU-VAR-1: the SAME deduplicated evidence event feeds
             # every live runner-up monitor whose STREAM owner is the
@@ -1079,6 +1139,24 @@ class PairMonitorPool:
                 live = (mon.stream_a if starved == "b"
                         else mon.stream_b)
                 fired = live.min_of_four() >= self.boundary
+            # LEVER "suff" (SCR-FILL-3, AUTHOR-FLAGGED): the fire's
+            # sufficiency condition read at the grain SMD 2.8 defines
+            # the ledger on. The POOLED SM-5 quorum sums heterogeneous
+            # channels, so a PARTIALLY divergent pair -- exactly the
+            # hoist's own signature, and exactly a kind over two
+            # individuals -- can never cross it: the divergent
+            # channel's payoffs cancel the agreeing channels'. Under
+            # this reading a non-starved monitor whose exercised
+            # ledger is FULLY certified is ripe, and FILL-21 (as
+            # amended) decides the shape from that ledger exactly as
+            # it does today. Certification still requires BOTH
+            # streams, and starved pairs still defer, so no structure
+            # is bought from one-sided evidence.
+            if (self.ledger_grain_fire and not fired and starved is None
+                    and mon.channels
+                    and not mon.ledger_states()["OPEN"]):
+                fired = True
+                self.ledger_grain_fires += 1
             if fired:
                 self._consolidation_fire(key, mon, tick,
                                          starved is not None)

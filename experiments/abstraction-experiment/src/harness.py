@@ -531,6 +531,37 @@ def main(argv: Optional[list[str]] = None) -> str:
                              "FILL-24's flat reserved reference. "
                              "Default off = the R8/R9 build, "
                              "byte-identical.")
+    parser.add_argument("--arm", default="a", choices=["a", "b", "c"],
+                        help="SCREEN-1 attribution matrix (final-report "
+                             "3.1 NEXT STEPS; ledger SCR-FILL-1, "
+                             "AUTHOR-FLAGGED): what evidence a pair "
+                             "monitor may consume. 'a' = pairwise-"
+                             "commit (default; byte-identical current "
+                             "build) -- stream x fed only by "
+                             "observations COMMITTED to member x; "
+                             "'b' = runner-up feed (the same evidence "
+                             "event also feeds the other member's "
+                             "stream when that member was a "
+                             "co-activated runner-up on the committing "
+                             "token); 'c' = sustained-co-activation "
+                             "sharing state (the mirrored feed is "
+                             "licensed after cold_start_len(alpha_e) "
+                             "distinct co-activation encounters and "
+                             "then applies to every event).")
+    parser.add_argument("--levers", default="",
+                        choices=["", "basis", "suff", "basis+suff"],
+                        help="SCREEN-1 levers (ledger SCR-FILL-2/3, "
+                             "AUTHOR-FLAGGED). 'basis' = the "
+                             "co-activation event's participant basis "
+                             "read N-ARY (nominate every admissible "
+                             "pair in the co-activation set, not the "
+                             "top-two pair only). 'suff' = the "
+                             "consolidation fire's sufficiency "
+                             "condition read at the SMD 2.8 "
+                             "per-channel ledger grain (a non-starved "
+                             "monitor with a FULLY certified ledger "
+                             "is ripe) instead of the pooled SM-5 "
+                             "quorum. Default '' = neither.")
     parser.add_argument("--max-wall-seconds", type=float, default=None,
                         help="in-harness wall-clock cap (REM-5(c), "
                              "wave-1 CV-4): the run loop checks elapsed "
@@ -567,7 +598,8 @@ def main(argv: Optional[list[str]] = None) -> str:
                            mode=args.config, dedup=args.dedup,
                            routes=args.routes,
                            consolidation=args.consolidation,
-                           context_floor=args.context_floor))
+                           context_floor=args.context_floor,
+                           arm=args.arm, levers=args.levers))
     gym = build_gym(args.gym, args.ticks)
     if args.stub:
         learner = StubLearner(gym.extractor_registry(),
