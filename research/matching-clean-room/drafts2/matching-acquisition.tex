@@ -1,0 +1,334 @@
+\subsection{Concept Matching \& Acquisition}\label{sec:matching}\label{sec:acquisition}
+% drafts2 rewrite, 2026-08-08; revised after adversarial review the same day.
+% ONE subsection, matching the tex's own structure: recognition and acquisition
+% are two outcomes of one decision, and two headings would assert two
+% mechanisms.
+%
+% Shape: everything up to and including the Contexts paragraph answers HOW THE
+% DECISION IS MADE; everything after answers WHAT EACH OUTCOME COSTS AND
+% WRITES. The hinge is the comment block at that boundary, which sits after
+% "Contexts" and NOT at the argmax -- candidate assembly and Context matching
+% are still part of how the decision is made.
+%
+% REFACTOR 2026-08-10: the Context material that stood in the "Contexts"
+% paragraph is now its own subsection, drafts2/context-matching-acquisition.tex
+% (\label{sec:context-matching}), which follows this one. What remains here is
+% a four-sentence pointer. This section still OWNS everything Context matching
+% reuses -- the score, the derived zero, the priors, the reserved mass, decay,
+% the encounter, valence, and the acquisition ladder -- and the new subsection
+% states its substitutions against them rather than restating them.
+%
+% Audience assumed: PhD-level, psychology or neuroscience background.
+%
+% MARKERS
+%   [RULED #n]     settled in research/author-rulings.md
+%   [RULED 08-07]  author ruling 2026-08-07, not yet numbered: Concepts must
+%                  not have Feature edges
+%   [FORK]         depends on the open question of what a FeatureGroup is
+%                  (tmp/concept-feature-edge-ruling.md section 5)
+%   [PROPOSAL Dn]  pending item from decision-packet.md
+%   [PROPOSAL]     Claude-proposed, pending
+%   [CONFLICT]     two sources disagree; needs an author ruling, not an
+%                  editorial choice. Never resolved in this draft.
+%   [OPEN]         the canonical record itself flags this as unformalized
+%   [CANDIDATE REFERENCE]  a work the author has not read or vetted; do not
+%                  cite, and do not add a bib entry, until it is read
+%   [DEPENDENCY]   something outside this section must be added before this
+%                  text can be typed
+%
+% DEPENDENCY, whole file: one \ref target used below does not yet exist in
+% emergent-concepts.tex and must be created --
+%   \label{sec:forgetting} on Retention / Forgetting (tex l.599)
+% \ref{sec:prediction} is supplied by drafts2/prediction.tex, which carries
+% \label{sec:prediction} on its own heading; the tex's Prediction subsection
+% (tex l.629) takes that label when that draft is typed in.
+% \ref{sec:sculpting} and \ref{sec:abstraction} already resolve. The double
+% \label on this heading repairs the currently dangling \ref{sec:acquisition}
+% at tex l.372.
+
+Matching is recognition and recall: it reads the ontology and returns the structure that best accounts for the FeatureGroup saliency and cross-modal attention have made available. It is worth saying at the outset why this operation is load-bearing rather than merely preliminary. Concepts in this architecture are individuated by what they predict, so recognition is never an end in itself --- it is the act of deciding which body of accumulated prediction applies to the thing in front of the agent. A misrecognition is not a labeling error; it is a commitment to the wrong forecast, and every downstream prediction inherits it.
+
+Recognition and acquisition are therefore two outcomes of one decision rather than two mechanisms. Either the incoming FeatureGroup is an instance of something the ontology already contains, in which case the matched structure is routed to Sculpting (Section \ref{sec:sculpting}) and refined, or it is not, in which case new structure is acquired. The obvious way to decide is to score the best available fit and compare it against a cutoff --- accept above some typicality, spawn below it. We do not do this, and the reason is worth stating plainly: any such cutoff is a free parameter sitting on the most consequential decision in the architecture, and its value alone determines whether the agent lumps everything into a few overgeneral Concepts or splits every novel view into a new one. A model whose central claim is that structure emerges from experience cannot have that structure's granularity set by hand.
+
+\paragraph{Making novelty a hypothesis.}
+The cutoff disappears if ``this is something the ontology does not yet contain'' is made into a fully specified hypothesis and allowed to compete in the same contest as every existing candidate. % [RULED #12: acquisition by reserved-mass competition]
+A hypothesis that competes must supply two things: an account of what it expects to observe, so that it can be scored on evidence like any rival, and a prior probability that it applies at all. The first turns out to be the background statistics of the world, and it does double duty as the yardstick for every other candidate. The second is the agent's own recent rate of encountering genuinely new things, and it is developed in the second half of this section.
+
+What does a brand-new Concept predict? Nothing in particular --- and that is a substantive specification rather than an evasion. It expects each feature type to be present at whatever rate the world presents it, and it admits any value the extractor can produce. Two background quantities per feature type make this precise, one learned and one innate. % [PROPOSAL D3: background statistics as first-class graph state; pending ruling]
+The first, $q_f$, is the background presence rate of feature type $f$: the fraction of bound FeatureGroups in which $f$ appears at all. It is a Beta counter carried on the Feature node itself, updated on every bound FeatureGroup, and born at $\mathrm{Beta}(1,1)$, so an agent with no experience begins at $q_f = 1/2$ --- the flattest possible starting belief about how common anything is. The second, $g_{0,f}$, is the base density over values: uniform across the extractor's calibrated output range, $g_{0,f}(x) = 1/(\mathrm{hi}_f - \mathrm{lo}_f)$, the maximum-entropy density on a bounded interval and hence the flat value prior a newly acquired structure has before any observation constrains it.
+
+Unlike $q_f$, $g_{0,f}$ is never sculpted, and this is deliberate rather than merely economical. Sculpting it would fold the ontology the agent already has into the hypothesis that it has encountered something outside that ontology, and an agent whose novelty hypothesis has quietly learned to expect familiar values can no longer recognize unfamiliar ones. Calibrated ranges and noise floors are what the architecture's minimal innate endowment amounts to in operational terms. % [PROPOSAL D3]
+
+\paragraph{Where the edges live.}
+Before the scoring terms can be written down, one question has to be settled: whose edges do they read? Not the Concept's. Features attach to FeatureGroups, and Concepts relate to FeatureGroups; there is no Concept-to-Feature edge. % [RULED 08-07: Concepts must not have Feature edges]
+A candidate is therefore a Concept together with one of its FeatureGroups. If FeatureGroups are re-matchable sculpted structure, a Concept may hold several of them --- distinct appearance modes of one kind, the near and far side of an object, an artifact open and closed --- and the Concept-to-FeatureGroup PresenceEdge then acquires a criteriality of its own under the ordinary definition: how often this mode is the one present when this Concept is matched. That quantity enters the comparison as a term $w(C \to F)$, pricing how strongly the Concept expects this appearance mode; and, following the architecture's commitment to committing rather than averaging, a Concept is scored by its best-fitting FeatureGroup rather than by a mixture over them. % [FORK: whether the sculpted FeatureGroup is itself re-matchable structure, with per-encounter instances recorded separately, is the open question raised by the 08-07 ruling. If a Concept holds exactly one FeatureGroup, the appearance-mode capability does not arise and the combination rule below is vacuous.]
+% [PROPOSAL: the multi-FeatureGroup capability, the combination rule (max over a Concept's FeatureGroups), and the normalization of w(C -> F) -- whether it is the bare log criteriality or a background-normalized ratio -- are all Fork-A-only, and the combination rule is listed as an open SECONDARY question in tmp/concept-feature-edge-ruling.md section 5; pending ruling]
+
+\paragraph{The score.}
+The novelty hypothesis's specification has a consequence that does most of the work in what follows. Because it describes an unremarkable observation, it is also the natural reference against which remarkable ones are measured. So rather than asking how probable an observation is under a candidate --- a quantity with no interpretable scale --- we ask how much \emph{better} the candidate explains it than the background does. Each feature type contributes one additive term, in log units, to the score of a candidate FeatureGroup $F$, and evidence accumulates by summation: % [PROPOSAL D6: additive log-likelihood-ratio composition; pending ruling]
+
+$$
+s_f(F) \;=\;
+\begin{cases}
+\log\dfrac{a/(a+b)}{q_f} \;+\; \log\dfrac{\mathrm{St}\!\left(x_f \mid \mu,\kappa,\alpha,\beta\right)}{g_{0,f}(x_f)} & \text{$f$ expected and present with value $x_f$,}\\[10pt]
+\log\dfrac{1 - a/(a+b)}{1 - q_f} & \text{$f$ expected and absent,}\\[10pt]
+0 & \text{no edge for $f$,}
+\end{cases}
+$$
+
+where $(a,b)$ and $(\mu,\kappa,\alpha,\beta)$ are carried by $F$'s edge to feature $f$. The three cases carry three commitments.
+
+The first case separates \emph{confirmation} from \emph{information}. Suppose a candidate strongly expects a feature that almost everything in the world carries. Finding it confirms very little: with criteriality $0.99$ against a background rate of $0.95$, the term is $0.04$ nats, essentially nothing. A candidate that expects a feature only one percent of things carry, at criteriality $0.90$, earns $\log(0.9/0.01) = 4.5$ nats. Criteriality alone cannot distinguish these; the ratio against $q_f$ is what converts confidence into diagnosticity. The same logic governs the value term: dividing the edge's Student-$t$ predictive by the flat base density means a candidate earns nothing merely for being precise, only for being precise \emph{and right}, while a vague prediction correctly earns near zero whether it is confirmed or not.
+
+The second case is occlusion tolerance, and it is priced rather than waived. A candidate is charged for an expected feature's absence only to the extent that it expected the feature more strongly than the world at large does --- an edge born below the background rate is not charged at all --- and even then the charge stays finite, because the stored presence counts fold in the innate $\mathrm{Beta}(1,1)$, so the absent count $b$ is never zero and criteriality is strictly below one. An expected-but-absent feature therefore degrades a match and never disqualifies it --- the commitment the architecture needs in order to recognize partly hidden objects at all, which perception must do continuously. % [PROPOSAL D2: counts fold in the innate Beta(1,1); pending ruling]
+
+The third case is the open-world semantics, and its zero is a cancellation rather than a waiver. A feature type for which the candidate holds no edge is priced identically by the candidate and by the background --- both expect it at $q_f$ with a value anywhere in range --- so the two terms cancel exactly, whether the feature is present or absent. Unexplained extras are free. A warm mug is still a mug even though nothing in the mug's stored structure has ever had anything to say about temperature; and by the same cancellation, a candidate with more edges is not thereby harder to match, since both hypotheses are defined over the whole feature inventory and the richer-candidate penalty that afflicts naive independent scoring does not arise.
+
+One correction is needed before these terms may be summed. Feature extractors are not independent: a dozen edge detectors fire on one contour, and fur travels with four legs. Adding their terms naively counts one event in the world several times over. Each term is therefore weighted by the background co-occurrence of its feature type with the others present, so that a bundle of detectors that always fire together contributes roughly one feature's worth of evidence rather than one apiece. A mirrored weight applies to co-absent types, so a bundle occluded together --- the patch of an object hidden behind whatever stands in front of it --- costs roughly one member's absence penalty instead of all of them. The displayed equation shows the terms unweighted; each is multiplied by its correlation weight before summation. % [PROPOSAL: correlation weights, spec 3.2; pending ruling]
+
+\paragraph{Zero evidence, and why it must be derived.}
+Score the novelty hypothesis by the same rule and every term vanishes. Its expectations \emph{are} $q_f$ and $g_{0,f}$: it expects every feature type at exactly $q_f$, with a value anywhere in the extractor's range, so for every type --- present or absent --- numerator equals denominator and the logarithm is zero. % [PROPOSAL D3: the novelty hypothesis pays absence terms by the same rule; pending ruling]
+This is the third case of the scoring rule applied to every feature type at once: the novelty hypothesis is simply the candidate that holds no edges.
+
+It matters that the zero is derived rather than declared, and the reason is that a declared one would be the discarded threshold in a new place. Write the decision below out with novelty's likelihood left as an unknown $L_\nu$: a Concept is acquired exactly when novelty's prior plus $L_\nu$ exceeds every candidate's prior-plus-evidence, which rearranges to say that the agent acquires whenever the best candidate's advantage over novelty's prior falls short of $L_\nu$. That is a cutoff. Raising it splits and lowering it lumps, in the same way and for the same reason a typicality cutoff would, and it is the worse place to keep one because it looks like a modelling convention rather than a dial. What separates a model comparison from a heuristic here is not the arithmetic --- the two can produce identical numbers --- but what would have to change for a number to come out differently. A heuristic lets someone edit a constant. Here $L_\nu$ can move only if the novelty hypothesis's account of the world changes, which is a claim about what a brand-new structure expects, has to be defended as one, and drags every other consequence of that account along with it. Because novelty is specified as a distribution rather than as a default, and because the distribution it is specified as is the same one every candidate's ratio is taken against, $L_\nu$ is not available to be chosen: it is $\log 1$. % [NOTE for the author: this unknown was written $K$ in the previous version, which collided with $K$ for a Context in the Contexts pointer below and throughout Section \ref{sec:context-matching}. Renamed on the precedent of ruling \#8, which renamed the CRP concentration to theta on exactly this ground; the Context symbol is the one left alone, since the new subsection uses it throughout.]
+
+That double duty also fixes the scale of every other score in the architecture. A candidate that beats novelty by five nats explains the observation about $150$ times better than ``nothing in particular'' does; without a shared reference the sum of terms would be a number with no reading. It is likewise why $g_{0,f}$ must not be sculpted --- a requirement the construction above reached on its own grounds, and which this makes structural. The reference density is a term in the score of every candidate, so letting it learn would measure surprise against the very ontology whose adequacy is in question.
+
+The symmetry is load-bearing in a way that is easy to miss, and the failure it prevents is audited rather than hypothetical. Suppose the novelty hypothesis were defined over present features only, so that absences never entered its likelihood. Then a candidate's absence terms would lose their denominator, and an expected feature's failure to appear would be charged at the bare $\log(1 - a/(a+b))$ rather than against the rate at which the world withholds that feature anyway. The difference is exactly $\log\!\big(1/(1-q_f)\big)$ per occluded type, and it is paid only by hypotheses that have edges --- which is to say, only by what the agent already knows. On the recorded anchor, a twelve-edge structure with three features visible against a background rate of one half scores $-2.54$ under the asymmetric rule and spawns a duplicate, and $+3.70$ under the symmetric one and matches; the whole gap is nine occluded features times $\log 2$. An agent scoring the first way would mint a fresh Concept for every substantially occluded view of something familiar, and would do it more often the more it knew. % [PROPOSAL D3: figures are spec 3.1's symmetric-absence anchor, at (2,1) edges, provenance weight w_e = 1/2, R_f/sigma_f ~= 33, q_f = 1/2, where the symmetric absent term is -0.182 and the asymmetric one -0.875. The per-term figures depend on that operating point and on the provenance weight this draft does not introduce; the log(1/(1-q_f)) gap does not. Pending ruling.]
+
+\paragraph{Priors, and the decision.}
+Evidence alone is not enough, because base rates differ. If dogs are fifty times more common than cats in an agent's world, then a first cat encountered with a few odd features should be recognized as a dog --- and is, in this architecture, for exactly the reason a Bayesian observer would predict: with only a few odd features, the evidence differential is smaller than the prior gap. Each candidate therefore carries a prior weight $\pi_C$ reflecting how established it is. The quantity behind it is $\tilde{a}_C$, the \emph{recent attended use} of structure $C$: how much of the agent's recent experience $C$ accounts for, measured in encounters and discounted as they recede. A tilde marks a decayed mass throughout this section, of which there are three; one rule produces all three, and it is given below alongside the other two rather than here, because the three are only intelligible together. Priors are proportional to $\tilde{a}_C + 1$, the added one being the same Laplace convention the edges use, so that even a structure decayed to the floor keeps a prior above zero. % [NOTE for the author: the tilde is load-bearing. $a_C$ would collide with the Beta presence count $a$ on an edge, an unrelated quantity. If the paper wants a cleaner symbol, here is the place to choose one; the spec writes it a~_C.]
+
+Two consequences follow, and the first is what keeps the dog from becoming a trap. The decay rule caps $\tilde{a}_C$ above and floors it below, so the largest prior advantage any Concept can hold over any other is a fixed number of nats --- derived below, and around four --- which the retention rate settles rather than anyone choosing. Any evidence differential exceeding it defeats popularity outright, so a frequently used Concept can never absorb a genuinely distinct newcomer on habit alone. And because the prior is floored, a long-unused Concept remains recallable: on re-encounter its evidence, not its faded prior, carries the match. % [PROPOSAL D1: tempered, floored usage priors; pending ruling] [The bound derived below is spec 3.1's Delta_max. It bounds the Concept-vs-CONCEPT gap ONLY. The Concept-vs-NOVELTY gap is a different quantity and grows with ontology size -- spec 8.2's scale honesty -- and this draft does not claim otherwise.]
+
+The novelty hypothesis, written $\nu$, has as its prior the reserved mass $p_{\mathrm{new}}$, estimated below from the agent's own recent rate of first encounters. Probability mass is conserved: the existing Concepts share what novelty does not take, $\sum_C \pi_C = 1 - p_{\mathrm{new}}$, so in an environment that has lately been producing surprises, the one estimate that raises novelty's standing lowers every incumbent's at the same time. The decision is then a single comparison:
+
+$$
+C^{*} \;=\; \operatorname*{arg\,max}_{C \,\in\, \mathcal{C} \,\cup\, \{\nu\}} \Big[\, \log \pi_C \;+\; \max_{F \,\in\, \mathrm{FG}(C)} \Big( w(C \to F) \;+\; \sum_{f} s_f(F) \Big) \Big],
+\qquad \pi_\nu = p_{\mathrm{new}},
+$$
+
+where $\mathcal{C}$ is the candidate set assembled below and $\mathrm{FG}(C)$ is the set of $C$'s FeatureGroups. The novelty hypothesis holds no FeatureGroups and no edges; its inner term is zero, which is exactly what the cancellation above delivers, so novelty enters the comparison carrying only its prior. % [PROPOSAL: the inner max is the Fork-A combination rule flagged above; under one FeatureGroup per Concept it collapses to the single-bundle form]
+
+A match is declared exactly when some existing Concept outscores $\nu$; a new Concept is acquired exactly when $\nu$ outscores every existing candidate. There are no thresholds anywhere in the decision. % [RULED #12]
+Nothing is compared against a number; only scores are compared against other scores. The quantities entering them are measured from the agent's own history or fixed by the calibration of its sensors, with two declared exceptions: the retention rate, which the architecture already commits to elsewhere, and the scale on which valence magnitude is expressed.
+
+\paragraph{Finding the candidates.}
+Scoring presupposes a candidate set, and it is assembled along two routes that correspond to the top-down and bottom-up components familiar from the visual search literature.
+
+The fast path is top-down. The currently active Context primes the Concepts it expects to be present, each carrying a prior bonus derived from the relations the Context expects it to stand in \citep{Wolfe_2021}. That bonus has the same shape as a feature term one level up --- how strongly this Context expects this Concept, against how often the Concept turns up anywhere --- and since a Context holds no membership edge, its numerator has to be assembled from the relations themselves. Before any of them has been measured, what the Context expects of $C$ is the noisy-OR of the criterialities of its relations involving $C$: one relation that almost always holds is enough to expect the Concept, and further weak ones saturate rather than compounding without limit. Written against $C$'s background rate $q_C$, the rate at which $C$ turns up in a scene at all, % [RULED #11: membership in a Context is DERIVED through Relationship nodes, so the priming numerator must be relation-derived; the drafted Context-to-Concept presence factor pi_{k|c} is obsolete. The noisy-OR is the middle case of ctx_{k|c} in tmp/matching-math-relation-based.md, the copy-paste source the ruling names.]
+
+$$
+\mathrm{prime}(C \mid K) \;=\; \log \frac{1 - \prod_{r \,\in\, R_K(C)} (1 - p_r)}{q_C},
+$$
+
+where $R_K(C)$ are the relations Context $K$ aggregates that involve $C$, and $p_r$ is the criteriality of relation $r$ in $K$.
+
+Two properties of that expression carry the weight, and both come from elsewhere in the construction rather than from a choice made here. It is floored, because the criterialities and $q_C$ alike fold in the innate $\mathrm{Beta}(1,1)$ and neither can reach an endpoint, so a Context can neither insist on a Concept nor rule one out. And it is bounded above by $\log(1/q_C)$ however many relations the Context holds, because a noisy-OR over any number of terms is still below one. Priming therefore contributes a fixed quantity, set by stored structure and by the Concept's rarity, while feature evidence accumulates term by term with the number of features actually observed. That asymmetry --- not a special rule about contexts --- is what separates a bear recognized in a kitchen from a bear that cannot be recognized there at all: enough features always overcome an incongruent Context. Priming is accordingly a generator and never a filter. It can add candidates and raise their scores, and it can never remove one from consideration, which is the one thing no bounded bonus could compensate for. % [PROPOSAL: fast path as generator-never-filter, spec 3.3; pending ruling]
+% [NOTE on "bounded", for the author: log(1/q_C) is finite but not small, and
+% for a rare Concept in a long-lived agent it grows like the log of the
+% number of scenes, since q_C's Beta floor is 1/(n+2). The load-bearing
+% property is not that the bonus is small; it is that it does not grow with
+% the number of features observed, which is what the bear argument actually
+% uses. Spec 3.3 and 00-summary 5.6 both say "bounded" without saying
+% bounded by what.]
+% [OPEN, and the author has to rule: ctx_{k|c} has a further case in
+% tmp/matching-math-relation-based.md. When a relation's partner is already
+% resolved in the scene, the Context supplies not only the expectation that C
+% is here but the geometry it should be at, and the factor becomes
+% p_r * St(d). That case is EVIDENCE about this observation rather than a
+% prior; it is unbounded in the number of resolved partners, so the
+% boundedness argument above does not cover it; and it is the same quantity
+% the interpretation weight of spec 3.1 scores separately as the relation
+% term w_rel(g,h), so carrying it in both places counts each relation twice.
+% This draft states the priming bonus as the expectation part only. The
+% author must say which term carries the measured geometry.]
+
+The slow path is bottom-up. The Features of the incoming FeatureGroup act as an inverted index into the graph, retrieving the structures whose edges expect those features at those values; candidates are verified in decreasing order of an upper bound on their attainable score, and enumeration stops once no unexamined candidate could beat the best score already found. This bottom-up retrieval is the graph's spreading activation --- each Feature activates the structures with an edge to it, and structures that light up together are the co-activation abstraction reads (Section \ref{sec:abstraction}). % [RULED #9: spreading activation is the mechanism, co-activation the resulting state]
+One small change to that stopping rule is worth its cost. Enumeration continues until no unexamined candidate could beat the \emph{second}-best score already found, so the decision returns the best-scoring runner-up in the comparison above --- priors included, primed candidates included --- along with its score, rather than discarding it. A pair that competed for one observation is the natural unit for asking later whether the two are the same thing at all (Section \ref{sec:prediction}); nothing beyond those two is retained. % [DEPENDENCY: consumed by Section \ref{sec:prediction}, whose pair monitors are nominated from it] [PROPOSAL SM-8: winner-and-runner-up nomination, top two only; unratified. The relaxed stopping rule is a stated change to spec 3.4, which stops at the best exact score already found and therefore certifies only the winner: an unexamined candidate can beat the runner-up while failing to beat the winner, so under the spec's rule the returned second place is merely the best of those examined. Stopping at second-best is what makes the runner-up exact, and it is not a free by-product of the enumeration order. Nothing deeper is claimed: spec 6.1 records the audited unreliability of runner-up orderings beyond the top two.]
+
+The index narrows who is examined and provably never what wins, which is not fastidiousness: a silently missed candidate becomes a spurious acquisition, and spurious acquisitions are the failure mode this architecture must not have. Retrieval is typically sublinear in ontology size, but sublinearity is a property of the ontology's stratification rather than of the algorithm --- a feature shared by thousands of Concepts degrades the index toward a linear scan until abstraction hoists it to a parent stratum, which makes hoisting a stated precondition of the complexity claim rather than an independent convenience. % [PROPOSAL: exact-index retrieval discipline, spec 3.4; pending ruling]
+
+The slow path always runs, and acquisition requires it: the novelty hypothesis must win the global comparison, not merely beat a primed shortlist. This single rule is what prevents an incongruent Context from either blocking recognition or manufacturing a new Concept.
+
+\paragraph{Contexts.}
+The same machinery matches Contexts, one level up: the scene takes the role the incoming FeatureGroup plays here, a stored Context takes the role of a candidate, and the same argmax against a reserved novelty hypothesis of the same construction decides between re-entering a situation and acquiring a new one. Section \ref{sec:context-matching} carries out that substitution and states what each outcome writes.
+% [TRIMMED 2026-08-10: a third sentence here named two of that section's
+% results -- that q_C is the Context level's counterpart of q_f, and that a
+% Context stores no membership edge. Both are already stated above, in the
+% priming-bonus paragraph and its ruling-#11 marker, and again in
+% context-matching-acquisition.tex; three statements of each across two files
+% is one too many. Nothing was dropped: the priming paragraph above still
+% carries both facts at the point where the reader needs them.]
+% [REFACTORED 2026-08-10, at the author's request: the four paragraphs that
+% stood here are now research/matching-clean-room/drafts2/
+% context-matching-acquisition.tex, which supplies \label{sec:context-matching}
+% and develops Context matching, sculpting and acquisition at length. Nothing
+% was dropped in the move. The markers that travelled with the text -- RULED
+% #10, #11, #16, the transition-prior and local-reserve proposals, the count
+% question, the relation-persistence OPEN item, and the DEPENDENCY on the
+% per-Context scores prediction.tex consumes -- are carried in that file.]
+
+% ------------------------------------------------------------------------
+% HINGE. Everything above answers how the decision is made. Everything below
+% answers what each outcome costs and what it writes.
+% ------------------------------------------------------------------------
+
+\paragraph{What acquisition writes.}
+When the novelty hypothesis wins, the content of the new structure is as much a consequence of the comparison as the decision to create it was. What is written into the graph \emph{is} the novelty hypothesis updated by the founding observation: one application of the standard Sculpting update (Section \ref{sec:sculpting}) to the novelty hypothesis's own value prior --- flat over the extractor's range, with no effective evidence behind it ($\kappa = 0$) and a precision belief carrying only the sensor's noise floor ($\alpha = 1/2$, $\beta = \sigma_f^2$) --- taking the founding FeatureGroup as the datum. For a founding feature observed with value $x$, this yields
+
+$$
+(a, b) = (2, 1), \qquad (\mu, \kappa, \alpha, \beta) = \left(x,\; 1,\; 1,\; \sigma_f^2\right),
+$$
+% [PROPOSAL D2 and spec 5.2 birth table: the founding state as the exact
+% one-observation posterior of the declared novelty value prior. The identity
+% holds only at alpha_0 = 1/2 and beta_0 = sigma_f^2; spec 5.2 records that
+% the earlier alpha_0 = 1 makes the posterior claim false as algebra. Pending
+% ruling.]
+
+where the presence counts are the innate $\mathrm{Beta}(1,1)$ plus the founding sighting, giving criteriality $2/3$, and $\sigma_f$ is the extractor's noise floor. Acquisition mints a Concept node, a FeatureGroup carrying these edges, the PresenceEdge relating them at $(2,1)$, and the relationship edges that link that FeatureGroup into the Context it was first seen in. % [RULED 08-07] [RULED #11: the relationship edges are how the new structure joins the scene at all, there being no direct Concept-to-Context edge] [RULED #16: it is the FeatureGroup and not the Concept that the ContextRelationship relates] [FORK]
+
+Neither of these founding states is arbitrary, and the value state is the more instructive. Setting the founding scale from the sensor's noise floor makes the newborn structure's predictive spread exactly the spread a second reading of the same underlying quantity would have --- which is the honest thing to believe after one observation, and which no other choice of founding scale delivers once the degrees of freedom are pinned at the minimum that yields a proper predictive. That predictive is a Student-$t$ with two degrees of freedom: heavy-tailed, so a second sighting that differs somewhat is tolerated rather than rejected, and proper, so it can be scored immediately.
+
+One-shot acquisition is therefore an identity rather than a policy. The structure is usable for prediction the moment it is born, and everything after the first observation is ordinary sculpting of the same edges by the same rule. What repetition adds is not usability but precision: the predictive narrows, criteriality separates the reliable features from the incidental ones, and the prior rises. One update rule, two distinct events on two timescales --- acquisition writes the structure in a single step, sculpting refines it over repetitions --- which is the mechanism behind the dissociation the introduction predicts between accuracy on already-seen instances and generality to novel ones.
+% [CONFLICT, needs the author: the introduction's PRIMARY 1 states that
+% acquisition and generalization are "separate processes at separate rates"
+% and that "only a two-process system shows the separation"; state doc
+% Section 9 sides with the introduction. This section derives the same
+% dissociation from ONE update rule applied once versus many times. The two
+% framings must be reconciled explicitly somewhere in the paper. This draft
+% deliberately does not choose between them.]
+
+\paragraph{The reserved mass.}
+The remaining quantity is $p_{\mathrm{new}}$. It cannot be a constant, because the honest answer differs by situation: in a familiar kitchen almost nothing is new, on an unfamiliar street a great deal is, and a single number set too low leaves the agent unable to acquire while one set too high leaves it spawning a Concept for every unusual view. Nor can it be tuned, since it would then be the largest free parameter in the architecture sitting directly on the decision the architecture is about. It must be measured, and the agent must measure it from its own experience.
+
+The estimate is the classical one for missing mass \hl{citation: Good 1953}. % [CANDIDATE REFERENCE: Good 1953 on missing-mass estimation. Not in references.bib, not yet read or vetted by the author. The placeholder is retained deliberately; do not resolve it by inventing a bib entry.]
+Consider structures the agent has acquired recently and not yet encountered a second time. Each is, by construction, a kind rare enough to have surfaced a single time --- and a world containing kinds that rare very probably contains others, at similar rarity, that have not surfaced at all. The singletons are the visible edge of the unobserved population, and their rate estimates the probability that the next draw falls outside everything seen so far. Writing $\tilde{N}_1$ for the mass of such structures and $\tilde{n}$ for the agent's encounters, both of them decayed masses in the sense the next paragraph makes precise,
+
+$$p_{\mathrm{new}} \;=\; \frac{\tilde{N}_1 + 1}{\tilde{n} + 2},$$
+% [PROPOSAL D1: Good-Turing reserved mass, decayed and per-encounter
+% deduplicated; pending ruling]
+
+where the added pseudo-counts stand for one imaginary new observation and one imaginary familiar one. They are not cosmetic. Without them the estimate is $0/0$ at birth, when it is most needed; and in a thoroughly learned environment where every structure has been seen twice it would read exactly zero, asserting that novelty is impossible --- a belief no subsequent evidence could ever overturn. With them, an agent with no experience begins at $1/2$, which is the right thing for such an agent to believe, and the correction shrinks in importance as real experience accumulates without ever vanishing, which is what puts a floor under the estimate.
+
+\paragraph{What counts as an encounter.}
+The estimator counts draws from a population, so it depends entirely on what constitutes one draw --- and the answer is not one per perceptual moment. An agent that watches a dog for forty successive moments has drawn one dog, not forty; counting per moment would let sustained attention alone persuade the agent that the world had stopped producing novelty. The unit is one draw per engagement, and the architecture already individuates engagements. The Episodic Timeline links FeatureGroups across successive Contexts, identifying the same FeatureGroup over time with the aid of motion extractors \citep{kalal_tracking-learning-detection_2012}; an encounter is the life of one such tracked FeatureGroup, beginning when it is bound and linked to a structure and ending when tracking no longer identifies it. Each encounter contributes one attendance event. % [PROPOSAL: encounter defined as the life of a tracked FeatureGroup (author, 2026-08-08); resolves the boundary the spec left open] [FORK: if FeatureGroups are re-matchable structure, the encounter attaches to the per-encounter tracked instance instead]
+
+This costs no new constant. The boundary is not a timer but a consequence of whether perception is still tracking the object, so the sampling unit is inherited from the mechanism that individuates objects over time rather than declared alongside it.
+
+\paragraph{Decay, and the horizon it sets.}
+Three quantities in this section are decayed masses, and one rule produces all three. Its clock is the attendance event just defined --- one per encounter, shared by the whole graph, so that everything ages on the same schedule and the three stay commensurable. On each event a decayed mass is first multiplied by a \emph{retention factor} $\rho$, strictly between zero and one, and then credited with whatever that event contributed to it. Writing $\tilde{m}$ for any such mass and $c$ for the credit,
+
+$$\tilde{m} \;\longleftarrow\; \rho\,\tilde{m} \;+\; c .$$
+% [DEPENDENCY: the Retention / Forgetting subsection (tex l.599) says only
+% that "the effective evidence kappa and the presence counts decay towards a
+% plasticity floor" -- NEITHER a functional form NOR a rate. Everything in
+% this paragraph and all three bounds below rest on both, so the geometric
+% form and rho must be stated there before any of it can be typed. Spec 8.2
+% and the constants ledger classify rho_ret as framework-level "from the
+% tex's Retention section", inherited from a section that does not supply
+% it. \label{sec:forgetting} is likewise still owed.]
+
+Everything follows from iterating that recursion. A mass credited $1$ at every event does not grow without bound; it converges to the fixed point of the map, and a mass credited once and never again decays to a negligible fraction of itself over roughly the same number of events. That one number is worth naming, because it is the only thing $\rho$ contributes to the architecture:
+
+$$H \;=\; \frac{1}{1-\rho} .$$
+
+$\rho$ is therefore better read as a length than as a rate. $H$ is the \emph{horizon}: the width, in encounters, of the window every statistic in this section is computed over. At $\rho = 0.99$ the horizon is a hundred encounters. % [PROPOSAL, notation: spec 3.1 and the constants ledger call this n_max. That name misleads, and the author should consider H or another neutral symbol -- "n_max" reads as "the largest value of n", but the same number is simultaneously the ceiling on a~_C, which is per-structure and not an n at all. One number, three roles, and only one of the three is about n.]
+
+The three masses are that one recursion with three different credits, and stating them together is what makes their relationship visible:
+
+$$
+\begin{aligned}
+\tilde{a}_C \;&\longleftarrow\; \rho\,\tilde{a}_C \;+\; \mathbf{1}[\,C\ \text{attended}\,], \\[3pt]
+\tilde{n} \;&\longleftarrow\; \rho\,\tilde{n} \;+\; 1, \\[3pt]
+\tilde{N}_1 \;&\longleftarrow\; \rho\,\tilde{N}_1 \;+\; \mathbf{1}[\,\text{an acquisition}\,] \;-\; \rho^{\,k}\,\mathbf{1}[\,\text{a second attendance}\,],
+\end{aligned}
+$$
+
+with $1 \leq \tilde{a}_C \leq H$, $0 \leq \tilde{n} \leq H$, and $0 \leq \tilde{N}_1 \leq \tilde{n}$. Each range is a consequence of its credit, and each is used below.
+
+\emph{Recent attended use} $\tilde{a}_C$ is credited only on events where $C$ was the structure attended. That the clock is global while the credit is not is the whole of what makes this recent use rather than lifetime use: a structure loses standing while other things are being attended, not merely while nothing happens. Its floor of $1$ is not a convenience but a statement --- forgetting can undo an accumulation and cannot un-happen the acquisition event, which carried exactly one encounter of evidence.
+
+\emph{Recent encounters} $\tilde{n}$ is credited on every event, since every attendance event is by definition one encounter. It is thus the same quantity as $\tilde{a}_C$ read across the whole graph instead of one structure, which is why they share a ceiling: $\tilde{n}$ climbs to $H$ and stays there. This is what makes it a soft-edged window over recent experience rather than a count of everything ever encountered, and it is why the estimate describes the recent world rather than averaging over a lifetime --- an agent that has moved environments should not blend them.
+
+\emph{Recent singleton mass} $\tilde{N}_1$ is the one that counts structures rather than events, and it needs one further idea. Each structure receives a token of $1$ when acquired; the token decays with everything else; and it is withdrawn when that structure is attended a second time. $\tilde{N}_1$ is the sum of the tokens still outstanding. Since a token has been decaying since its structure was born, what is withdrawn is its decayed remnant $\rho^{\,k}$, where $k$ is the number of attendance events since that acquisition --- not a full $1$. A structure acquired long ago and still unseen a second time was already counting for a fraction of one acquired last week, and withdrawing it costs exactly that fraction. The token needs no storage of its own: everything decays at one rate on one clock, so $\rho^{\,k}$ is recovered from a birth stamp on the attendance counter, and decay is applied lazily on touch in any case.
+% [PROPOSAL, and the author should see this one: spec E4 says N1~
+% "increments when a structure is CREATED, decays, is removed on second
+% attendance" and never says HOW MUCH is removed. The decayed remnant is the
+% only quantity that works. Subtract a full 1 and the mass goes negative for
+% anything old -- at rho = 0.99 a structure born 300 events ago carries about
+% 0.05, not 1. Subtract nothing and structures never leave, so the mass
+% ratchets and p_new never subsides, which destroys the self-correction the
+% first bookkeeping rule below exists to provide.]
+
+Three bounds now fall out of the horizon, and stating them together is the point, because they are one fact wearing three faces. \emph{The prior gap is bounded}: since $\pi_C \propto \tilde{a}_C + 1$ and $\tilde{a}_C$ ranges over $[1, H]$, the widest ratio between two Concepts' priors is $(H+1)/2$, so popularity can confer at most $\log\big((H+1)/2\big)$ nats --- about $3.9$ at $H = 100$. That is the promise made when the dog and the cat were introduced: any evidence differential larger than it defeats any base rate. \emph{The reserved mass is floored}: $p_{\mathrm{new}}$ is least when nothing is a singleton and the window is full, giving $1/(H+2)$, about one in a hundred, so however thoroughly the agent learns its world, novelty never stops being a live hypothesis. \emph{The price of acquiring is capped}: a new Concept costs $\log(1/p_{\mathrm{new}})$ nats, so it can never exceed $\log(H+2)$, about $4.6$, and there is no state of experience in which the agent becomes unable to acquire. Each of the three is the logarithm of something like $H$, and $H$ is the retention rate the architecture already commits to, read as a length.
+
+Three bookkeeping rules then keep the estimate honest, and each exists because its absence produces a specific pathology. A structure enters $\tilde{N}_1$ when it is created and leaves when it is encountered a second time, which makes the estimator self-correcting: a burst of acquisition raises the rate, and if those acquisitions were real they are re-encountered and the rate subsides. Re-encountering a long-forgotten structure counts as evidence \emph{against} missing mass rather than for it --- returning to a house unvisited for years recognizes hundreds of things, and an agent that scored those as first encounters would conclude the world had filled with novelty at precisely the moment nothing new was happening, raising the bar on every match while weakening its own brake on duplication. And when a duplicate is recognized as such and absorbed, the ledger returns its contribution, so a spurious acquisition lowers the rate again instead of making the next one easier. That last rule is what gives the acquisition loop negative rather than positive feedback. % [PROPOSAL: the third rule requires merge, which the tex does not currently have]
+
+One invariant underlies all of this: $p_{\mathrm{new}}$ remains a probability only because $\tilde{N}_1$ never exceeds $\tilde{n}$, which holds only if creation and attendance are the same event. A structure is born and attended together. The induction is immediate now that both sit on one clock at one rate: each event scales both by $\rho$; then $\tilde{n}$ takes its credit of one, and $\tilde{N}_1$ takes a credit of one only when that same event was also a birth. So $\tilde{N}_1$'s credit never exceeds $\tilde{n}$'s, and $\tilde{N}_1$ alone gives tokens back. A structure that could be born without being attended would break it in a single step.
+
+\paragraph{Localization.}
+A single global rate would still make the agent equally open in every situation. Each Context therefore keeps its own tally, and the rate consulted is the local one, smoothed hierarchically toward the global rate: a Context with little history of its own leans on the world's rate, and its own counts progressively override that inheritance as it accumulates experience. A familiar kitchen becomes markedly conservative; an unfamiliar street begins near the global rate and rises if surprises keep arriving; and returning home restores conservatism immediately rather than after a period of re-learning. Concepts and Contexts keep separate tallies from one another, so that churn in one cannot inflate the novelty rate governing the other.
+% [PROPOSAL: per-context novelty ledgers with hierarchical smoothing. State
+% doc correction 12.22 REQUIRES contextual localization of the reserve (the
+% chess correction: openness to unseen chess moves is a property of the chess
+% Context, not of the knight node or the transform stratum); the clean-room
+% decision packet instead lists context-conditioned novelty rates among the
+% items DELIBERATELY EXCLUDED, as footnote-scale future work. Pending ruling
+% on which the paper does. This was previously mismarked as a D1 item; D1
+% covers the Good-Turing rate and the tempered priors only.]
+% [CONFLICT, needs the author, raised 2026-08-10 and flagged in BOTH files:
+% "returning home restores conservatism immediately rather than after a period
+% of re-learning" is contradicted by the measured record. The gym campaign's
+% final report, 3.3(e), states that per-Context prior masses decay on the
+% shared global attendance clock, so "a Context inactive for ~100 events loses
+% ALL its local mass -- cross-tenure in-context recall is unprotected as
+% written", and the round-3 audit records the same caveat as
+% "shared-clock horizon makes protection within-tenure only (author-facing)".
+% Under the decay rule this section states, the local tally IS one of the
+% decayed masses, so the sentence above holds only within a horizon H of the
+% last visit. Either the sentence is qualified, or the Context ledger is
+% exempted from the shared clock, which is a further commitment no source
+% makes. The same conflict is marked at the Localization sentence of
+% drafts2/context-matching-acquisition.tex. Not resolved in either draft.]
+
+One case is not yet covered. At true first contact the Context itself is barely recognized, so the rate consulted should compound the uncertainty in the Context match with the Context's own accumulated history --- two uncertainties, not one. A total novice recognizes no Context at all and should therefore be near-maximally open to acquiring, which is the right outcome; but the architecture does not yet say how the two uncertainties compound.
+% [OPEN: state doc correction 12.22 flags exactly this as an unformalized
+% wrinkle ("total-novice = unrecognized-context = near-maximal reserve, which
+% is the correct behavior but needs writing down carefully"). The author
+% should decide whether the paper states it as an open item, as here, or
+% omits it.]
+
+The global estimate is the same expression with the same structure, its inherited rate being $1/2$ --- the rate assumed when there is no wider experience to consult. The Laplace correction introduced above and the hierarchical smoothing therefore have the same shape, the global one being the local one with no parent left to consult. % [Note for the author: the constants ledger classifies the hierarchical form as the Beta(1,1) convention stretched to a hierarchical role, i.e. the derivation runs from Laplace to the hierarchy rather than the other way. The text above claims a shared shape, not a derivation; do not strengthen it.]
+
+\paragraph{Valence.}
+Stakes shift the comparison. The magnitude of the current valence signal enters as an additive bonus on the novelty hypothesis's score, so a surprise encountered under pain or reward requires less evidence to spawn structure than a neutral one --- the multiplier on novelty described in the Sensory Valence subsection, expressed in the units the comparison actually uses. On the log scale of the score this is an additive term; in probability terms it multiplies novelty's odds. The bonus grows only logarithmically in the valence magnitude, so it shifts the comparison without ever dominating the feature evidence, which accumulates term by term. % [RULED #3/#6: valence amplifies acquisition] [PROPOSAL: functional form log(1 + |v|/v_0); pending ruling. NOTE: this form is unbounded in |v| -- the constants ledger records an endpoint at which a large enough valence trades the monitor guarantee away entirely -- so it must not be described as a bounded bonus. v_0 is a declared free operating characteristic.]
+
+\paragraph{Not every surprise is a Concept.}
+Finally, surprise does not always indicate a missing Concept, and acquisition is arbitrated smallest-structure-first. The candidate structures are ordered by size --- feature edge, then Transform, then Concept, then Context --- and what is acquired is the smallest structure whose acquisition accounts for the failure, with larger structure bought only once every smaller locus is already explained. An unexplained feature present on an otherwise successful match acquires an edge on the matched FeatureGroup. An unexplained change acquires a Transform on the relevant (Concept, Context) pair. A FeatureGroup for which novelty beats every Concept acquires a Concept. Unexplained co-occurrence among recognized Concepts acquires a Context. The failing term in the score localizes the blame: surprise escapes at a specific locus in the graph, and that locus is what is bought. % [PROPOSAL: escape-locus arbitration, spec 5.1; pending ruling] [FORK: under the 08-07 ruling a FeatureGroup rung sits between edge and Transform -- a familiar Concept seen in an unfamiliar mode acquires a FeatureGroup, not a Concept]
+
+The larger rungs of that ladder carry a price, and the smaller ones do not. When a Concept is acquired, the prior it had to overcome is exactly the model cost of the structure it creates: $\log(1/p_{\mathrm{new}})$ nats --- a cost the agent sets for itself, from its own recent history of being surprised, and which no one has to choose. A feature edge, by contrast, is written outright, with no comparison to win and no price to pay: its influence is bounded and its wrongness self-corrects through sculpting and decay. Where the Transform rung falls between these two is not yet settled. % [PROPOSAL: ruling #12 explicitly leaves open whether the reserved-mass construction governs Transform and Context acquisition. Spec 5.1 acquires edges, count rungs and Transforms one-shot with no test, and spec 5.3 says tier-1 structures "carry no certificate and need none" -- but the ruling has not been extended, so this draft does not assert reserved-mass pricing at the Transform level either way.]
+
+\paragraph{Relation to categorization models.}
+% [PROPOSAL: this paragraph may belong in Positioning rather than here; a reader
+% with a psychology background will otherwise raise the question at this point.]
+% [CONFLICT, needs the author: the clean-room 00-summary section 3 excludes the
+% psychology-of-categorization tradition on the ground that it "assumes
+% top-down category assignment". The state doc says the opposite about the
+% relationship -- l.39: "It converges independently on the Rational Model of
+% Categorization (Anderson) and its Dirichlet-Process formalization -- i.e. we
+% are, in effect, building a graph-native RMC"; see also l.27 ("Anderson's
+% Rational Model = our CRP") and the mapping table at l.472. The state doc is
+% source #2 and the 00-summary is supporting material, so the paragraph below
+% follows the state doc -- but the two documents disagree and the author
+% should rule, since the 00-summary's claim is also factually wrong: RMC
+% infers its cluster count from a CRP and is unsupervised.]
+% [CANDIDATE REFERENCES, none of which are in references.bib and none of which
+% the author has read or vetted. Every literature claim below needs one
+% attached before this paragraph can be typed: Anderson's Rational Model of
+% Categorization; its Dirichlet-process and HDP formalizations (Griffiths,
+% Canini, Sanborn); Ashby and Alfonso-Reese on category learning as density
+% estimation; Nosofsky on exemplar models; Love, Medin and Gureckis on
+% SUSTAIN. Do NOT add bib entries for these until the author has read them.]
+The construction above converges on the rational and Bayesian models of categorization rather than departing from them, and it is worth saying where the convergence ends. Those models are unsupervised: the Rational Model infers how many categories there are from a Chinese-restaurant prior rather than being told, and the Dirichlet-process formalizations that followed it do the same. The reserved novelty mass developed above is that idea carried onto a graph, and the resemblance is close enough that this architecture can fairly be described as a graph-native rational model of categorization. What differs is not the statistics but three commitments the rest of the architecture rests on. The first is perceptual grounding: features here arrive from calibrated extractors and the representation is itself the object being learned, where those models operate over amodal feature vectors handed to them. The second is context-conditional prediction: what a Concept predicts depends on the Context it is in, so predictions attach to concept-in-context pairs rather than to a category that means the same thing wherever it is encountered. The third is bold commitment: this architecture picks one identity, uses it as fact for prediction, and lets accumulated failure reopen the question (Section \ref{sec:prediction}), where a rational model returns a graded posterior over membership. % [DEPENDENCY: \label{sec:prediction} is supplied by drafts2/prediction.tex and belongs on the Prediction subsection, tex l.629, when that draft is typed in]
+The last is the sharpest, and it is the one the rest of the architecture depends on: a graded posterior cannot support bold one-shot prediction, and bold one-shot prediction is what this architecture exists to provide.

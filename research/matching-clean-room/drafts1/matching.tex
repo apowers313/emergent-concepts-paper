@@ -1,0 +1,37 @@
+\subsection{Matching}\label{sec:matching}
+% Proposed replacement for the current Matching subsection (emergent-concepts.tex l.371-379).
+% [RULED #12] marks settled theory (author-rulings.md #12); [PROPOSAL Dx] marks
+% pending decisions from tmp/matching-clean-room/decision-packet.md.
+% This draft depends on amendments-elsewhere.md item 1 (D2 fold-in birth counts);
+% without it the absent term is log 0 for fresh edges.
+Matching is a synonym for recognition or recall --- it reads the ontology graph and returns the best-fitting Concept for the FeatureGroup that saliency and cross-modal attention have made available. A successful match is routed to the Sculpting mechanisms (Section \ref{sec:sculpting}) to further refine the matched structure for future use; when no existing structure fits, a new Concept is Acquired (Section \ref{sec:acquisition}). Both outcomes are decided by a single comparison, described below; the same machinery, applied to relationships between recognized instances rather than to features, matches Contexts. % [PROPOSAL: the same reserved-mass construction at the Context level -- ruling #12 deliberately leaves this open; Context re-matchability itself is ruled (#10)]
+
+Each candidate Concept is scored by how much better its sculpted edges predict the observed FeatureGroup than the world's background statistics do. Two background quantities calibrate the comparison: $q_f$, the background presence rate of feature type $f$ --- a Beta counter carried on the Feature node itself and updated on every bound FeatureGroup --- and $g_{0,f}$, the base density of a value of type $f$, uniform over the feature extractor's calibrated output range. % [PROPOSAL D3: background presence rates and never-sculpted uniform base measures as first-class graph state; pending ruling]
+Each feature type contributes one additive term to a candidate's score: % [PROPOSAL D6: additive log-likelihood-ratio composition; the displayed equation is the unweighted simplification of spec 3.1/3.2 (provenance and correlation weights at 1); pending ruling]
+
+$$
+s_f(C) \;=\;
+\begin{cases}
+\log\dfrac{a/(a+b)}{q_f} \;+\; \log\dfrac{\mathrm{St}\!\left(x_f \mid \mu,\kappa,\alpha,\beta\right)}{g_{0,f}(x_f)} & \text{$f$ present with value $x_f$,}\\[10pt]
+\log\dfrac{1 - a/(a+b)}{1 - q_f} & \text{$f$ expected but absent,}\\[10pt]
+0 & \text{$f$ unknown to both hypotheses.}
+\end{cases}
+$$
+
+The first case reads: the more strongly $C$ expects the feature than the world at large does (criteriality $a/(a+b)$ against the background rate $q_f$), and the better the observed value fits the edge's Student-$t$ predictive $\mathrm{St}(\cdot \mid \mu,\kappa,\alpha,\beta)$ than a value drawn from anywhere in the extractor's range, the more evidence the feature contributes. The second case charges $C$ for expecting a feature that is not there, priced against how surprising that absence would be by chance; because the stored counts include the innate $\mathrm{Beta}(1,1)$ endowment, the charge is always finite --- occlusion degrades a match, it never disqualifies one. % [PROPOSAL D2: counts fold in the innate Beta(1,1); pending ruling]
+The third case is the open-world semantics: a feature that $C$ carries no edge for is priced identically under $C$ and under the background, so the two cancel and unexplained extras cost nothing. The $q_f$ denominators also make rare features weigh more than common ones: confirming a feature that almost nothing in the world carries is strong evidence; confirming a ubiquitous one is nearly none. % [PROPOSAL D3: rarity weighting via background rates; pending ruling]
+Correlated features share their evidence: a bundle of detectors that fire together in the world at large counts roughly once, not once per detector. % [PROPOSAL: correlation weights (spec 3.2), omitted from the displayed equation; pending ruling]
+
+The decision is a comparison, not a threshold test. Matching always includes a reserved novelty hypothesis $\nu$ --- a reserved share of probability mass representing ``this is a Concept the ontology does not yet contain'' --- scored in the same comparison, on the same evidence, as every existing candidate. % [RULED #12: acquisition by reserved-mass competition]
+The novelty hypothesis expects every feature at exactly its background rate, admits any value in the extractor's range, and pays absence charges by the same rule as every candidate, so all of its evidence terms are identically zero; it enters the comparison carrying only its reserved mass $p_{\mathrm{new}}$ (Section \ref{sec:acquisition}): % [PROPOSAL D3: symmetric novelty hypothesis (novelty pays absence terms too); pending ruling]
+
+$$
+C^{*} \;=\; \operatorname*{arg\,max}_{C \,\in\, \mathcal{C} \,\cup\, \{\nu\}} \Big[\, \log \pi_C \;+\; \sum_{f} s_f(C) \,\Big],
+\qquad \pi_\nu = p_{\mathrm{new}},
+$$
+
+where $\mathcal{C}$ is the candidate set and $\pi_C$ is a candidate's prior weight (its habit strength; Section \ref{sec:acquisition}); the prior weights are normalized so that $\sum_C \pi_C = 1 - p_{\mathrm{new}}$, making the novelty hypothesis's reserved share of probability mass literal. % [PROPOSAL D1: tempered usage priors as pi_C; pending ruling]
+A match is declared exactly when some existing Concept outscores $\nu$; a new Concept is acquired exactly when $\nu$ outscores every existing candidate. There are no thresholds anywhere in the decision. % [RULED #12]
+
+Two paths assemble the candidate set. The fast path is top-down: the currently active Context primes the Concepts it expects to be present, each carrying a bounded prior bonus for being expected here \citep{Wolfe_2021}. Priming is a prior, never a filter --- it can add candidates, it can never exclude one --- and because the bonus is bounded while feature evidence accumulates term by term, a bear standing in a kitchen is still recognized as a bear: the kitchen's expectations are outvoted by the bear's own features. % [PROPOSAL: fast-path priming as bounded prior, generator-never-filter (spec 3.3, tex-feedback item 18); pending ruling]
+The slow path is bottom-up: the Features of the incoming FeatureGroup act as an inverted index into the graph, retrieving the Concepts whose edges expect those features at those values, and candidates are verified in decreasing order of an upper bound on their possible score, stopping when no unexamined candidate can beat the best score already found. This bottom-up retrieval is the graph's spreading activation: each Feature sends activation to every Concept with an edge to it, and the Concepts that light up together are the co-activation that abstraction reads (Section \ref{sec:abstraction}). Retrieval is typically sublinear --- sublinearity is a property of the ontology's stratification, restored by hoisting --- without changing the outcome: the index narrows who is examined, never what wins. Acquisition requires the slow path --- the novelty hypothesis must win the global comparison, not merely beat a primed shortlist. % [PROPOSAL: exact-index retrieval discipline and acquisition-requires-slow-path rule (spec 3.4); pending ruling]
