@@ -1,0 +1,73 @@
+== wave1-mule-t20000-s1
+sidecar-modulated channels: []
+SAME-OBJECT pairs' DIVERGENT certificates by channel:
+      70  f:hue         
+      57  t:curl        
+      54  f:curl        
+      54  f:speed       
+      51  f:hx          
+      50  f:hy          
+      49  t:hy          
+      48  t:hx          
+      46  f:shape       
+      38  f:size        
+      21  t:speed       
+       4  t:hue         
+SAME-OBJECT SHARED by channel: {'f:curl': 5, 't:curl': 4, 'f:speed': 2}
+totals: same-object DIVERGENT 542; on modulated 0; on transform channels 179; distinct-pair DIVERGENT 7318
+
+== wave1-gridcreatures-t20000-s2
+sidecar-modulated channels: ['light']
+SAME-OBJECT pairs' DIVERGENT certificates by channel:
+    1442  f:light          <-- regime-modulated
+     794  f:tint        
+     542  f:speed       
+     526  f:hue         
+     420  f:texture     
+     404  f:size        
+     390  f:elong       
+     378  f:limbs       
+     275  t:speed       
+     237  t:tint        
+     237  t:hue         
+      76  t:size        
+      11  t:elong       
+       7  t:texture     
+       1  t:limbs       
+       1  t:light          <-- regime-modulated
+SAME-OBJECT SHARED by channel: {'f:texture': 11, 'f:size': 7, 'f:elong': 6, 'f:limbs': 6, 'f:tint': 4, 'f:light': 3, 'f:hue': 2}
+totals: same-object DIVERGENT 5741; on modulated 1443; on transform channels 845; distinct-pair DIVERGENT 30810
+
+
+run: runs/rem124-mule-t2000-s1
+consolidation_fired shapes: {('concept', 'deferred'): 9, ('concept', 'dissolution'): 5}
+starved deferrals: 5 | starved hoists (must be 0): 0
+executed hoist events: 5
+channel certificates: {'DIVERGENT': 214, 'DEAD': 3, 'SHARED': 73}
+monitor closures: {'consolidated': 5, 'member_dead': 2, 'challenge_dead': 1}
+certified FULL MERGES: 0
+
+run: runs/rem124-mule-t2000-s2
+consolidation_fired shapes: {('concept', 'deferred'): 7, ('concept', 'dissolution'): 11}
+starved deferrals: 6 | starved hoists (must be 0): 0
+executed hoist events: 2
+channel certificates: {'DIVERGENT': 343, 'DEAD': 7, 'SHARED': 89}
+monitor closures: {'consolidated': 11, 'member_dead': 7, 'challenge_dead': 2}
+certified FULL MERGES: 0
+
+run: runs/rem124-mule-t2000-s3
+consolidation_fired shapes: {('concept', 'deferred'): 11, ('concept', 'dissolution'): 1}
+starved deferrals: 8 | starved hoists (must be 0): 0
+executed hoist events: 2
+channel certificates: {'DIVERGENT': 250, 'SHARED': 99, 'DEAD': 1}
+monitor closures: {'consolidated': 1}
+certified FULL MERGES: 0
+
+run: runs/rem124-gridcreatures-t2000-s1
+consolidation_fired shapes: {('concept', 'deferred'): 340, ('context', 'deferred'): 5, ('concept', 'dissolution'): 179, ('concept', 'hoist'): 1}
+starved deferrals: 226 | starved hoists (must be 0): 0
+executed hoist events: 291
+channel certificates: {'DIVERGENT': 4041, 'DEAD': 86, 'SHARED': 77}
+monitor closures: {'cross_fired': 16, 'consolidated': 180, 'member_dead': 294, 'retired': 2795, 'challenge_dead': 14}
+certified FULL MERGES: 0
+

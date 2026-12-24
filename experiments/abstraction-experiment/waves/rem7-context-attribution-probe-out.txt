@@ -1,0 +1,36 @@
+REM-7(b) context-acquisition attribution probe
+PYTHONHASHSEED=0  draws=10000  seed=harness_seed+20260804 (FILL-26)
+
+== gc-s1  (run wave1-gridcreatures-t20000-s1) ==
+observed span: ticks 1..20000 (20000 ticks)
+context births: 13321 one-shot (context_acquired) + 78 monitor-route = 13399 total
+births per 2k-tick window: [956, 1407, 1441, 1163, 962, 1522, 1495, 1510, 1440, 1503]
+world situation supply: 4 types, 1046 instances (spells), 1045 tenure boundaries, 499 regime switches, 1513 distinct world-event ticks
+births per world situation instance: 12.8  (a world-driven learner needs ~1 per new instance)
+window +0: 1135/13399 births world-adjacent (0.085); chance 0.076; one-sided p(frac >= obs) = 0.0000
+           -> MID-SPELL (trigger-filling) residue at +0: 12264 births (91.5%)
+window +1: 1965/13399 births world-adjacent (0.147); chance 0.133; one-sided p(frac >= obs) = 0.0000
+           -> MID-SPELL (trigger-filling) residue at +1: 11434 births (85.3%)
+window +2: 2675/13399 births world-adjacent (0.200); chance 0.182; one-sided p(frac >= obs) = 0.0000
+           -> MID-SPELL (trigger-filling) residue at +2: 10724 births (80.0%)
+interior (>= 2 ticks past spell start) births: 12057 across 525 spells; per-spell median 9, max 107
+births by situation type: {'day-meadow': 9447, 'day-rockfield': 50, 'night-meadow': 2853, 'night-rockfield': 1049}
+tick share by situation type: {'day-meadow': 13940, 'day-rockfield': 60, 'night-meadow': 4307, 'night-rockfield': 1693}
+
+== gc-s2  (run wave1-gridcreatures-t20000-s2) ==
+observed span: ticks 1..18761 (18761 ticks)
+context births: 11240 one-shot (context_acquired) + 102 monitor-route = 11342 total
+births per 2k-tick window: [1028, 1298, 1206, 1176, 1229, 1313, 1081, 1178, 1382, 451]
+world situation supply: 4 types, 998 instances (spells), 997 tenure boundaries, 468 regime switches, 1433 distinct world-event ticks
+births per world situation instance: 11.4  (a world-driven learner needs ~1 per new instance)
+window +0: 1067/11342 births world-adjacent (0.094); chance 0.076; one-sided p(frac >= obs) = 0.0000
+           -> MID-SPELL (trigger-filling) residue at +0: 10275 births (90.6%)
+window +1: 1837/11342 births world-adjacent (0.162); chance 0.134; one-sided p(frac >= obs) = 0.0000
+           -> MID-SPELL (trigger-filling) residue at +1: 9505 births (83.8%)
+window +2: 2457/11342 births world-adjacent (0.217); chance 0.183; one-sided p(frac >= obs) = 0.0000
+           -> MID-SPELL (trigger-filling) residue at +2: 8885 births (78.3%)
+interior (>= 2 ticks past spell start) births: 10023 across 477 spells; per-spell median 9, max 107
+births by situation type: {'day-meadow': 7469, 'day-rockfield': 52, 'night-meadow': 2959, 'night-rockfield': 862}
+tick share by situation type: {'day-meadow': 13081, 'day-rockfield': 64, 'night-meadow': 4201, 'night-rockfield': 1415}
+
+done
