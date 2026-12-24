@@ -1,2 +1,35 @@
 tmp/
 .playwright-mcp/
+
+# Session transcripts: this repository is public, and one transcript is over GitHub's 100 MB limit
+.claudehistory/
+# Experiment run output: 38 GB, with many files over GitHub's 100 MB limit
+experiments/*/runs/
+# Editor swap files and Python caches
+*.swp
+__pycache__/
+# Exported conversations and session exports: this repository is public
+conversations/
+research/session-export/
+# Other people's writing, not ours to publish: papers, and the survey databases that hold
+# their abstracts (kept-papers.csv keeps the screening record and the identifiers)
+research/position-papers/
+research/egocentric-perception/*/search/survey.db
+research/egocentric-perception/*/search/fulltext/
+# Sound of the feature extractor work is experiment data and stays local, inputs included
+research/egocentric-perception/feature-extraction-examples/snd/
+research/egocentric-perception/feature-extraction-examples/speech/
+# Screenshots, the link to the knitwork checkout, and files the reply check rewrites on each run
+/*-tab-1024x768.png
+experiments/prediction-experiment
+.claude/hooks/refusals.log
+.claude/hooks/last-run
+# A figure from someone else's paper (MolmoSpaces, arXiv 2602.11337), the pictures computed
+# from it, and the print of the examples page that embeds them: no license to republish
+research/egocentric-perception/feature-extraction-examples/input-living-room.png
+research/egocentric-perception/feature-extraction-examples/img/real.png
+research/egocentric-perception/feature-extraction-examples/img/real-*.png
+research/egocentric-perception/feature-extraction-examples/visual-feature-examples.pdf
+# Snapshot of the prediction experiment of 2026-08-24: a third of it is caches and an
+# editor swap file
+experiments/prediction-experiment-docs-code-20260824.tar.gz
