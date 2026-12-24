@@ -1,0 +1,1547 @@
+{
+ "speech": {
+  "sentence": {
+   "text": "Author of the danger trail, Philip Steels, etc.",
+   "voice": "slt",
+   "units": 17,
+   "seconds": 3.3,
+   "records_tick_100": 57,
+   "records_tick_30": 147,
+   "sample": {
+    "tick": 5,
+    "lane": "hearing",
+    "feature_kind": "sound",
+    "locus": {
+     "direction": 0.0,
+     "time_difference": 0.0,
+     "level_difference": -0.0,
+     "agreement": 1.0
+    },
+    "channels": {
+     "level": 74.8,
+     "center": 454.0,
+     "spread": 0.76,
+     "harmonicity": 0.86,
+     "glide": -3.0,
+     "pitch": 247.0,
+     "peak": 240.0
+    },
+    "cell_count": 593,
+    "salience": 0.0,
+    "onset": false,
+    "offset": false
+   }
+  },
+  "slt": {
+   "sentences": 40,
+   "seconds_of_speech": 106.3,
+   "phones_per_second": 12.9,
+   "syllables_per_second": 5.1,
+   "units_per_second": 4.9,
+   "median_phone_ms": 69,
+   "share_of_phones_shorter_than_100_ms": 0.74,
+   "share_of_phones_shorter_than_30_ms": 0.1,
+   "syllables_with_a_unit_start": 0.79,
+   "unit_starts_per_syllable": 0.96,
+   "phone_boundaries_with_a_start_or_stop_within_20_ms": 0.35,
+   "random_moments_with_a_start_or_stop_within_20_ms": 0.32,
+   "vowel_tokens": 331,
+   "vowel_tokens_inside_a_unit": 1.0,
+   "kind_of_sound_from_emitted": {
+    "tokens": 1016,
+    "vowels": 6,
+    "right": 0.35,
+    "by_picking_blindly": 0.17,
+    "right_counting_every_token": 0.31,
+    "by_guessing_the_commonest": 0.37
+   },
+   "kind_of_sound_from_40_channel_levels": {
+    "tokens": 1089,
+    "vowels": 6,
+    "right": 0.55,
+    "by_picking_blindly": 0.17,
+    "right_counting_every_token": 0.52,
+    "by_guessing_the_commonest": 0.34
+   },
+   "kind_tokens_inside_a_unit": 0.93,
+   "vowels_from_center_spread_peak": {
+    "tokens": 298,
+    "vowels": 11,
+    "right": 0.14,
+    "by_picking_blindly": 0.09,
+    "right_counting_every_token": 0.16,
+    "by_guessing_the_commonest": 0.15
+   },
+   "vowels_from_two_peaks": {
+    "tokens": 299,
+    "vowels": 11,
+    "right": 0.16,
+    "by_picking_blindly": 0.09,
+    "right_counting_every_token": 0.17,
+    "by_guessing_the_commonest": 0.15
+   },
+   "vowels_from_8_band_levels": {
+    "tokens": 299,
+    "vowels": 11,
+    "right": 0.45,
+    "by_picking_blindly": 0.09,
+    "right_counting_every_token": 0.46,
+    "by_guessing_the_commonest": 0.15
+   },
+   "vowels_from_40_channel_levels": {
+    "tokens": 299,
+    "vowels": 11,
+    "right": 0.54,
+    "by_picking_blindly": 0.09,
+    "right_counting_every_token": 0.56,
+    "by_guessing_the_commonest": 0.15
+   }
+  },
+  "bdl": {
+   "sentences": 40,
+   "seconds_of_speech": 114.4,
+   "phones_per_second": 12.0,
+   "syllables_per_second": 4.7,
+   "units_per_second": 5.1,
+   "median_phone_ms": 80,
+   "share_of_phones_shorter_than_100_ms": 0.7,
+   "share_of_phones_shorter_than_30_ms": 0.03,
+   "syllables_with_a_unit_start": 0.83,
+   "unit_starts_per_syllable": 1.05,
+   "phone_boundaries_with_a_start_or_stop_within_20_ms": 0.35,
+   "random_moments_with_a_start_or_stop_within_20_ms": 0.32,
+   "vowel_tokens": 358,
+   "vowel_tokens_inside_a_unit": 1.0,
+   "kind_of_sound_from_emitted": {
+    "tokens": 1142,
+    "vowels": 6,
+    "right": 0.36,
+    "by_picking_blindly": 0.17,
+    "right_counting_every_token": 0.37,
+    "by_guessing_the_commonest": 0.39
+   },
+   "kind_of_sound_from_40_channel_levels": {
+    "tokens": 1227,
+    "vowels": 6,
+    "right": 0.48,
+    "by_picking_blindly": 0.17,
+    "right_counting_every_token": 0.45,
+    "by_guessing_the_commonest": 0.36
+   },
+   "kind_tokens_inside_a_unit": 0.93,
+   "vowels_from_center_spread_peak": {
+    "tokens": 334,
+    "vowels": 12,
+    "right": 0.11,
+    "by_picking_blindly": 0.08,
+    "right_counting_every_token": 0.11,
+    "by_guessing_the_commonest": 0.14
+   },
+   "vowels_from_two_peaks": {
+    "tokens": 335,
+    "vowels": 12,
+    "right": 0.07,
+    "by_picking_blindly": 0.08,
+    "right_counting_every_token": 0.06,
+    "by_guessing_the_commonest": 0.14
+   },
+   "vowels_from_8_band_levels": {
+    "tokens": 335,
+    "vowels": 12,
+    "right": 0.49,
+    "by_picking_blindly": 0.08,
+    "right_counting_every_token": 0.49,
+    "by_guessing_the_commonest": 0.14
+   },
+   "vowels_from_40_channel_levels": {
+    "tokens": 335,
+    "vowels": 12,
+    "right": 0.54,
+    "by_picking_blindly": 0.08,
+    "right_counting_every_token": 0.53,
+    "by_guessing_the_commonest": 0.14
+   }
+  }
+ },
+ "talkers": {
+  "cases": [
+   {
+    "case": "woman left, man right",
+    "talkers": 2,
+    "units_per_second": 4.57,
+    "in_units": 0.81,
+    "purity": 0.67,
+    "units_mostly_one_talker": 0.44,
+    "before_db": 0.0,
+    "ideal_db": 10.6,
+    "ideal_kept": 0.92,
+    "by_direction": {
+     "power_with_its_own_talker": 0.64,
+     "after_db": 3.3,
+     "kept": 0.52,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_pitch": {
+     "power_with_its_own_talker": 0.58,
+     "after_db": 2.6,
+     "kept": 0.45,
+     "units_sorted": 0.73,
+     "mixtures": 20
+    },
+    "by_direction_per_channel": {
+     "power_with_its_own_talker": 0.87,
+     "after_db": 8.5,
+     "kept": 0.87,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_pitch_per_channel": {
+     "power_with_its_own_talker": 0.6,
+     "after_db": 1.8,
+     "kept": 0.54,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    }
+   },
+   {
+    "case": "woman and man, same place",
+    "talkers": 2,
+    "units_per_second": 4.59,
+    "in_units": 0.81,
+    "purity": 0.66,
+    "units_mostly_one_talker": 0.41,
+    "before_db": -0.0,
+    "ideal_db": 10.6,
+    "ideal_kept": 0.92,
+    "by_direction": {
+     "power_with_its_own_talker": 0.54,
+     "after_db": -0.9,
+     "kept": 0.41,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_pitch": {
+     "power_with_its_own_talker": 0.56,
+     "after_db": 0.2,
+     "kept": 0.44,
+     "units_sorted": 0.72,
+     "mixtures": 20
+    },
+    "by_direction_per_channel": {
+     "power_with_its_own_talker": 0.54,
+     "after_db": 0.3,
+     "kept": 0.5,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_pitch_per_channel": {
+     "power_with_its_own_talker": 0.6,
+     "after_db": 1.8,
+     "kept": 0.54,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    }
+   },
+   {
+    "case": "two women, left and right",
+    "talkers": 2,
+    "units_per_second": 4.89,
+    "in_units": 0.91,
+    "purity": 0.64,
+    "units_mostly_one_talker": 0.44,
+    "before_db": -0.0,
+    "ideal_db": 8.4,
+    "ideal_kept": 0.86,
+    "by_direction": {
+     "power_with_its_own_talker": 0.59,
+     "after_db": 2.0,
+     "kept": 0.53,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_pitch": {
+     "power_with_its_own_talker": 0.57,
+     "after_db": 2.3,
+     "kept": 0.49,
+     "units_sorted": 0.78,
+     "mixtures": 20
+    },
+    "by_direction_per_channel": {
+     "power_with_its_own_talker": 0.79,
+     "after_db": 6.0,
+     "kept": 0.79,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_pitch_per_channel": {
+     "power_with_its_own_talker": 0.66,
+     "after_db": 3.5,
+     "kept": 0.62,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    }
+   },
+   {
+    "case": "two women, same place",
+    "talkers": 2,
+    "units_per_second": 4.7,
+    "in_units": 0.85,
+    "purity": 0.65,
+    "units_mostly_one_talker": 0.44,
+    "before_db": 0.0,
+    "ideal_db": 8.4,
+    "ideal_kept": 0.86,
+    "by_direction": {
+     "power_with_its_own_talker": 0.57,
+     "after_db": -1.1,
+     "kept": 0.44,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_pitch": {
+     "power_with_its_own_talker": 0.58,
+     "after_db": 1.6,
+     "kept": 0.46,
+     "units_sorted": 0.77,
+     "mixtures": 20
+    },
+    "by_direction_per_channel": {
+     "power_with_its_own_talker": 0.55,
+     "after_db": 0.6,
+     "kept": 0.5,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_pitch_per_channel": {
+     "power_with_its_own_talker": 0.65,
+     "after_db": 3.5,
+     "kept": 0.62,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    }
+   },
+   {
+    "case": "three talkers apart",
+    "talkers": 3,
+    "units_per_second": 4.63,
+    "in_units": 0.87,
+    "purity": 0.51,
+    "units_mostly_one_talker": 0.35,
+    "before_db": -3.0,
+    "ideal_db": 7.4,
+    "ideal_kept": 0.84,
+    "by_direction": {
+     "power_with_its_own_talker": 0.43,
+     "after_db": 1.1,
+     "kept": 0.34,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_direction_per_channel": {
+     "power_with_its_own_talker": 0.69,
+     "after_db": 4.4,
+     "kept": 0.68,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    }
+   },
+   {
+    "case": "four talkers apart",
+    "talkers": 4,
+    "units_per_second": 4.47,
+    "in_units": 0.92,
+    "purity": 0.42,
+    "units_mostly_one_talker": 0.26,
+    "before_db": -4.8,
+    "ideal_db": 5.5,
+    "ideal_kept": 0.77,
+    "by_direction": {
+     "power_with_its_own_talker": 0.37,
+     "after_db": -2.4,
+     "kept": 0.3,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    },
+    "by_direction_per_channel": {
+     "power_with_its_own_talker": 0.55,
+     "after_db": 1.3,
+     "kept": 0.53,
+     "units_sorted": 1.0,
+     "mixtures": 20
+    }
+   }
+  ],
+  "mixtures_per_case": 20,
+  "demo_apart": {
+   "case": "woman left, man right",
+   "units": 13,
+   "seconds": 2.5,
+   "in_units": 0.9439238198889125,
+   "purity": 0.7247071303051361,
+   "units_mostly_one_talker": 0.38461538461538464,
+   "before_db": 8.881784197001252e-16,
+   "ideal_db": 11.006976392503415,
+   "ideal_kept": 0.9255062517792365,
+   "by_direction": {
+    "power_with_its_own_talker": 0.7244236462030601,
+    "after_db": 4.259588445323504,
+    "kept": 0.6868473985115644,
+    "units_sorted": 1.0
+   },
+   "by_pitch": {
+    "power_with_its_own_talker": 0.5540332857210647,
+    "after_db": -11.659426506350995,
+    "kept": 0.4622511470584476,
+    "units_sorted": 0.7692307692307693
+   },
+   "by_direction_per_channel": {
+    "power_with_its_own_talker": 0.8869703623229104,
+    "after_db": 8.899110142446713,
+    "kept": 0.8842725097246351,
+    "units_sorted": 1.0
+   },
+   "by_pitch_per_channel": {
+    "power_with_its_own_talker": 0.5429104596045525,
+    "after_db": 0.5037413207865069,
+    "kept": 0.47913160343730554,
+    "units_sorted": 1.0
+   },
+   "texts": [
+    "Lord, but I'm glad to see you again, Phil.",
+    "He was a head shorter than his companion, of almost delicate physique."
+   ]
+  },
+  "demo_together": {
+   "case": "woman and man, same place",
+   "units": 12,
+   "seconds": 2.5,
+   "in_units": 0.946506138245705,
+   "purity": 0.7182813826229623,
+   "units_mostly_one_talker": 0.4166666666666667,
+   "before_db": -9.992007221626409e-16,
+   "ideal_db": 11.003636298649772,
+   "ideal_kept": 0.925698939282428,
+   "by_direction": {
+    "power_with_its_own_talker": 0.5553121665006321,
+    "after_db": 0.4824097059772137,
+    "kept": 0.471524099644243,
+    "units_sorted": 1.0
+   },
+   "by_pitch": {
+    "power_with_its_own_talker": 0.5581520209420787,
+    "after_db": 2.240215511522304,
+    "kept": 0.4776709534668192,
+    "units_sorted": 0.6666666666666666
+   },
+   "by_direction_per_channel": {
+    "power_with_its_own_talker": 0.5507393921328851,
+    "after_db": -0.5842279980820826,
+    "kept": 0.49642208446696484,
+    "units_sorted": 1.0
+   },
+   "by_pitch_per_channel": {
+    "power_with_its_own_talker": 0.5602975398767107,
+    "after_db": 0.9261227888260349,
+    "kept": 0.4996173865146374,
+    "units_sorted": 1.0
+   },
+   "texts": [
+    "Lord, but I'm glad to see you again, Phil.",
+    "He was a head shorter than his companion, of almost delicate physique."
+   ]
+  }
+ },
+ "real": [
+  {
+   "name": "street",
+   "scene": "busy city street",
+   "title": "8th Avenue / 42nd Street, Manhattan, New York, NY, USA - Saturday night rush hour",
+   "author": "Peter Stets",
+   "license": "Public Domain Mark 1.0",
+   "page_url": "https://archive.org/details/aporee_62700_72137",
+   "what_is_audible": "Page description: \"Traffic jam in front of the bus terminal. Music out of standing cars and an the siren of an ambulance which was hardly able to move in between. Binaural recording.\" Recorded 2023-07-22 22:00 per the page.",
+   "recording_setup": "Binaural recording; microphones and recorder not stated on this page",
+   "lossy_preview": false,
+   "stats": {
+    "units": 7,
+    "units_per_second": 0.7,
+    "share_of_power_in_units": 0.07,
+    "share_of_audible_cells_in_units": 0.02,
+    "median_unit_seconds": 0.29,
+    "longest_unit_seconds": 1.57,
+    "records": 40,
+    "share_of_records_with_pitch": 0.03,
+    "median_agreement": 0.55,
+    "time_difference_quartiles": [
+     -170,
+     -145,
+     -5
+    ],
+    "gain_db": -1.0,
+    "units_per_second_without_the_recent_range_test": 4.2
+   },
+   "cuts": [
+    {
+     "file": "test-real-street-unit-1.wav",
+     "start_s": 0.54,
+     "seconds": 1.57,
+     "record": {
+      "tick": 10,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -170.0,
+       "level_difference": -6.4,
+       "agreement": 0.56
+      },
+      "channels": {
+       "level": 76.6,
+       "center": 1383.0,
+       "spread": 0.06,
+       "harmonicity": 0.27,
+       "glide": 0.1,
+       "peak": 1380.0
+      },
+      "cell_count": 40,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-street-unit-2.wav",
+     "start_s": 1.75,
+     "seconds": 0.07,
+     "record": {
+      "tick": 17,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -165.0,
+       "level_difference": -5.3,
+       "agreement": 0.72
+      },
+      "channels": {
+       "level": 75.2,
+       "center": 1399.0,
+       "spread": 0.08,
+       "harmonicity": 0.29,
+       "glide": 1.3,
+       "peak": 1395.0,
+       "attack": 10.0,
+       "since_last": 1.215
+      },
+      "cell_count": 22,
+      "salience": 0.0,
+      "onset": true,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-street-unit-3.wav",
+     "start_s": 2.07,
+     "seconds": 0.86,
+     "record": {
+      "tick": 21,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -160.0,
+       "level_difference": -3.1,
+       "agreement": 0.53
+      },
+      "channels": {
+       "level": 72.9,
+       "center": 1398.0,
+       "spread": 0.2,
+       "harmonicity": 0.29,
+       "glide": 3.6
+      },
+      "cell_count": 134,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "kitchen",
+   "scene": "home, kitchen activity",
+   "title": "Schopenhauerstrasse 8, 14467 Potsdam, Deutschland - Dishes in Kitchen",
+   "author": "Niklas Dahlmann",
+   "license": "CC BY 3.0",
+   "page_url": "https://archive.org/details/aporee_59504_68318",
+   "what_is_audible": "Page description: \"After the service in the EFG Baptist church Potsdam, dishes in the kitchen are sorted and cleaned. Stereo recording on Zoom H6.\" Recorded 2019-05-19 12:37 per the page.",
+   "recording_setup": "Stereo recording on Zoom H6; which microphone capsule was used is not stated",
+   "lossy_preview": false,
+   "stats": {
+    "units": 40,
+    "units_per_second": 4.0,
+    "share_of_power_in_units": 1.0,
+    "share_of_audible_cells_in_units": 0.71,
+    "median_unit_seconds": 0.66,
+    "longest_unit_seconds": 6.46,
+    "records": 384,
+    "share_of_records_with_pitch": 0.32,
+    "median_agreement": 0.73,
+    "time_difference_quartiles": [
+     -25,
+     -5,
+     30
+    ],
+    "gain_db": 24.1,
+    "units_per_second_without_the_recent_range_test": 4.5
+   },
+   "cuts": [
+    {
+     "file": "test-real-kitchen-unit-1.wav",
+     "start_s": 0.74,
+     "seconds": 2.39,
+     "record": {
+      "tick": 8,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -30.0,
+       "level_difference": 0.2,
+       "agreement": 0.68
+      },
+      "channels": {
+       "level": 106.6,
+       "center": 2422.0,
+       "spread": 0.42,
+       "harmonicity": 0.12,
+       "glide": 1.4,
+       "peak": 2265.0
+      },
+      "cell_count": 800,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-kitchen-unit-2.wav",
+     "start_s": 4.89,
+     "seconds": 5.11,
+     "record": {
+      "tick": 49,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -15.0,
+       "level_difference": -0.5,
+       "agreement": 0.64
+      },
+      "channels": {
+       "level": 92.4,
+       "center": 2858.0,
+       "spread": 0.51,
+       "harmonicity": 0.11,
+       "glide": -0.6,
+       "peak": 2690.0
+      },
+      "cell_count": 734,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-kitchen-unit-3.wav",
+     "start_s": 7.58,
+     "seconds": 0.71,
+     "record": {
+      "tick": 76,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -10.0,
+       "level_difference": -1.0,
+       "agreement": 0.78
+      },
+      "channels": {
+       "level": 86.8,
+       "center": 2388.0,
+       "spread": 0.72,
+       "harmonicity": 0.13,
+       "glide": 0.8,
+       "peak": 2505.0
+      },
+      "cell_count": 640,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "livingroom",
+   "scene": "home, living room or other quiet domestic room",
+   "title": "Scharnhorststrasse 33F, 10115 Berlin, Germaniya - 3rd Floor Living Room",
+   "author": "Roman Kurochkin",
+   "license": "Public Domain Mark 1.0",
+   "page_url": "https://archive.org/details/aporee_54676_62530",
+   "what_is_audible": "Page description: \"Sunny morning of February 2020. 3rd Floor. Living room. Berlinale period of time. Recorded on Zoom H5 built-in X/Y stereo microphone.\" The page does not list individual sound sources. Recorded 2020-02-22 09:06 per the page.",
+   "recording_setup": "Zoom H5 built-in X/Y stereo microphone (two capsules at the same point, angled apart)",
+   "lossy_preview": false,
+   "stats": {
+    "units": 4,
+    "units_per_second": 0.4,
+    "share_of_power_in_units": 0.01,
+    "share_of_audible_cells_in_units": 0.03,
+    "median_unit_seconds": 1.07,
+    "longest_unit_seconds": 1.68,
+    "records": 45,
+    "share_of_records_with_pitch": 0.09,
+    "median_agreement": 0.47,
+    "time_difference_quartiles": [
+     -370,
+     -30,
+     40
+    ],
+    "gain_db": 2.2,
+    "units_per_second_without_the_recent_range_test": 4.9
+   },
+   "cuts": [
+    {
+     "file": "test-real-livingroom-unit-1.wav",
+     "start_s": 1.68,
+     "seconds": 1.64,
+     "record": {
+      "tick": 17,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": 15.0,
+       "level_difference": -4.9,
+       "agreement": 0.79
+      },
+      "channels": {
+       "level": 69.5,
+       "center": 3427.0,
+       "spread": 1.6,
+       "harmonicity": 0.24,
+       "glide": -6.6,
+       "peak": 380.0
+      },
+      "cell_count": 105,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-livingroom-unit-2.wav",
+     "start_s": 7.71,
+     "seconds": 1.68,
+     "record": {
+      "tick": 77,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -15.0,
+       "level_difference": -5.0,
+       "agreement": 0.7
+      },
+      "channels": {
+       "level": 66.6,
+       "center": 5999.0,
+       "spread": 0.09,
+       "harmonicity": 0.11,
+       "glide": -0.6,
+       "attack": 40.0,
+       "since_last": 5.725
+      },
+      "cell_count": 75,
+      "salience": 0.0,
+      "onset": true,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-livingroom-unit-3.wav",
+     "start_s": 8.2,
+     "seconds": 0.51,
+     "record": {
+      "tick": 82,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -65.0,
+       "level_difference": -7.4,
+       "agreement": 0.31
+      },
+      "channels": {
+       "level": 64.2,
+       "center": 4578.0,
+       "spread": 0.3,
+       "harmonicity": 0.11,
+       "glide": -2.4,
+       "peak": 4795.0,
+       "attack": 40.0,
+       "since_last": 0.49
+      },
+      "cell_count": 70,
+      "salience": 0.0,
+      "onset": true,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "office",
+   "scene": "open-plan office",
+   "title": "Algemene sfeer van een kantoor - SoundCloud - Beeld en Geluid.ogg",
+   "author": "Beeld en Geluid (Nederlands Instituut voor Beeld en Geluid)",
+   "license": "CC BY-SA 3.0",
+   "page_url": "https://commons.wikimedia.org/wiki/File:Algemene_sfeer_van_een_kantoor_-_SoundCloud_-_Beeld_en_Geluid.ogg",
+   "what_is_audible": "Page description (Dutch): \"Rustig, modern kantoor met elektrische schrijfmachines, af en toe overgaan van de telefoon en geroezemoes (Nederlands)\" -- in English: quiet, modern office with electric typewriters, the telephone ringing now and then, and a murmur of Dutch voices. Page tags: own recordings, offices, typewriters, telephones, murmur, Hilversum. Release year 1981 per the page.",
+   "recording_setup": "not stated",
+   "lossy_preview": false,
+   "stats": {
+    "units": 27,
+    "units_per_second": 2.7,
+    "share_of_power_in_units": 0.82,
+    "share_of_audible_cells_in_units": 0.72,
+    "median_unit_seconds": 0.66,
+    "longest_unit_seconds": 6.44,
+    "records": 277,
+    "share_of_records_with_pitch": 0.26,
+    "median_agreement": 0.52,
+    "time_difference_quartiles": [
+     -160,
+     -90,
+     -10
+    ],
+    "gain_db": 10.0,
+    "units_per_second_without_the_recent_range_test": 5.6
+   },
+   "cuts": [
+    {
+     "file": "test-real-office-unit-1.wav",
+     "start_s": 1.97,
+     "seconds": 2.31,
+     "record": {
+      "tick": 23,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -130.0,
+       "level_difference": -2.5,
+       "agreement": 0.39
+      },
+      "channels": {
+       "level": 82.7,
+       "center": 2311.0,
+       "spread": 1.28,
+       "harmonicity": 0.05,
+       "glide": -2.0,
+       "peak": 5375.0
+      },
+      "cell_count": 600,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-office-unit-2.wav",
+     "start_s": 4.34,
+     "seconds": 5.66,
+     "record": {
+      "tick": 57,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -150.0,
+       "level_difference": -2.9,
+       "agreement": 0.34
+      },
+      "channels": {
+       "level": 83.5,
+       "center": 3869.0,
+       "spread": 0.83,
+       "harmonicity": 0.07,
+       "glide": 0.7,
+       "peak": 155.0,
+       "flutter_rate": 5.8,
+       "flutter_depth": 0.32
+      },
+      "cell_count": 580,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-office-unit-3.wav",
+     "start_s": 7.32,
+     "seconds": 2.68,
+     "record": {
+      "tick": 85,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -115.0,
+       "level_difference": -1.9,
+       "agreement": 0.38
+      },
+      "channels": {
+       "level": 80.0,
+       "center": 3552.0,
+       "spread": 1.14,
+       "harmonicity": 0.08,
+       "glide": -5.9,
+       "peak": 2050.0,
+       "flutter_rate": 7.2,
+       "flutter_depth": 0.32
+      },
+      "cell_count": 340,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "cafe",
+   "scene": "cafe or restaurant with many people talking at once",
+   "title": "Rome, Viale di Trastevere 22 - 'Caffe' Arabo' bar",
+   "author": "maciej janasik",
+   "license": "Public Domain Mark 1.0",
+   "page_url": "https://archive.org/details/aporee_24843_28824",
+   "what_is_audible": "Page description: \"(binaural recording) vigorous conversations of customers and staff of a small cafe. sounds of making coffee, washing dishes, running TV, people dropping by, making quick order, having their shot of coffee, paying, thanking and leaving. all withing a split of a second.\" Recorded 2014-08-31 10:12 per the page.",
+   "recording_setup": "Binaural recording; microphones and recorder not stated",
+   "lossy_preview": false,
+   "stats": {
+    "units": 39,
+    "units_per_second": 3.9,
+    "share_of_power_in_units": 0.82,
+    "share_of_audible_cells_in_units": 0.58,
+    "median_unit_seconds": 0.37,
+    "longest_unit_seconds": 9.39,
+    "records": 416,
+    "share_of_records_with_pitch": 0.38,
+    "median_agreement": 0.52,
+    "time_difference_quartiles": [
+     -460,
+     -172,
+     75
+    ],
+    "gain_db": 6.0,
+    "units_per_second_without_the_recent_range_test": 4.8
+   },
+   "cuts": [
+    {
+     "file": "test-real-cafe-unit-1.wav",
+     "start_s": 1.11,
+     "seconds": 1.25,
+     "record": {
+      "tick": 12,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -790.0,
+       "level_difference": -2.0,
+       "agreement": 0.14
+      },
+      "channels": {
+       "level": 84.5,
+       "center": 965.0,
+       "spread": 0.79,
+       "harmonicity": 0.44,
+       "glide": 2.2,
+       "peak": 195.0
+      },
+      "cell_count": 510,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-cafe-unit-2.wav",
+     "start_s": 1.78,
+     "seconds": 0.33,
+     "record": {
+      "tick": 18,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -515.0,
+       "level_difference": -4.3,
+       "agreement": 0.58
+      },
+      "channels": {
+       "level": 88.2,
+       "center": 845.0,
+       "spread": 0.67,
+       "harmonicity": 0.56,
+       "glide": 1.8,
+       "pitch": 656.0,
+       "peak": 620.0
+      },
+      "cell_count": 486,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-cafe-unit-3.wav",
+     "start_s": 6.55,
+     "seconds": 1.19,
+     "record": {
+      "tick": 68,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -650.0,
+       "level_difference": -4.3,
+       "agreement": 0.25
+      },
+      "channels": {
+       "level": 82.2,
+       "center": 1565.0,
+       "spread": 0.68,
+       "harmonicity": 0.29,
+       "glide": -0.4
+      },
+      "cell_count": 460,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "birds",
+   "scene": "forest or park with birdsong",
+   "title": "Mythology park, Zator, Poland - (757 BI) Vivid forest",
+   "author": "Piotrek Zyla",
+   "license": "Public Domain Mark 1.0",
+   "page_url": "https://archive.org/details/aporee_53728_61419",
+   "what_is_audible": "Page description: \"Binaural recording of a vivid forest: distant dogs, various birds. Recorded with DPA 4560 on Sound Devices MixPre6 II.\" Recorded 2021-04-18 17:19 per the page.",
+   "recording_setup": "Binaural, DPA 4560 headset microphones on a Sound Devices MixPre-6 II recorder",
+   "lossy_preview": false,
+   "stats": {
+    "units": 19,
+    "units_per_second": 1.9,
+    "share_of_power_in_units": 0.16,
+    "share_of_audible_cells_in_units": 0.08,
+    "median_unit_seconds": 0.28,
+    "longest_unit_seconds": 1.22,
+    "records": 97,
+    "share_of_records_with_pitch": 0.0,
+    "median_agreement": 0.22,
+    "time_difference_quartiles": [
+     -275,
+     140,
+     635
+    ],
+    "gain_db": 10.1,
+    "units_per_second_without_the_recent_range_test": 5.1
+   },
+   "cuts": [
+    {
+     "file": "test-real-birds-unit-1.wav",
+     "start_s": 8.67,
+     "seconds": 0.94,
+     "record": {
+      "tick": 87,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": 800.0,
+       "level_difference": 4.3,
+       "agreement": 0.17
+      },
+      "channels": {
+       "level": 77.9,
+       "center": 3360.0,
+       "spread": 0.54,
+       "harmonicity": 0.1,
+       "glide": 0.7,
+       "peak": 905.0
+      },
+      "cell_count": 144,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-birds-unit-2.wav",
+     "start_s": 8.79,
+     "seconds": 1.22,
+     "record": {
+      "tick": 89,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": 530.0,
+       "level_difference": 3.2,
+       "agreement": 0.62
+      },
+      "channels": {
+       "level": 79.1,
+       "center": 2067.0,
+       "spread": 2.38,
+       "harmonicity": 0.25,
+       "glide": -4.0
+      },
+      "cell_count": 140,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-birds-unit-3.wav",
+     "start_s": 9.37,
+     "seconds": 0.63,
+     "record": {
+      "tick": 94,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -275.0,
+       "level_difference": 4.8,
+       "agreement": 0.5
+      },
+      "channels": {
+       "level": 78.7,
+       "center": 4217.0,
+       "spread": 1.51,
+       "harmonicity": 0.17,
+       "glide": 25.7,
+       "peak": 125.0
+      },
+      "cell_count": 107,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "rain",
+   "scene": "steady rain and/or wind",
+   "title": "Via Comunie, Prascorsano, Torino, Piemonte, 10084, Italia - Canavesound: Rain under the roof / Pioggia battente sul tetto",
+   "author": "collettivocromocinque",
+   "license": "Public Domain Mark 1.0",
+   "page_url": "https://archive.org/details/aporee_68550_79418",
+   "what_is_audible": "Page description: \"Rain under the roof in a house in the middle of the woods. [...] Recorded with Zoom H6 - Soundman OKM II Classic Solo (binaural)\". Recorded 2021-07-03 18:41 per the page.",
+   "recording_setup": "Binaural, Soundman OKM II Classic Solo in-ear microphones on a Zoom H6 recorder",
+   "lossy_preview": false,
+   "stats": {
+    "units": 1,
+    "units_per_second": 0.1,
+    "share_of_power_in_units": 0.0,
+    "share_of_audible_cells_in_units": 0.0,
+    "median_unit_seconds": 0.15,
+    "longest_unit_seconds": 0.15,
+    "records": 2,
+    "share_of_records_with_pitch": 0.0,
+    "median_agreement": 0.88,
+    "time_difference_quartiles": [
+     8,
+     55,
+     102
+    ],
+    "gain_db": 3.0,
+    "units_per_second_without_the_recent_range_test": 4.3
+   },
+   "cuts": [
+    {
+     "file": "test-real-rain-unit-1.wav",
+     "start_s": 6.62,
+     "seconds": 0.15,
+     "record": {
+      "tick": 66,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": 150.0,
+       "level_difference": 2.7,
+       "agreement": 0.85
+      },
+      "channels": {
+       "level": 70.2,
+       "center": 196.0,
+       "spread": 0.63,
+       "harmonicity": 0.36,
+       "glide": -9.3,
+       "peak": 320.0,
+       "attack": 15.0
+      },
+      "cell_count": 85,
+      "salience": 0.0,
+      "onset": true,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "station",
+   "scene": "train station, metro or other public transport interior",
+   "title": "S-Bahn station Landsberger Allee, Prenzlauer Berg, Berlin, Germany - Trains and announcements",
+   "author": "Peter Stets",
+   "license": "Public Domain Mark 1.0",
+   "page_url": "https://archive.org/details/aporee_67578_78229",
+   "what_is_audible": "Page description: \"Trains and announcements on the platform of the S-Bahn station. What becomes clear here is Berlin's gradual transformation from the old iconic three-tone door signal of the S-Bahn trains to the new door signals that can only be heard here. (Binaural recording with DPA 4560 on Zoom F3)\". Recorded 2025-04-04 14:00 per the page.",
+   "recording_setup": "Binaural, DPA 4560 headset microphones on a Zoom F3 recorder",
+   "lossy_preview": false,
+   "stats": {
+    "units": 7,
+    "units_per_second": 0.7,
+    "share_of_power_in_units": 0.02,
+    "share_of_audible_cells_in_units": 0.03,
+    "median_unit_seconds": 0.4,
+    "longest_unit_seconds": 0.77,
+    "records": 35,
+    "share_of_records_with_pitch": 0.6,
+    "median_agreement": 0.3,
+    "time_difference_quartiles": [
+     -318,
+     -125,
+     155
+    ],
+    "gain_db": 0.6,
+    "units_per_second_without_the_recent_range_test": 4.1
+   },
+   "cuts": [
+    {
+     "file": "test-real-station-unit-1.wav",
+     "start_s": 3.9,
+     "seconds": 0.77,
+     "record": {
+      "tick": 39,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": 170.0,
+       "level_difference": -2.5,
+       "agreement": 0.28
+      },
+      "channels": {
+       "level": 68.6,
+       "center": 788.0,
+       "spread": 0.47,
+       "harmonicity": 0.46,
+       "glide": -5.5,
+       "peak": 580.0,
+       "attack": 35.0,
+       "since_last": 1.245
+      },
+      "cell_count": 117,
+      "salience": 0.0,
+      "onset": true,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-station-unit-2.wav",
+     "start_s": 5.38,
+     "seconds": 0.21,
+     "record": {
+      "tick": 54,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -125.0,
+       "level_difference": -1.1,
+       "agreement": 0.46
+      },
+      "channels": {
+       "level": 72.8,
+       "center": 531.0,
+       "spread": 0.25,
+       "harmonicity": 0.59,
+       "glide": 1.4,
+       "pitch": 565.0,
+       "peak": 395.0
+      },
+      "cell_count": 76,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-station-unit-3.wav",
+     "start_s": 7.72,
+     "seconds": 0.6,
+     "record": {
+      "tick": 78,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": 705.0,
+       "level_difference": -0.8,
+       "agreement": 0.42
+      },
+      "channels": {
+       "level": 75.0,
+       "center": 607.0,
+       "spread": 0.15,
+       "harmonicity": 0.79,
+       "glide": 0.4,
+       "pitch": 602.0,
+       "peak": 580.0
+      },
+      "cell_count": 120,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "workshop",
+   "scene": "workshop or construction",
+   "title": "Werkplaatsgeluiden - SoundCloud - Beeld en Geluid.ogg",
+   "author": "Beeld en Geluid (Nederlands Instituut voor Beeld en Geluid)",
+   "license": "CC BY-SA 3.0",
+   "page_url": "https://commons.wikimedia.org/wiki/File:Werkplaatsgeluiden_-_SoundCloud_-_Beeld_en_Geluid.ogg",
+   "what_is_audible": "Page description (Dutch): \"Werkplaats met elektrisch schaven, zagen, boren, schuren en timmeren\" -- in English: workshop with electric planing, sawing, drilling, sanding and hammering. Page tags: own recordings, machines, workshops, sawing, hammering. Release year 1979 per the page.",
+   "recording_setup": "not stated",
+   "lossy_preview": false,
+   "stats": {
+    "units": 14,
+    "units_per_second": 1.4,
+    "share_of_power_in_units": 0.38,
+    "share_of_audible_cells_in_units": 0.16,
+    "median_unit_seconds": 0.32,
+    "longest_unit_seconds": 1.51,
+    "records": 65,
+    "share_of_records_with_pitch": 0.14,
+    "median_agreement": 0.59,
+    "time_difference_quartiles": [
+     -50,
+     -25,
+     -10
+    ],
+    "gain_db": 9.9,
+    "units_per_second_without_the_recent_range_test": 4.6
+   },
+   "cuts": [
+    {
+     "file": "test-real-workshop-unit-1.wav",
+     "start_s": 1.21,
+     "seconds": 0.31,
+     "record": {
+      "tick": 12,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -40.0,
+       "level_difference": 3.1,
+       "agreement": 0.67
+      },
+      "channels": {
+       "level": 88.2,
+       "center": 3765.0,
+       "spread": 0.72,
+       "harmonicity": 0.11,
+       "glide": -1.6,
+       "peak": 5385.0,
+       "attack": 15.0,
+       "since_last": 0.435
+      },
+      "cell_count": 468,
+      "salience": 0.0,
+      "onset": true,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-workshop-unit-2.wav",
+     "start_s": 2.6,
+     "seconds": 0.76,
+     "record": {
+      "tick": 26,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -35.0,
+       "level_difference": 2.3,
+       "agreement": 0.72
+      },
+      "channels": {
+       "level": 86.4,
+       "center": 4286.0,
+       "spread": 0.66,
+       "harmonicity": 0.1,
+       "glide": -1.6,
+       "peak": 730.0
+      },
+      "cell_count": 503,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-workshop-unit-3.wav",
+     "start_s": 5.0,
+     "seconds": 0.52,
+     "record": {
+      "tick": 50,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -60.0,
+       "level_difference": 8.3,
+       "agreement": 0.68
+      },
+      "channels": {
+       "level": 85.2,
+       "center": 1510.0,
+       "spread": 0.84,
+       "harmonicity": 0.17,
+       "glide": -9.7
+      },
+      "cell_count": 484,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "hallway",
+   "scene": "footsteps in a reverberant hallway or stairwell",
+   "title": "MNAC museum, Bucuresti, Rumunia - 996 staircase",
+   "author": "Piotrek Zyla",
+   "license": "Public Domain Mark 1.0",
+   "page_url": "https://archive.org/details/aporee_63555_73149",
+   "what_is_audible": "Page description: \"Walking into mysterious staircase. Binaural recording made with DPA 4560 recorded on Zoom F3\". The uploaded file name adds 'staircase and doors'. Recorded 2023-05-05 13:05 per the page.",
+   "recording_setup": "Binaural, DPA 4560 headset microphones on a Zoom F3 recorder",
+   "lossy_preview": false,
+   "stats": {
+    "units": 37,
+    "units_per_second": 3.7,
+    "share_of_power_in_units": 0.46,
+    "share_of_audible_cells_in_units": 0.34,
+    "median_unit_seconds": 0.21,
+    "longest_unit_seconds": 3.45,
+    "records": 215,
+    "share_of_records_with_pitch": 0.13,
+    "median_agreement": 0.28,
+    "time_difference_quartiles": [
+     -332,
+     0,
+     460
+    ],
+    "gain_db": 10.6,
+    "units_per_second_without_the_recent_range_test": 4.8
+   },
+   "cuts": [
+    {
+     "file": "test-real-hallway-unit-1.wav",
+     "start_s": 2.98,
+     "seconds": 3.13,
+     "record": {
+      "tick": 38,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": 145.0,
+       "level_difference": 2.5,
+       "agreement": 0.07
+      },
+      "channels": {
+       "level": 82.4,
+       "center": 1016.0,
+       "spread": 0.51,
+       "harmonicity": 0.25,
+       "glide": 0.9,
+       "flutter_rate": 2.8,
+       "flutter_depth": 0.13
+      },
+      "cell_count": 200,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-hallway-unit-2.wav",
+     "start_s": 4.37,
+     "seconds": 0.7,
+     "record": {
+      "tick": 44,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": 800.0,
+       "level_difference": 4.8,
+       "agreement": 0.29
+      },
+      "channels": {
+       "level": 87.3,
+       "center": 892.0,
+       "spread": 0.7,
+       "harmonicity": 0.33,
+       "glide": -11.5,
+       "peak": 135.0
+      },
+      "cell_count": 577,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    },
+    {
+     "file": "test-real-hallway-unit-3.wav",
+     "start_s": 9.79,
+     "seconds": 0.21,
+     "record": {
+      "tick": 98,
+      "lane": "hearing",
+      "feature_kind": "sound",
+      "locus": {
+       "time_difference": -395.0,
+       "level_difference": -4.7,
+       "agreement": 0.8
+      },
+      "channels": {
+       "level": 93.3,
+       "center": 157.0,
+       "spread": 1.06,
+       "harmonicity": 0.3,
+       "glide": 3.3,
+       "peak": 1905.0
+      },
+      "cell_count": 788,
+      "salience": 0.0,
+      "onset": false,
+      "offset": false
+     }
+    }
+   ]
+  }
+ ],
+ "noise": {
+  "different at the two microphones": {
+   "with_the_recent_range_test": 0.05,
+   "without_it": 2.2
+  },
+  "the same at both microphones": {
+   "with_the_recent_range_test": 0.0,
+   "without_it": 1.1
+  }
+ }
+}

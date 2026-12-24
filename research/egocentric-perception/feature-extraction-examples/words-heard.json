@@ -1,0 +1,1067 @@
+{
+ "listener": "faster-whisper small.en",
+ "sentences_per_voice": 40,
+ "mixtures": 20,
+ "steps": {
+  "single": {
+   "recorded": {
+    "bdl": {
+     "words": 0.98,
+     "mostly_right": 39,
+     "clips": 40
+    },
+    "slt": {
+     "words": 0.98,
+     "mostly_right": 39,
+     "clips": 40
+    }
+   },
+   "noise in 18 bands, smooth": {
+    "bdl": {
+     "words": 0.96,
+     "mostly_right": 38,
+     "clips": 40
+    },
+    "slt": {
+     "words": 0.97,
+     "mostly_right": 38,
+     "clips": 40
+    }
+   },
+   "events": {
+    "bdl": {
+     "words": 0.86,
+     "mostly_right": 28,
+     "clips": 40
+    },
+    "slt": {
+     "words": 0.75,
+     "mostly_right": 21,
+     "clips": 40
+    }
+   },
+   "events, noise only": {
+    "bdl": {
+     "words": 0.85,
+     "mostly_right": 28,
+     "clips": 40
+    },
+    "slt": {
+     "words": 0.62,
+     "mostly_right": 10,
+     "clips": 40
+    }
+   },
+   "every 20 ms": {
+    "bdl": {
+     "words": 0.95,
+     "mostly_right": 37,
+     "clips": 40
+    },
+    "slt": {
+     "words": 0.95,
+     "mostly_right": 36,
+     "clips": 40
+    }
+   },
+   "events, no band levels": {
+    "bdl": {
+     "words": 0.19,
+     "mostly_right": 0,
+     "clips": 40
+    },
+    "slt": {
+     "words": 0.06,
+     "mostly_right": 0,
+     "clips": 40
+    }
+   },
+   "events, half the tolerance": {
+    "bdl": {
+     "words": 0.86,
+     "mostly_right": 28,
+     "clips": 40,
+     "per_second": 19.9
+    },
+    "slt": {
+     "words": 0.8,
+     "mostly_right": 24,
+     "clips": 40,
+     "per_second": 19.3
+    }
+   },
+   "every 40 ms": {
+    "bdl": {
+     "words": 0.91,
+     "mostly_right": 34,
+     "clips": 40,
+     "per_second": 23.6
+    },
+    "slt": {
+     "words": 0.84,
+     "mostly_right": 25,
+     "clips": 40,
+     "per_second": 23.7
+    }
+   },
+   "every 55 ms": {
+    "bdl": {
+     "words": 0.76,
+     "mostly_right": 21,
+     "clips": 40,
+     "per_second": 17.4
+    },
+    "slt": {
+     "words": 0.58,
+     "mostly_right": 7,
+     "clips": 40,
+     "per_second": 17.5
+    }
+   },
+   "every 80 ms": {
+    "bdl": {
+     "words": 0.31,
+     "mostly_right": 1,
+     "clips": 40,
+     "per_second": 12.2
+    },
+    "slt": {
+     "words": 0.19,
+     "mostly_right": 0,
+     "clips": 40,
+     "per_second": 12.2
+    }
+   },
+   "events, 4 dB only": {
+    "bdl": {
+     "words": 0.9,
+     "mostly_right": 30,
+     "clips": 40,
+     "per_second": 22.9
+    },
+    "slt": {
+     "words": 0.88,
+     "mostly_right": 32,
+     "clips": 40,
+     "per_second": 22.3
+    }
+   },
+   "events, 2 dB only": {
+    "bdl": {
+     "words": 0.93,
+     "mostly_right": 33,
+     "clips": 40,
+     "per_second": 27.0
+    },
+    "slt": {
+     "words": 0.89,
+     "mostly_right": 34,
+     "clips": 40,
+     "per_second": 27.1
+    }
+   },
+   "events, 1 dB only": {
+    "bdl": {
+     "words": 0.93,
+     "mostly_right": 32,
+     "clips": 40,
+     "per_second": 28.1
+    },
+    "slt": {
+     "words": 0.9,
+     "mostly_right": 34,
+     "clips": 40,
+     "per_second": 28.3
+    }
+   },
+   "each Feature's own events": {
+    "bdl": {
+     "words": 0.97,
+     "mostly_right": 39,
+     "clips": 40,
+     "per_second": 1118.5,
+     "by_kind": {
+      "level": 36.0,
+      "center": 38.4,
+      "spread": 33.4,
+      "harmonicity": 30.5,
+      "direction": 151.5,
+      "time_difference": 3.5,
+      "level_difference": 3.5,
+      "agreement": 3.5,
+      "band": 445.6,
+      "peak": 35.5,
+      "pitch": 19.0,
+      "follows": 272.9,
+      "glide": 34.6,
+      "flutter_rate": 5.1,
+      "flutter_depth": 5.3,
+      "total": 1118.5
+     }
+    },
+    "slt": {
+     "words": 0.95,
+     "mostly_right": 36,
+     "clips": 40,
+     "per_second": 1021.7,
+     "by_kind": {
+      "level": 33.5,
+      "center": 35.6,
+      "spread": 30.2,
+      "peak": 20.6,
+      "harmonicity": 22.6,
+      "direction": 128.0,
+      "time_difference": 3.1,
+      "level_difference": 3.1,
+      "agreement": 3.2,
+      "band": 415.6,
+      "pitch": 18.6,
+      "follows": 261.4,
+      "glide": 34.6,
+      "flutter_rate": 5.9,
+      "flutter_depth": 5.8,
+      "total": 1021.7
+     }
+    }
+   },
+   "each Feature's own events, held values only": {
+    "bdl": {
+     "words": 0.97,
+     "mostly_right": 38,
+     "clips": 40,
+     "per_second": 1016.3,
+     "by_kind": {
+      "level": 33.9,
+      "center": 36.5,
+      "spread": 28.5,
+      "harmonicity": 23.9,
+      "direction": 145.9,
+      "time_difference": 3.5,
+      "level_difference": 3.5,
+      "agreement": 3.5,
+      "band": 410.8,
+      "peak": 30.9,
+      "pitch": 18.3,
+      "follows": 231.1,
+      "glide": 34.1,
+      "flutter_rate": 4.8,
+      "flutter_depth": 7.2,
+      "total": 1016.3
+     }
+    },
+    "slt": {
+     "words": 0.95,
+     "mostly_right": 36,
+     "clips": 40,
+     "per_second": 917.6,
+     "by_kind": {
+      "level": 30.9,
+      "center": 33.7,
+      "spread": 25.2,
+      "peak": 17.2,
+      "harmonicity": 17.0,
+      "direction": 125.3,
+      "time_difference": 3.1,
+      "level_difference": 3.1,
+      "agreement": 3.1,
+      "band": 380.1,
+      "pitch": 17.4,
+      "follows": 214.1,
+      "glide": 33.9,
+      "flutter_rate": 6.0,
+      "flutter_depth": 7.5,
+      "total": 917.6
+     }
+    }
+   },
+   "each Feature's own events, half the tolerance": {
+    "bdl": {
+     "words": 0.97,
+     "mostly_right": 38,
+     "clips": 40,
+     "per_second": 1308.8,
+     "by_kind": {
+      "level": 41.2,
+      "center": 42.4,
+      "spread": 39.2,
+      "harmonicity": 37.6,
+      "direction": 195.2,
+      "time_difference": 3.8,
+      "level_difference": 3.9,
+      "agreement": 3.8,
+      "band": 510.1,
+      "peak": 38.0,
+      "pitch": 23.8,
+      "follows": 319.2,
+      "glide": 35.5,
+      "flutter_rate": 7.7,
+      "flutter_depth": 7.4,
+      "total": 1308.8
+     }
+    },
+    "slt": {
+     "words": 0.96,
+     "mostly_right": 38,
+     "clips": 40,
+     "per_second": 1196.7,
+     "by_kind": {
+      "level": 38.7,
+      "center": 41.0,
+      "spread": 36.6,
+      "peak": 25.9,
+      "harmonicity": 30.7,
+      "direction": 149.0,
+      "time_difference": 3.5,
+      "level_difference": 3.5,
+      "agreement": 3.4,
+      "band": 476.2,
+      "pitch": 24.5,
+      "follows": 310.4,
+      "glide": 36.1,
+      "flutter_rate": 9.4,
+      "flutter_depth": 8.0,
+      "total": 1196.7
+     }
+    }
+   },
+   "every 20 ms, as read": {
+    "bdl": {
+     "words": 0.97,
+     "mostly_right": 39,
+     "clips": 40,
+     "per_second": 2244.7,
+     "by_kind": {
+      "level": 48.0,
+      "center": 48.0,
+      "spread": 48.0,
+      "harmonicity": 48.0,
+      "direction": 597.3,
+      "time_difference": 48.0,
+      "level_difference": 48.0,
+      "agreement": 48.0,
+      "band": 669.8,
+      "peak": 43.4,
+      "pitch": 33.3,
+      "follows": 495.4,
+      "glide": 36.5,
+      "flutter_rate": 16.6,
+      "flutter_depth": 16.6,
+      "total": 2244.7
+     }
+    },
+    "slt": {
+     "words": 0.95,
+     "mostly_right": 37,
+     "clips": 40,
+     "per_second": 2218.4,
+     "by_kind": {
+      "level": 48.3,
+      "center": 48.3,
+      "spread": 48.3,
+      "peak": 46.8,
+      "harmonicity": 48.3,
+      "direction": 518.6,
+      "time_difference": 48.3,
+      "level_difference": 48.3,
+      "agreement": 48.3,
+      "band": 642.5,
+      "pitch": 39.7,
+      "follows": 557.3,
+      "glide": 37.7,
+      "flutter_rate": 18.9,
+      "flutter_depth": 18.9,
+      "total": 2218.4
+     }
+    }
+   }
+  },
+  "two": {
+   "alone, recorded": {
+    "man": {
+     "words": 0.82,
+     "mostly_right": 14,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.89,
+     "mostly_right": 16,
+     "clips": 20
+    }
+   },
+   "alone, generated from its candidates": {
+    "man": {
+     "words": 0.71,
+     "mostly_right": 10,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.63,
+     "mostly_right": 7,
+     "clips": 20
+    }
+   },
+   "both together": {
+    "man": {
+     "words": 0.77,
+     "mostly_right": 13,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.09,
+     "mostly_right": 1,
+     "clips": 20
+    }
+   },
+   "cut out: every cell where this talker is the stronger": {
+    "man": {
+     "words": 0.82,
+     "mostly_right": 14,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.86,
+     "mostly_right": 15,
+     "clips": 20
+    }
+   },
+   "cut out: stretches mostly this talker's": {
+    "man": {
+     "words": 0.48,
+     "mostly_right": 2,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.27,
+     "mostly_right": 0,
+     "clips": 20
+    }
+   },
+   "cut out: stretches sorted by Direction": {
+    "man": {
+     "words": 0.47,
+     "mostly_right": 2,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.24,
+     "mostly_right": 0,
+     "clips": 20
+    }
+   },
+   "cut out: bands of stretches sorted by their direction": {
+    "man": {
+     "words": 0.7,
+     "mostly_right": 8,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.42,
+     "mostly_right": 1,
+     "clips": 20
+    }
+   },
+   "generated: stretches mostly this talker's": {
+    "man": {
+     "words": 0.09,
+     "mostly_right": 0,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.04,
+     "mostly_right": 0,
+     "clips": 20
+    }
+   },
+   "generated: stretches sorted by Direction": {
+    "man": {
+     "words": 0.1,
+     "mostly_right": 0,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.04,
+     "mostly_right": 0,
+     "clips": 20
+    }
+   },
+   "generated: bands of stretches sorted by their direction": {
+    "man": {
+     "words": 0.23,
+     "mostly_right": 0,
+     "clips": 20
+    },
+    "woman": {
+     "words": 0.05,
+     "mostly_right": 0,
+     "clips": 20
+    }
+   },
+   "generated: bands of stretches, each given to the talker stronger in it": {
+    "man": {
+     "words": 0.2,
+     "mostly_right": 1,
+     "clips": 20,
+     "per_second": 25.6
+    },
+    "woman": {
+     "words": 0.06,
+     "mostly_right": 0,
+     "clips": 20,
+     "per_second": 22.7
+    }
+   },
+   "generated: every 20 ms, bands sorted by their direction": {
+    "man": {
+     "words": 0.49,
+     "mostly_right": 3,
+     "clips": 20,
+     "per_second": 67.4
+    },
+    "woman": {
+     "words": 0.21,
+     "mostly_right": 0,
+     "clips": 20,
+     "per_second": 57.4
+    }
+   },
+   "generated: every 20 ms, bands each given to the talker stronger in it": {
+    "man": {
+     "words": 0.49,
+     "mostly_right": 2,
+     "clips": 20,
+     "per_second": 65.0
+    },
+    "woman": {
+     "words": 0.22,
+     "mostly_right": 0,
+     "clips": 20,
+     "per_second": 59.2
+    }
+   }
+  }
+ },
+ "examples": {
+  "slt-1": {
+   "text": "Author of the danger trail, Philip Steels, etc.",
+   "heard": {
+    "recorded": {
+     "heard": "Author of The Danger Trail, Philip Steeles, etc.",
+     "right": 7,
+     "words": 8
+    },
+    "noise in 18 bands, smooth": {
+     "heard": "Author of The Danger Trail, Philip Steeles, etc.",
+     "right": 7,
+     "words": 8
+    },
+    "events": {
+     "heard": "author of the danger trail, boat steels, etc.",
+     "right": 7,
+     "words": 8
+    },
+    "events, noise only": {
+     "heard": "Author of The Danger Trail, folks, deals, etc.",
+     "right": 6,
+     "words": 8
+    },
+    "every 20 ms": {
+     "heard": "Author of The Danger Trail, Philip Steele, etc.",
+     "right": 7,
+     "words": 8
+    },
+    "events, no band levels": {
+     "heard": "Thank you very much.",
+     "right": 0,
+     "words": 8
+    },
+    "events, half the tolerance": {
+     "heard": "Author of The Danger Trail, Oats, Geels, etc.",
+     "right": 6,
+     "words": 8
+    },
+    "every 40 ms": {
+     "heard": "Author of The Danger Trail, Phillips Guild, etc.",
+     "right": 6,
+     "words": 8
+    },
+    "every 55 ms": {
+     "heard": "Author of The Danger Trail, Pearl Steel, etc.",
+     "right": 6,
+     "words": 8
+    },
+    "every 80 ms": {
+     "heard": "However, it's a major drill, so it's a drill to get out.",
+     "right": 0,
+     "words": 8
+    },
+    "events, 4 dB only": {
+     "heard": "Author of The Danger Trail, Phillips deals, etc.",
+     "right": 6,
+     "words": 8
+    },
+    "events, 2 dB only": {
+     "heard": "author of the danger trail, alert skills, etc.",
+     "right": 6,
+     "words": 8
+    },
+    "events, 1 dB only": {
+     "heard": "author of The Danger Trail, Philip Steele, etc.",
+     "right": 7,
+     "words": 8
+    },
+    "each Feature's own events": {
+     "heard": "Author of The Danger Trail, Philip Steeles, etc.",
+     "right": 7,
+     "words": 8
+    },
+    "each Feature's own events, held values only": {
+     "heard": "author of the danger trail, ellipse deals, etc.",
+     "right": 6,
+     "words": 8
+    },
+    "each Feature's own events, half the tolerance": {
+     "heard": "Author of The Danger Trail, Philip Steeles, etc.",
+     "right": 7,
+     "words": 8
+    },
+    "every 20 ms, as read": {
+     "heard": "Author of The Danger Trail, Philip Steeles, etc.",
+     "right": 7,
+     "words": 8
+    }
+   }
+  },
+  "slt-7": {
+   "text": "And you always want to see it in the superlative degree.",
+   "heard": {
+    "recorded": {
+     "heard": "and you always want to see it in the superlative degree.",
+     "right": 11,
+     "words": 11
+    },
+    "noise in 18 bands, smooth": {
+     "heard": "and you always want to see it in the superlative degree.",
+     "right": 11,
+     "words": 11
+    },
+    "events": {
+     "heard": "And you always want to see it in a permanent degree.",
+     "right": 9,
+     "words": 11
+    },
+    "events, noise only": {
+     "heard": "And he always wanted to get into a perfect degree.",
+     "right": 4,
+     "words": 11
+    },
+    "every 20 ms": {
+     "heard": "and you always want to see it in a superlative degree.",
+     "right": 10,
+     "words": 11
+    },
+    "events, no band levels": {
+     "heard": "The old schoolings came to play.",
+     "right": 1,
+     "words": 11
+    },
+    "events, half the tolerance": {
+     "heard": "And you always want to see it in some probability degree.",
+     "right": 9,
+     "words": 11
+    },
+    "every 40 ms": {
+     "heard": "And you always want to see it in a superlative degree.",
+     "right": 10,
+     "words": 11
+    },
+    "every 55 ms": {
+     "heard": "And you always want students a relative degree.",
+     "right": 5,
+     "words": 11
+    },
+    "every 80 ms": {
+     "heard": "and you are now seeing the perfect image.",
+     "right": 3,
+     "words": 11
+    },
+    "events, 4 dB only": {
+     "heard": "and you always want to get a superlative degree.",
+     "right": 7,
+     "words": 11
+    },
+    "events, 2 dB only": {
+     "heard": "and you always want to be at a superlative degree.",
+     "right": 7,
+     "words": 11
+    },
+    "events, 1 dB only": {
+     "heard": "and you always want to get into a probability of degree.",
+     "right": 6,
+     "words": 11
+    },
+    "each Feature's own events": {
+     "heard": "and you always want to see it in a superlative degree.",
+     "right": 10,
+     "words": 11
+    },
+    "each Feature's own events, held values only": {
+     "heard": "and you always want to see it in the superlative degree.",
+     "right": 11,
+     "words": 11
+    },
+    "each Feature's own events, half the tolerance": {
+     "heard": "and you always want to see it in a superlative degree.",
+     "right": 10,
+     "words": 11
+    },
+    "every 20 ms, as read": {
+     "heard": "and you always want to see it in a superlative degree.",
+     "right": 10,
+     "words": 11
+    }
+   }
+  },
+  "bdl-3": {
+   "text": "For the twentieth time that evening the two men shook hands.",
+   "heard": {
+    "recorded": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "noise in 18 bands, smooth": {
+     "heard": "For the 20th time that evening the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "events": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "events, noise only": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "every 20 ms": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "events, no band levels": {
+     "heard": "For approval, thank you very much for your time.",
+     "right": 2,
+     "words": 11
+    },
+    "events, half the tolerance": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "every 40 ms": {
+     "heard": "for the 20th time that evening to bend your hand.",
+     "right": 6,
+     "words": 11
+    },
+    "every 55 ms": {
+     "heard": "For the 20th time that evening, two men shook hands.",
+     "right": 10,
+     "words": 11
+    },
+    "every 80 ms": {
+     "heard": "It will be fun that evening to end your camp.",
+     "right": 2,
+     "words": 11
+    },
+    "events, 4 dB only": {
+     "heard": "From the 20th time that evening, the two men shook hands.",
+     "right": 10,
+     "words": 11
+    },
+    "events, 2 dB only": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "events, 1 dB only": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "each Feature's own events": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "each Feature's own events, held values only": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "each Feature's own events, half the tolerance": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    },
+    "every 20 ms, as read": {
+     "heard": "For the 20th time that evening, the two men shook hands.",
+     "right": 11,
+     "words": 11
+    }
+   }
+  },
+  "bdl-12": {
+   "text": "Gregson shoved back his chair and rose to his feet.",
+   "heard": {
+    "recorded": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "noise in 18 bands, smooth": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "events": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "events, noise only": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "every 20 ms": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "events, no band levels": {
+     "heard": "Thank you so much for watching, and I'll see you next time.",
+     "right": 1,
+     "words": 10
+    },
+    "events, half the tolerance": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "every 40 ms": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "every 55 ms": {
+     "heard": "Bregson shoved back his chair and rose to its feet.",
+     "right": 8,
+     "words": 10
+    },
+    "every 80 ms": {
+     "heard": "That's some sub-babbing chair in Rose State State.",
+     "right": 2,
+     "words": 10
+    },
+    "events, 4 dB only": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "events, 2 dB only": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "events, 1 dB only": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "each Feature's own events": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "each Feature's own events, held values only": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "each Feature's own events, half the tolerance": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    },
+    "every 20 ms, as read": {
+     "heard": "Gregson shoved back his chair and rose to his feet.",
+     "right": 10,
+     "words": 10
+    }
+   }
+  },
+  "woman": {
+   "text": "Lord, but I'm glad to see you again, Phil.",
+   "heard": {
+    "alone, recorded": {
+     "heard": "Lord, but I'm glad to see you again, Phil.",
+     "right": 9,
+     "words": 9
+    },
+    "alone, generated from its candidates": {
+     "heard": "Lord, but I'm glad to see you again, Bill.",
+     "right": 8,
+     "words": 9
+    },
+    "both together": {
+     "heard": "He was a head shorter than his companion of old",
+     "right": 0,
+     "words": 9
+    },
+    "cut out: every cell where this talker is the stronger": {
+     "heard": "Lord, but I'm glad to see you again, Phil.",
+     "right": 9,
+     "words": 9
+    },
+    "cut out: stretches mostly this talker's": {
+     "heard": "So I said I'd like to see you again, now.",
+     "right": 4,
+     "words": 9
+    },
+    "cut out: stretches sorted by Direction": {
+     "heard": "Sorry that I forced you to do your game, pal.",
+     "right": 1,
+     "words": 9
+    },
+    "cut out: bands of stretches sorted by their direction": {
+     "heard": "Lord, but I'm not seared until...",
+     "right": 3,
+     "words": 9
+    },
+    "generated: stretches mostly this talker's": {
+     "heard": "Let me see you in the house.",
+     "right": 2,
+     "words": 9
+    },
+    "generated: stretches sorted by Direction": {
+     "heard": "Let's make it happen.",
+     "right": 0,
+     "words": 9
+    },
+    "generated: bands of stretches sorted by their direction": {
+     "heard": "Both of us are still at least now.",
+     "right": 0,
+     "words": 9
+    },
+    "generated: bands of stretches, each given to the talker stronger in it": {
+     "heard": "But then I'd see how he'd found it.",
+     "right": 2,
+     "words": 9
+    },
+    "generated: every 20 ms, bands sorted by their direction": {
+     "heard": "But I've got a lot to say about it now.",
+     "right": 2,
+     "words": 9
+    },
+    "generated: every 20 ms, bands each given to the talker stronger in it": {
+     "heard": "They're going to watch CNN now.",
+     "right": 1,
+     "words": 9
+    }
+   }
+  },
+  "man": {
+   "text": "He was a head shorter than his companion, of almost delicate physique.",
+   "heard": {
+    "alone, recorded": {
+     "heard": "He was a head shorter than his companion of a-",
+     "right": 9,
+     "words": 12
+    },
+    "alone, generated from its candidates": {
+     "heard": "He was a head shorter than his companion.",
+     "right": 8,
+     "words": 12
+    },
+    "both together": {
+     "heard": "He was a head shorter than his companion of old",
+     "right": 9,
+     "words": 12
+    },
+    "cut out: every cell where this talker is the stronger": {
+     "heard": "He was a head shorter than his companion of a-",
+     "right": 9,
+     "words": 12
+    },
+    "cut out: stretches mostly this talker's": {
+     "heard": "He wasn't that shorter than his companion, Bubble.",
+     "right": 5,
+     "words": 12
+    },
+    "cut out: stretches sorted by Direction": {
+     "heard": "He wasn't that shorter than his companion, Bubble.",
+     "right": 5,
+     "words": 12
+    },
+    "cut out: bands of stretches sorted by their direction": {
+     "heard": "He was a headshot within his companion of a-",
+     "right": 6,
+     "words": 12
+    },
+    "generated: stretches mostly this talker's": {
+     "heard": "OOOOHHHH",
+     "right": 0,
+     "words": 12
+    },
+    "generated: stretches sorted by Direction": {
+     "heard": "BOOF!",
+     "right": 0,
+     "words": 12
+    },
+    "generated: bands of stretches sorted by their direction": {
+     "heard": "You must make sure it's in this companion bubble.",
+     "right": 1,
+     "words": 12
+    },
+    "generated: bands of stretches, each given to the talker stronger in it": {
+     "heard": "He was on his way to his apartment.",
+     "right": 3,
+     "words": 12
+    },
+    "generated: every 20 ms, bands sorted by their direction": {
+     "heard": "He was on head trauma to his companion level.",
+     "right": 5,
+     "words": 12
+    },
+    "generated: every 20 ms, bands each given to the talker stronger in it": {
+     "heard": "He was on head short at the news companion level.",
+     "right": 4,
+     "words": 12
+    }
+   }
+  }
+ },
+ "clips": {
+  "slt-1": {
+   "noise in 18 bands, smooth": "ev-heard-slt-1-noise-in-18-bands-smooth.wav"
+  },
+  "slt-7": {
+   "noise in 18 bands, smooth": "ev-heard-slt-7-noise-in-18-bands-smooth.wav"
+  },
+  "bdl-3": {
+   "noise in 18 bands, smooth": "ev-heard-bdl-3-noise-in-18-bands-smooth.wav"
+  },
+  "bdl-12": {
+   "noise in 18 bands, smooth": "ev-heard-bdl-12-noise-in-18-bands-smooth.wav"
+  },
+  "woman": {
+   "alone, generated from its candidates": "ev-heard-woman-alone-generated-from-its-candidates.wav",
+   "cut out: every cell where this talker is the stronger": "ev-heard-woman-cut-out-every-cell-where-this-talker-is-the-stronger.wav"
+  },
+  "man": {
+   "alone, generated from its candidates": "ev-heard-man-alone-generated-from-its-candidates.wav",
+   "cut out: every cell where this talker is the stronger": "ev-heard-man-cut-out-every-cell-where-this-talker-is-the-stronger.wav"
+  }
+ }
+}

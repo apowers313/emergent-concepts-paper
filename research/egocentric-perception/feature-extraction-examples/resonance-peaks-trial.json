@@ -1,0 +1,33 @@
+{
+ "slt": {
+  "smooth2": 0.14,
+  "smooth3": 0.12,
+  "smoothmove": 0.14,
+  "fit2": 0.31,
+  "fit3": 0.31,
+  "fitmove": 0.4,
+  "fit3rel": 0.32,
+  "blind": 0.09,
+  "n": 330
+ },
+ "bdl": {
+  "smooth2": 0.17,
+  "smooth3": 0.16,
+  "smoothmove": 0.22,
+  "fit2": 0.54,
+  "fit3": 0.53,
+  "fitmove": 0.62,
+  "fit3rel": 0.51,
+  "blind": 0.08,
+  "n": 357
+ },
+ "both voices together": {
+  "smooth2": 0.12,
+  "smoothmove": 0.13,
+  "fit2": 0.31,
+  "fit3": 0.34,
+  "fitmove": 0.38,
+  "fit3rel": 0.32,
+  "n": 687
+ }
+}
