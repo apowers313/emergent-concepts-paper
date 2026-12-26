@@ -120,13 +120,13 @@ def one_talker_own(job):
     x, phones = T.sentence(voice, n)
     lr, _ = T.mics([(x, 0.0, 1.5)])
     dur = lr.shape[1] / FS
-    S = A.follow(A.hear(lr))
+    H = A.hear(lr)
     spoken = [(a, b) for a, b, p in phones if p != "pau"]
     secs = spoken[-1][1] - spoken[0][0]
     rows = []
     for k, (name, how, scale) in enumerate((("each Feature's own events", A.ramps, 1.0), ("each Feature's own events, held values only", A.steps, 1.0),
                                             ("each Feature's own events, half the tolerance", A.ramps, 0.5), ("every 20 ms, as read", None, 1.0))):
-        F = [A.feature_events(s_, how, scale) for s_ in S]
+        F = E.own(H, how=how, scale=scale)
         by_kind = E.per_second(F, secs)
         rows.append({"wav": save("single-feature", f"{voice}-{n}-{k}", E.made(F, dur)), "text": text(voice, n), "rung": name, "voice": voice, "n": n,
                      "per_second": by_kind["total"], "by_kind": by_kind})

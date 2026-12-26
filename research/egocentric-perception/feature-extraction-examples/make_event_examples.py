@@ -1,6 +1,6 @@
-"""Examples and tests for the event-based hearing part of index.html: the extractors of audio_events.py run on
-the example sound, on recordings of real places, on speech and on several talkers, and its generators turn
-the extracted values back into sound.
+"""Examples and tests for the event-based hearing part of index.html: the extractors of audio_events.py, with the
+rules of current_audio_extractors.py, run on the example sound, on recordings of real places, on speech and on
+several talkers, and the generators turn the extracted values back into sound.
 
 Run:  python3 make_event_examples.py              (everything)
       python3 make_event_examples.py examples     (or: noise, real, speech, talkers, generate, generate-own)
@@ -11,6 +11,7 @@ import json
 import os
 import sys
 from multiprocessing import Pool
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
@@ -18,8 +19,10 @@ from PIL import Image
 import audio_events as A
 import make_audio_examples as M
 import make_audio_tests as T
+import current_audio_extractors as C     # changes A: sources that go on, the Tone of each band
 
 FS, STEP = M.FS, A.STEP
+SWITCH_ON = 0.2                  # seconds of faint noise put in front of a recording of a real place
 OUT_JSON = os.path.join(M.HERE, "event-examples.json")
 PAL = [(60, 120, 230), (240, 150, 40), (40, 170, 90), (220, 60, 60), (160, 90, 200), (0, 170, 180), (230, 200, 40), (240, 110, 170)]
 
@@ -123,7 +126,7 @@ GENERATORS = {"all": A.OWN_MOVES, "bands": ("bands",), "level": ("level",), "cen
               "glide": ("center",), "rise": ("rise_time",), "direction": ("direction",),
               "leveldiff": ("level_difference",), "by_band": ("bands", "pitch", "direction_by_band")}
 ROUND = {"level": 1, "spread": 2, "harmonicity": 2, "pitch": 1, "glide": 1, "flutter_rate": 1, "flutter_depth": 2, "direction": 1, "level_difference": 1,
-         "agreement": 2, "follows": 1}
+         "agreement": 2, "follows": 1, "tone": 1, "tone_share": 2}
 
 
 def tidy(name, x):
@@ -142,6 +145,9 @@ def snapshot(fe, t):
     ch["bands"] = [v.get(f"band_{b + 1}") for b in range(A.N_BANDS)]
     if "pitch" in ch:
         ch["follows"] = [v.get(f"follows_{b + 1}") for b in range(A.N_BANDS)]
+    if any(f"tone_{b + 1}" in v for b in range(A.N_BANDS)):
+        ch["tones"] = [v.get(f"tone_{b + 1}") for b in range(A.N_BANDS)]
+        ch["tone_shares"] = [v.get(f"tone_share_{b + 1}") for b in range(A.N_BANDS)]
     if fe["rise_time"] is not None:
         ch["rise_time"] = fe["rise_time"]
     lo = {k: v[k] for k in A.PLACE if k in v}
@@ -174,14 +180,14 @@ def change_of(fe, at=1.0):
     return {"before": snapshot(fe, at - 0.12), "after": snapshot(fe, at + 0.2), "moves": moves, "features": fe["features"], "start": fe["start"], "stop": fe["stop"]}
 
 
-def own(H):
+def own(H, by_band=False, how=A.ramps, scale=1.0):
     """Every source of a recording with each Feature as its own events."""
-    return [A.feature_events(x) for x in A.follow(H)]
+    return C.own(H, by_band, how, scale)
 
 
 def made(F, dur, use=A.OWN_MOVES):
     """Sound generated from the Features' own events alone."""
-    return A.generate([A.rebuilt(f) for f in F], dur, use)
+    return C.made(F, dur, use)
 
 
 def paint_features(rows, name, title, t0, t1, w=900, marks=()):
@@ -323,6 +329,25 @@ def examples():
     M.bars([v for v, hz in sounding], [f"{int(round(hz))} Hz" for v, hz in sounding], "ev-two-hums.png",
            "Two hums that start together: the direction each sounding band gives (bars rise from -60)", ylabel="degrees", lo=-60, hi=60, yfmt="{:+.0f}", w=900)
 
+    # a ring: two steady tones that are not overtones of one note, dying away, as a struck dish gives
+    t = M.times(1.4)
+    ring = M.ramp((np.sin(2 * np.pi * 2250.0 * t) + 0.7 * np.sin(2 * np.pi * 4750.0 * t)) * np.exp(-t / 0.4), 2)
+    rl = M.scene(only=[]) + M.hear(M.mix(M.DUR, (0.3, 0.2 * ring)), 0.0, 2.0)
+    Fr = own(A.hear(rl))
+    loud = max(Fr, key=lambda f: max(it["from"] for it in f["features"]["level"]))
+    EX["ring"] = dict(story(loud, at=loud["start"] + 0.3), sources=len(Fr))
+    toned = sorted((k for k in loud["features"] if k.startswith("tone_") and not k.startswith("tone_share_")), key=lambda k: int(k[5:]))
+    toned = [k for k in toned if sum(it["duration"] for it in loud["features"][k]) >= 0.5]       # the Tones that last
+    assert len(toned) == 2 and "pitch" not in loud["features"], (toned, sorted(loud["features"]))
+    M.write_wav("ev-ring.wav", rl)
+    M.write_wav("ev-ring-bands.wav", made(Fr, M.DUR, ("bands",)))
+    M.write_wav("ev-ring-gen.wav", made(Fr, M.DUR))
+    fr = loud["features"]
+    paint_features([("Level", "dB", fr["level"])]
+                   + [row for k in toned for b in [int(k[5:])] for row in
+                      (("band " + band_name(b), "dB", fr["band_%d" % b]), ("its Tone", "Hz", fr[k]), ("the Tone's share", "", fr["tone_share_%d" % b]))],
+                   "ev-tone.png", "A ring of two steady tones, 2,250 and 4,750 Hz: the bands that hold them, each with its Tone", 0.2, 1.8)
+
     # a walker: four footfalls, each nearer and further round to the front
     path = [(50.0, 4.0), (42.0, 3.2), (30.0, 2.4), (12.0, 1.6)]
     wl = 0.001 * np.random.default_rng(42).standard_normal((2, int(M.DUR * FS)))
@@ -333,7 +358,11 @@ def examples():
                     "starts": [x["start"] for x in Fw], "stops": [x["stop"] for x in Fw]}
     EX["settings"] = {"merge_ms": A.MERGE * M.STEP_MS, "grid_ms": A.GRID * M.STEP_MS, "bands": A.N_BANDS, "band_edges_hz": [int(round(v)) for v in A.BAND_EDGES],
                       "change_db": A.CHANGE_DB, "change_k": A.CHANGE_K, "harm_step": A.HARM_STEP, "pitch_step": A.PITCH_STEP, "move_us": A.MOVE_US,
-                      "same_place_us": A.SAME_PLACE_US, "tolerances": A.TOL}
+                      "same_place_us": A.SAME_PLACE_US, "tolerances": dict(A.TOL, follows=C.FOLLOWS_TOL),
+                      "current": {"tone_share": C.TONE_SHARE, "tone_k": C.TONE_K, "tone_t_max": C.TONE_T_MAX, "periods": C.PERIODS,
+                                  "pitch_hz": [C.PITCH_FMIN, C.PITCH_FMAX], "keep_running_ms": C.KEEP_RUNNING_REACH * M.STEP_MS,
+                                  "band_stretch_ms": [int(n * M.STEP_MS) for n in C.STRETCH], "tone_stretch_ms": [int(n * M.STEP_MS) for n in C.TONE_STEPS],
+                                  "switch_on_s": SWITCH_ON}}
     return EX
 
 
@@ -366,38 +395,39 @@ def one_real(rec):
     lr, _ = T.read_wav(os.path.join(M.SND, rec["file"]))
     lr = lr * 10 ** ((70.0 - np.percentile(M.picture(M.listen(lr)[1]), 95)) / 20)       # a microphone gain
     M.TD_SPAN_US = 800.0                         # the spacing of these microphones is unknown, so look further
-    H = A.hear(lr, run_in=1.0)
-    X = A.extract(H)
-    Pm = H.P.mean(0)
-    owned = sum(s["power"].mean(0) for s in H.sources) if H.sources else np.zeros_like(Pm)
-    cells = np.any([s["own"] for s in H.sources], 0) if H.sources else np.zeros(Pm.shape, bool)
-    by_units = np.any([u["mask"] for u in H.units], 0) if H.units else np.zeros(Pm.shape, bool)
-    audible = H.E > M.FLOOR_DB
     secs = lr.shape[1] / FS
-    lens = lengths_of(X)
-    recs = [r for x in X for r in x["stretches"]]
-    stats = {"sources": len(X), "sources_per_second": round(len(X) / secs, 1), "stretches_per_second": round(len(lens) / secs, 1),
-             "kinds_per_second": {k: round(v / secs, 1) for k, v in sorted(kinds_of(X).items())},
+    lead, k = int(SWITCH_ON * FS), int(SWITCH_ON * FS) // A.SPS
+    H = A.hear(C.from_switch_on(lr, SWITCH_ON))             # heard from the moment the ear is switched on: what sounds then, starts then
+    Pm = H.P.mean(0)[:, k:]
+    owned = sum(s["power"].mean(0) for s in H.sources)[:, k:] if H.sources else np.zeros_like(Pm)
+    cells = np.any([s["own"] for s in H.sources], 0)[:, k:] if H.sources else np.zeros(Pm.shape, bool)
+    by_units = np.any([u["mask"] for u in H.units], 0)[:, k:] if H.units else np.zeros(Pm.shape, bool)
+    audible = H.E[:, k:] > M.FLOOR_DB
+    stats = {"sources": len(H.sources), "sources_per_second": round(len(H.sources) / secs, 1),
              "share_of_power_owned": round(float(owned.sum() / Pm.sum()), 2),
              "share_of_audible_cells_owned": round(float((cells & audible).sum() / max(audible.sum(), 1)), 2),
-             "share_of_audible_cells_in_units": round(float((by_units & audible).sum() / max(audible.sum(), 1)), 2),
-             "median_stretch_seconds": round(float(np.median(lens)), 3) if lens else None,
-             "share_of_stretches_with_pitch": round(float(np.mean(["pitch" in r["channels"] for r in recs])), 2) if recs else None,
-             "median_agreement": round(float(np.median([r["locus"]["agreement"] for r in recs])), 2) if recs else None}
-    T.paint(H.E, [], f"ev-real-{name}-ear.png", "The ear's picture")
-    paint_events(H, [], f"ev-real-{name}-events.png", f"The {len(X)} sources found, each in its own color")
-    F = own(H)
+             "share_of_audible_cells_in_units": round(float((by_units & audible).sum() / max(audible.sum(), 1)), 2)}
+    T.paint(H.E[:, k:], [], f"ev-real-{name}-ear.png", "The ear's picture")
+    after = SimpleNamespace(E=H.E[:, k:], sources=[{"own": s["own"][:, k:]} for s in H.sources])
+    paint_events(after, [], f"ev-real-{name}-events.png", f"The {len(H.sources)} sources found, each in its own color")
+    F = own(H, by_band=True)                        # a band is judged on its own where a later sound lies over a source
     stats["own_events_a_second"] = per_second(F, secs)
-    stats["share_of_readings_with_pitch"] = round(float(np.mean([bool(A.value_at(f["features"].get("pitch", []), t)) for f in F
-                                                                 for t in np.arange(f["start"], f["stop"], 0.02)])), 2) if F else None
-    M.write_wav(f"ev-real-{name}.wav", lr)
-    M.write_wav(f"ev-real-{name}-owned.wav", M.cut_out(H, np.clip(owned / (Pm + 1e-12), 0, 1)))
-    M.write_wav(f"ev-real-{name}-left-over.wav", M.cut_out(H, 1 - np.clip(owned / (Pm + 1e-12), 0, 1)))
-    M.write_wav(f"ev-real-{name}-gen.wav", made(F, secs, tuple(k for k in A.OWN_MOVES if k not in ("direction", "direction_by_band"))))
+    at = [(f, t) for f in F for t in np.arange(f["start"], f["stop"], 0.02)]      # every source at every 20 ms
+    stats["share_of_readings_with_pitch"] = round(float(np.mean([bool(A.value_at(f["features"].get("pitch", []), t)) for f, t in at])), 2) if at else None
+    agree = [v for v in (A.value_at(f["features"].get("agreement", []), t) for f, t in at) if v is not None]
+    stats["median_agreement"] = round(float(np.median(agree)), 2) if agree else None
+    share = np.clip(sum(s["power"].mean(0) for s in H.sources) / (H.P.mean(0) + 1e-12), 0, 1) if H.sources else np.zeros_like(H.P.mean(0))
+    gain = 1.0 / max(1.0, float(np.abs(lr).max()))  # one gain for the four clips of a place, so that they can be compared by ear
+    put = lambda label, y: M.write_wav(f"ev-real-{name}{label}.wav", np.clip(y * gain, -1.0, 1.0))
+    put("", lr)
+    put("-owned", M.cut_out(H, share)[:, lead:])
+    put("-left-over", M.cut_out(H, 1 - share)[:, lead:])
+    put("-gen", made(F, secs + SWITCH_ON, tuple(u for u in A.OWN_MOVES if u not in ("direction", "direction_by_band")))[:, lead:])
     best = None
-    if F:                                           # the Level of the loudest source: its first items
+    if F:                                           # the Level of the loudest source: its first items, timed from the recording's start
         loud = max(F, key=lambda f: max(it["from"] for it in f["features"]["level"]))
-        best = {"start": loud["start"], "stop": loud["stop"], "level": loud["features"]["level"][:5]}
+        best = {"start": round(loud["start"] - SWITCH_ON, 3), "stop": round(loud["stop"] - SWITCH_ON, 3),
+                "level": [dict(it, time=round(it["time"] - SWITCH_ON, 3)) for it in loud["features"]["level"][:5]]}
     return {"name": name, "author": rec["author"], "license": rec["license"], "page_url": rec["page_url"], "stats": stats, "record": best}
 
 
@@ -739,14 +769,14 @@ def one_generated_own(job):
     x, phones = T.sentence(voice, n)
     lr, _ = T.mics([(x, 0.0, 1.5)])
     dur = lr.shape[1] / FS
-    S = A.follow(A.hear(lr))
+    H = A.hear(lr)
     orig = band_track(lr)
     lag = 1.5 / M.SOUND_SPEED
     spoken = [(a + lag, b + lag, p) for a, b, p in phones if p != "pau"]
     secs = spoken[-1][1] - spoken[0][0]
     out = {"voice": voice, "n": n, "natural": tokens(lr, phones, n), "variants": {}}
     for name, how, scale in OWN_VARIANTS:
-        F = [A.feature_events(s_, how, scale) for s_ in S]
+        F = own(H, how=how, scale=scale)
         y = made(F, dur)
         r, gap = alike(orig, band_track(y))
         mv = [m for f in F for m in A.moves_of(f)]

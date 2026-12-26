@@ -182,8 +182,30 @@ def delta(key, name):
 # ---------- numbers used in the text ----------
 SET = EX["settings"]
 S_HUM, S_KNOCK, S_WHISTLE, S_HISS = EX["hum"], EX["knock 1"], EX["whistle"], EX["hiss"]
+S_RING = EX["ring"]
+NOW = SET["current"]                       # the settings of current_audio_extractors.py
+PERIODS = {2: "two", 3: "three", 4: "four", 6: "six"}.get(NOW["periods"], "%g" % NOW["periods"])
+ring_all = sorted((k for k in S_RING["features"] if k.startswith("tone_") and not k.startswith("tone_share_")), key=lambda k: int(k[5:]))
+ring_tones = [k for k in ring_all if sum(it["duration"] for it in S_RING["features"][k]) >= 0.5]      # the Tones that last
 hum, knock = S_HUM["first"], S_KNOCK["first"]
 CH = EX["changes"]
+
+
+def value_in(group, name):
+    """A Feature's value in one of the two FeatureGroups a graph draws, or None."""
+    ch, lo = group["channels"], group["locus"]
+    for stem, row in (("band_", ch.get("bands")), ("follows_", ch.get("follows")), ("tone_share_", ch.get("tone_shares")), ("tone_", ch.get("tones")),
+                      ("direction_band_", lo.get("direction_by_band"))):
+        if name.startswith(stem) and name[len(stem):].isdigit():
+            return row[int(name[len(stem):]) - 1] if row else None
+    return ch.get(name, lo.get(name))
+
+
+for c in CH.values():           # several moves of a Feature in a row around a change are drawn as one Delta: after minus before
+    for m in c["moves"]:
+        a, b = value_in(c["before"], m["type"].lower()), value_in(c["after"], m["type"].lower())
+        if a is not None and b is not None:
+            m["value"] = round(b - a, 2)
 T = OLD["scene"]["true"]
 ech, own, agr = OLD["echo"], OLD["own"], OLD["agreement"]
 own_units = [u for u in own["units"] if u["own"]]
@@ -194,7 +216,7 @@ S_TWO = EX["two_hums"]
 two = S_TWO["first"]
 walk = EX["walker"]
 SRC = {x["name"]: x for x in EX["scene"]["sources"]}
-ORDER = ["unit", "startstop", "ev_voicing", "ev_change", "bands", "level", "frequency", "shape", "harmonicity", "pitch", "follows", "peaks",
+ORDER = ["unit", "startstop", "ev_voicing", "ev_change", "bands", "level", "frequency", "shape", "harmonicity", "pitch", "follows", "tone", "peaks",
          "glide", "flutter", "timediff", "leveldiff", "agreement", "direction", "durations", "approach", "echo"]
 N = {k: 20 + i for i, k in enumerate(ORDER)}
 GRID = int(SET["grid_ms"])
@@ -306,7 +328,7 @@ SECTIONS = [
       what="""The part of the ear's picture that a sound's Features are read from. It is found in two steps, and the
 paper has no term for either; the two names are this page's. A <b>unit</b> is the set of frequency channels whose level
 rose together. A <b>source</b> is everything sounding at one place: the units that start there while it is still
-sounding, and the audible cells at that place that no start claimed. Every Feature in the sections below is a Feature
+sounding, and the audible cells at that place that no start claimed, for as long as sound goes on there. Every Feature in the sections below is a Feature
 of one source, and each has its own events (%s). <b>What a FeatureGroup is here is open.</b> In the first build of this
 page one event cut every Feature of a source at the same moment, and the span between two such events was one
 FeatureGroup. With each Feature starting, moving and stopping on its own there is no such span, and the author has
@@ -318,7 +340,10 @@ in the ear's picture are one edge, and edges that begin within 30 ms of each oth
 unit lasts until the level is back to what the channel carried before. <b>Sources, by place.</b> A unit whose time
 difference between the microphones is within %d microseconds of a source still sounding joins that source; otherwise
 it begins a new one. The audible cells that no unit claimed are read 40 ms at a time, channel by channel, and given to
-the source sounding at their place, if there is one. <b>Overlap.</b> Sounds add up and do not hide each other. Where a
+the source sounding at their place, if there is one. A source goes on for as long as such cells keep coming at its
+place; in the first form of this rule it ended with the last of its own starts, and a soft sound trailing a loud one,
+such as the "th" after a vowel, was held by nothing. <b>Switch-on.</b> Sound that is already there when the ear is
+switched on starts at that moment, like any other sound. <b>Overlap.</b> Sounds add up and do not hide each other. Where a
 later sound from another place rises over a source, the cells are the later one's and the older source is taken to
 continue underneath: its Features keep the values they had and emit nothing there, nor for 30 ms after the later sound
 has left.""" % SET["same_place_us"],
@@ -327,17 +352,19 @@ the rise, the time windows and the width of "one place" are innate settings.""",
       plan="""Build. A joining rule is this page's name for a rule that decides which cells of the ear's picture are put
 together; the paper has no term for it. There are two: what starts together, and what lies at one place. The second
 was added because the start rule alone claimed too little and mixed sources: on one talker's speech the units held %s
-of the audible cells and the sources hold %s (<a href="#speech">speech check</a>). Three weak points remain. Steady
-sound with no start, such as rain, is claimed by nothing (<a href="#real">real recordings</a>). A source ends at every
-silence, so linking a voice across its pauses is left to tracking and matching. And walls and other sound blur the
-place, so in real rooms less is claimed (the Agreement of %s).""" % (
+of the audible cells and the sources hold %s (<a href="#speech">speech check</a>). Three weak points remain. Sound
+whose place cannot be read, because the two microphones do not agree on it, is given to no source and is lost: in the
+recording of a street this chops the highest band into pieces (<a href="#real">real recordings</a>). A source ends at
+every silence, so linking a voice across its pauses is left to tracking and matching. And walls and other sound blur
+the place (the Agreement of %s).""" % (
           pct(ALLX["speech"]["slt"]["share_of_audible_cells_in_units"]), pct(ALLX["speech"]["slt"]["share_of_audible_cells_owned"]), sec("agreement")),
       emit_head="""Each Feature of a source is emitted on its own. A record says when a hold or a move of that Feature
-began, how long it lasted, where the source was, and the value. These are four Features of the hum. Its Level and
-the level of one of its bands rise for 20 ms and then hold. Its Pitch and its Direction hold from the hum's start to
-the end of the recording.""",
+began, how long it lasted, where the source was, and the value. These are four Features of the hum. Its Level
+rises for 20 ms and then holds. The level of one of its bands steps up within those 20 ms and then holds. Its
+Direction holds from the hum's start to the end of the recording. Its Pitch holds until 20 ms before the recording
+ends; there, where the hum is cut off, it is read an octave low.""",
       emit=[("the hum's Level: it rises, then it holds", recs(S_HUM, "level", 2)), ("its Pitch", recs(S_HUM, "pitch")),
-            ("the level of its band from %s" % band_hz(7), recs(S_HUM, "band_7", 2)),
+            ("the level of its band from %s" % band_hz(7), recs(S_HUM, "band_7", 3)),
             ("its Direction: a Feature of place, so the record is a locus entry", recs(S_HUM, "direction"))],
       change_head="""The hum rises from 200 to 225 Hz 0.9 s after it began. Pitch and Center each emit a move. Level and
 Spread go on holding and emit nothing, so both FeatureGroups point at the same nodes for them. Each Delta says how long
@@ -356,7 +383,7 @@ source's own. The last is the whole recording generated from the Features' own e
              ("ev-gen-all.wav", "the whole recording, generated")]),
       audio=[("ev-change-higher.wav", "a hum alone that rises from 200 to 225 Hz at 1.0 s"),
              ("ev-change-higher-gen.wav", "that hum, generated from its Features' own events")]),
- dict(key="startstop", title="Events: each Feature starts, holds, moves and stops on its own", needs="Readings of a Feature, %d ms at a time" % GRID,
+ dict(key="startstop", title="Events: each Feature starts, holds, moves and stops on its own", needs="Readings of a Feature, 5 to %d ms at a time" % GRID,
       rec=("yes", "Build"),
       what="""When a Feature emits. Each Feature of a source has its own events, and they need not fall where another
 Feature's do. It <b>starts</b> when it appears: the sound begins, a band becomes audible, a Pitch is found. It
@@ -364,14 +391,17 @@ Feature's do. It <b>starts</b> when it appears: the sound begins, a band becomes
 and a move has a beginning and an end. It <b>stops</b> when it goes away. Hold and move are this page's words; the
 paper has no term for them. With the start of a sound comes one more value, Rise time: how many milliseconds the sound
 took to rise (sound engineers call it the attack time).""",
-      how="""Each Feature of a source is read %d ms at a time. Its readings are cut into straight pieces: a piece ends at
+      how="""Most Features of a source are read %d ms at a time. A Feature's readings are cut into straight pieces: a piece ends at
 the last reading up to which a straight line from the piece's start passed within a little under half of the Feature's
 tolerance of every reading on the way. A piece whose end lies at least one tolerance from its start, or from the value
 being held, is a move. Any other piece is the Feature holding, and several in a row are one hold. A Feature that is
 absent from a reading has stopped. A reading taken while a later sound from elsewhere lies over the source is skipped,
-and the Feature keeps what it had. The start of a sound is the first 5 ms step of its unit's leading edge, and Rise
+and the Feature keeps what it had. In the recordings of real places a band, and what is read from that band alone,
+is skipped only where the later sound lies over that band; the made-up sounds and the speech still use the rule for
+the whole reading, and which of the two it should be everywhere is not settled. The Pitch and, where the source has no Pitch, the level of each band are read at every
+5 ms step of the ear and not once a reading (%s and %s). The start of a sound is the first 5 ms step of its unit's leading edge, and Rise
 time is the time from there until the unit's power is within 3 dB of the first peak of its rise. All times are on the
-sensor's own clock.""" % GRID,
+sensor's own clock.""" % (GRID, sec("pitch"), sec("bands")),
       matches=ev("startstop", "matches") + """ That each Feature emits on its own fits what the reviews found for change:
 the change signals recorded work channel by channel (%s). A straight move as the thing emitted is this page's device
 and was not looked for in the reviews.""" % sec("ev_change"),
@@ -381,7 +411,8 @@ Features at the same moment and each Feature got one value for the span in betwe
 %s of the words for a speech recognizer; generated from each Feature's own events it keeps %s
 (<a href="#generate-words">the generators</a>). Three things are open. A record is complete only when its hold or move
 ends, because only then is its duration known; a running extractor would have to emit at the beginning and close the
-record later. The %d ms is the grain of every Feature here, though each could have its own. And what a FeatureGroup
+record later. The %d ms is the grain of most Features here; the Pitch and the band levels have their own, and the
+others could. And what a FeatureGroup
 is now has to be settled (%s).""" % (wsay("events"), wsay(OWN), GRID, sec("unit")),
       emit_head="""The first knock. Its Level starts at its loudest and falls in two moves, and the knock is over %s
 after it began. Rise time is emitted once, with the start.""" % ms(S_KNOCK["stop"] - S_KNOCK["start"]),
@@ -405,26 +436,27 @@ fell quickly. The hum and the hiss have none because they are still sounding whe
 "s" or a burst does. In speech the delay between a consonant's burst and the start of voicing separates "pa" from
 "ba". It needs no event of its own. Harmonicity (%s) moves, and Pitch (%s), which is only there while at least half of
 the sound repeats, starts or stops. The delay is the time from the start of the noise to the start of the Pitch.""" % (sec("harmonicity"), sec("pitch")),
-      how="""Harmonicity and Pitch are read %d ms at a time like every other Feature. A Pitch is reported when
-Harmonicity is 0.5 or more.""" % GRID,
+      how="""Harmonicity and Pitch are read at every 5 ms step, over four periods of the Pitch (%s). A step has a Pitch
+when Harmonicity there is 0.5 or more, and a %d ms reading has one when at least half of its steps do.""" % (sec("pitch"), GRID),
       matches="""Partly. Hearing marks the start of voicing as an event, and listeners keep the graded delay, not only a
 category, ESTABLISHED. But the nerve signals it by a rise of firing in fibers tuned near the lowest resonance peak. A
 switch set by how much of the sound repeats, at a threshold such as 0.5, was not tested in the studies reviewed.
 Listeners detect a change of 8 to 11 ms in the delay (one study); a %d ms reading cannot place it that finely.""" % GRID,
       generic="""Yes. The 0.5 and the %d ms are innate settings.""" % GRID,
       plan="""Build. The %d ms reading limits how finely the delay is placed: a true delay of 60 ms comes out as %s
-here and a true delay of 10 ms as %s. A shorter reading would place it better and judge low voices worse, because a
-reading must hold two periods of the voice: read %d ms at a time, no Pitch under %d Hz can be found.""" % (
-          GRID, ms(v60_pitch["time"] - V60["start"]), ms(v10_pitch["time"] - V10["start"]), GRID, 2000 // GRID),
-      emit_head="""A short noise, a weaker noise for 60 ms, then a voiced sound at 150 Hz. Harmonicity holds low, rises,
-and holds high. The Pitch starts %s after the noise did.""" % ms(v60_pitch["time"] - V60["start"]),
+here and a true delay of 10 ms as %s. The Pitch itself is now read at every 5 ms step; what places its start no
+finer than %d ms is the rule that a reading has a Pitch when half of its steps do.""" % (
+          GRID, ms(v60_pitch["time"] - V60["start"]), ms(v10_pitch["time"] - V10["start"]), GRID),
+      emit_head="""A short noise, a weaker noise for 60 ms, then a voiced sound at 150 Hz. Harmonicity falls to near 0 in
+the noise and holds there, then rises in two moves as the voice begins. The Pitch starts %s after the noise did.""" % ms(v60_pitch["time"] - V60["start"]),
       emit=[("Harmonicity", recs(V60, "harmonicity", 4)), ("Pitch: it starts when the voice does", recs(V60, "pitch"))],
       change_head="""From the noise to the voiced sound. Harmonicity rises by %s, and the Delta says the rise took %s.""" % (
           fmt(v60_delta["value"]), ms(v60_delta["duration"])),
       change=[("the sound", at({"harmonicity": v60_rise[0]["from"]}), at({"harmonicity": v60_rise[-1]["to"]}), [v60_delta], ["harmonicity"],
                ["while it is noise", "once it is voiced"])],
-      pics=[("ev-voicing.png", """The share of the sound that repeats, read every 10 ms, for two sounds: a noise followed by a
-voiced sound 10 ms later, and 60 ms later. A Pitch is reported from where the curve passes 0.5."""),
+      pics=[("ev-voicing.png", """How much of the sound repeats in the 40 ms around each moment, for two sounds: a noise followed
+by a voiced sound 10 ms later, and 60 ms later. The curve is drawn with the earlier reading of a fixed length; a Pitch is
+reported about where it passes 0.5."""),
             ("ev-voicing-own.png", "The 60 ms case as three of its Features emit it."),
             ("ev-voicing-picture.png", "The 60 ms case in the ear's picture: the burst, the weaker noise, and the voiced sound.")],
       audio=[("ev-voicing-10.wav", "voiced 10 ms after the noise"), ("ev-voicing-60.wav", "60 ms after")]),
@@ -440,7 +472,8 @@ and by at least %g times the source's own quiet movement over the last second. E
 event, and for 30 ms after an event no change was looked for.""" % (SET["bands"], SET["change_db"], SET["change_k"], SET["merge_ms"]),
       matches="""Closer than the first build was. The change signals the reviews found work channel by channel, and a
 response to change of the whole pattern as one event is not among their findings; here each band emits on its own. The
-%d ms readings are safe: band levels averaged in 20 or 40 ms blocks leave speech near perfect, SUPPORTED.""" % GRID,
+%d ms readings are safe: band levels averaged in 20 or 40 ms blocks leave speech near perfect, SUPPORTED. Where a
+source has no Pitch the band levels are now read finer than that.""" % GRID,
       generic="""Yes.""",
       plan="""Dropped as an event, because it passed on too little of speech. Generated from Features cut that way, a
 speech recognizer got %s of one talker's words; from each Feature's own events it gets %s
@@ -450,12 +483,12 @@ so the second condition kept the bar above %g dB most of the time; with that con
 %s. And the 30 ms wait capped it near 28 events a second. One thing the rule did that single Features do not: it left
 steady noise nearly whole (<a href="#real">real recordings</a>).""" % (wsay("events"), wsay(OWN), SET["change_db"], wsay("events, 4 dB only")),
       emit_head="""The hum turns dull 0.9 s after it began: its overtones weaken at the same loudness and pitch. Three of
-its bands. The lowest holds through the change and emits nothing new. The two upper ones each emit a move and then hold
-again.""",
+its bands. The lowest holds through the change and emits nothing new. The two upper ones fall, in one move or two, and
+then hold again.""",
       emit=[("band %s: it holds" % band_hz(3), moved_recs(CH["dull"], "band_3")), ("band %s" % band_hz(10), moved_recs(CH["dull"], "band_10")),
             ("band %s" % band_hz(12), moved_recs(CH["dull"], "band_12"))],
-      change_head="""The same change as a graph. %d of the hum's bands moved by 3 dB or more; three are shown. Each Delta
-carries the time its own band took to change.""" % len(dull_bands),
+      change_head="""The same change as a graph, for three other bands. %d of the hum's bands moved by 3 dB or more. Each
+Delta carries the time its own band took to change.""" % len(dull_bands),
       change=chg("dull", [d["type"].lower() for d in dull_bands[:1]] + [d["type"].lower() for d in dull_bands[-2:]]),
       wide=[("ev-change.png", """A hum that rises from 200 to 225 Hz at 1.0 s, as six of its Features emit it. Pitch and
 Center each move once. Level holds throughout. The two bands move because an overtone crosses from one into the
@@ -469,18 +502,23 @@ third of an octave wide from 100 to 6,400 Hz. A band the source does not sound i
 Feature of its own. Together they are the pattern that tells one vowel, one hiss or one knock from another.""" % SET["bands"],
       how="""The ear splits each microphone's signal into 40 overlapping channels from 100 to 6,500 Hz, narrow at the
 low end and wide at the high end as in the inner ear, and takes the level of each in 5 ms steps: the ear's picture, on
-which everything on this page is computed. The channels are pooled into the %d bands, and each band's level is read
-%d ms at a time.""" % (SET["bands"], GRID),
+which everything on this page is computed. The channels are pooled into the %d bands. Where the source has a Pitch each band's
+level is read %d ms at a time: read faster than the voice's own period, a level follows the pulses of the voice and
+not the voice. Where the source has no Pitch each band's level is read at every 5 ms step, over a stretch that fits
+the band: one divided by the band's width in Hz, in seconds, which is %d ms for the lowest bands and 5 ms from 800 Hz
+up. A band cannot change faster than that, and noise read over less wanders by itself.""" % (SET["bands"], GRID, max(NOW["band_stretch_ms"])),
       generic="""Yes, for any agent with a microphone. The number and width of the bands are innate.""",
       plan="""Build. Three numbers for the whole pattern (Center, Spread and Peak, %s and %s) do not carry it. In the
 first build, speech generated without the band levels kept %s of the words for a speech recognizer, against %s with
 them (<a href="#generate-words">the generators</a>). The robot should go higher than this page does: "s" from women
 and children needs energy up to 9,000 Hz, which needs microphones read faster than the 16,000 samples a second used
-here.""" % (sec("frequency"), sec("shape"), wsay("events, no band levels"), wsay("events")),
+here. The reading at every 5 ms step was added because one level every %d ms lost everything faster: the pulses
+of a creaky voice 7 to 16 ms apart came out as steady noise, the start of a vowel began early, and a siren that swings
+between two bands every 30 ms had one reading for each swing.""" % (sec("frequency"), sec("shape"), wsay("events, no band levels"), wsay("events"), GRID),
       emit_head="""Each band is a Feature of its own, with its own records. Three bands from three sources: a band of the
-hum, which rises as the hum starts and then holds; a band the whistle passes through on its way up; and a band of the
-hiss.""",
-      emit=[("the hum, band %s" % band_hz(3), recs(S_HUM, "band_3", 2)), ("the whistle, band %s" % band_hz(14), recs(S_WHISTLE, "band_14", 4)),
+hum, which steps up as the hum starts and then holds; a band the whistle passes through on its way up; and a band of
+the hiss.""",
+      emit=[("the hum, band %s" % band_hz(3), recs(S_HUM, "band_3", 3)), ("the whistle, band %s" % band_hz(14), recs(S_WHISTLE, "band_14", 4)),
             ("the hiss, band %s" % band_hz(17), recs(S_HISS, "band_17", 3))],
       change_head="""The hum turns dull: the bands that hold its upper overtones fall. Two of the %d bands that moved are
 shown, with one that held.""" % len(dull_bands),
@@ -540,8 +578,8 @@ stands out along the frequency axis; Peak is the channel that stands out most. A
 a resonance of the mouth; %s is about the resonances.""" % sec("peaks"),
       emit_head="""Two Features. The hum's strongest component is at 200 Hz; Peak reads it to the nearest channel.""",
       emit=[("the hum's Spread", recs(S_HUM, "spread", 2)), ("the hum's Peak", recs(S_HUM, "peak"))],
-      change_head="""The hum turns dull. Spread falls by %s in %s. Peak holds, so both FeatureGroups point at one Peak
-node.""" % (fmt(-delta("dull", "spread")["value"]), ms(delta("dull", "spread")["duration"])),
+      change_head="""The hum turns dull. Spread falls by %g in %s. Peak holds, so both FeatureGroups point at one Peak
+node.""" % (abs(delta("dull", "spread")["value"]), ms(delta("dull", "spread")["duration"])),
       change=chg("dull", ["spread", "peak"]),
       pics=[("audio-peaks.png", """The hum, channel by channel. Blue: level. Red: the same after each channel has had its
 neighbors subtracted. The humps are the hum's overtones at 200, 400, 600, 800 and 1,000 Hz."""),
@@ -555,10 +593,12 @@ starts or stops (%s).""" % sec("ev_voicing"),
       how="""Each channel is first reduced to what a nerve fiber's firing can follow: the positive half of the wave,
 with detail faster than about 1,200 Hz smoothed away. Each channel is then compared with a copy of itself delayed by
 0.8 to 16.7 ms, and the comparisons are added up over the source's channels. Harmonicity is the height of the best
-agreement, between 0 and 1. A delay is tried only if the reading holds two of it.""",
+agreement, between 0 and 1. Each delay is compared over %s of itself, centered on the moment being read, at every 5 ms
+step, and is tried only once the source has sounded for that long (%s).""" % (PERIODS, sec("pitch")),
       generic="""Yes.""",
       plan="""Build. The same measurement gives Pitch (%s) and, band by band, which bands follow it (%s).""" % (sec("pitch"), sec("follows")),
-      emit_head="""Three sources for comparison. The hum's rises in its first 20 ms and holds near 1.""",
+      emit_head="""Three sources for comparison. The hum's holds at %s from its start until the recording's last
+moments.""" % S_HUM["features"]["harmonicity"][0]["from"],
       emit=[("the hum", recs(S_HUM, "harmonicity", 2)), ("the first knock", recs(S_KNOCK, "harmonicity")), ("the hiss", recs(S_HISS, "harmonicity"))],
       change_head="""The hum goes out of tune 0.9 s after it began: each overtone is moved off its place by up to a quarter
 of the spacing between overtones. Harmonicity moves by %s in %s without passing 0.5, so the Pitch goes on.""" % (
@@ -577,14 +617,25 @@ hum's Center is %d Hz. Speech does not need it for the words of one talker in qu
 stress, and helps tell talkers apart.""" % (hum["channels"]["pitch"], hum["channels"]["center"]),
       how="""The shortest delay at which the channels agree in the comparison of %s is the repetition period, and
 Pitch is one divided by it. No Pitch is reported when Harmonicity is under 0.5. It is compared by ratio: a move of
-%d percent counts as changed.""" % (sec("harmonicity"), round(100 * SET["tolerances"]["pitch"])),
+%d percent counts as changed. <b>Read over its own periods.</b> The Pitch is read at every 5 ms step, and every delay
+is compared over %s of itself: a 100 Hz voice is read over 40 ms and a 1,000 Hz tone over 4 ms. <b>Back in step.</b>
+The ear holds each channel back by its own time, 15 ms at 100 Hz and 2 ms at 2,000 Hz, so each channel is first moved
+earlier by that time; otherwise the Pitch is the pitch of some 10 ms earlier than the levels beside it. A Pitch that
+stands more than 20 percent from both its neighbors for a single step, while they agree with each other, is given
+their value.""" % (sec("harmonicity"), round(100 * SET["tolerances"]["pitch"]), PERIODS),
       generic="""Yes. The range of delays is an innate setting. It covers 60 to 1,300 Hz, the range over which the
 survey found that timing in the hearing nerve gives a pitch.""",
-      plan="""Build. A reading must hold two periods, so read %d ms at a time no Pitch under %d Hz can be found, which
-a low man's voice reaches; a longer reading for this one Feature would mend that and is not built. A single high tone
-gets no Pitch this way; its frequency is its place along the ear.""" % (GRID, 2000 // GRID),
+      plan="""Build. In the first form of this extractor the Pitch was read once every %d ms from those %d ms alone,
+whatever its period. Such a reading holds barely two periods of a man's voice and less than two of a note under
+%d Hz, so a low note was read an octave high, and it holds twenty periods of a 1,000 Hz tone, which may have moved a
+third of an octave in that time. Read over its own periods, made-up notes at 62, 72 and 85 Hz are read right at every
+step (before: at none), and a low voice sliding fast in 98 percent of steps (before: 43). Two things are not solved.
+A source has one Pitch, so two notes sounding at once at one place, as in a two-tone horn, get none. And a tone above
+about 1,000 Hz seldom gets one, because the nerve's firing follows less than half of it; such a tone is told by the
+Tone of its band (%s).""" % (GRID, GRID, 2000 // GRID, sec("tone")),
       emit_head="""The hum's Pitch is one hold. The hiss and the knocks have no Pitch because they do not repeat. The
-whistle has none because it is too high for timing.""",
+whistle has none because it is too high for timing; where it stays in one band for long enough it has a Tone
+(%s).""" % sec("tone"),
       emit=[("the hum", recs(S_HUM, "pitch")), ("the whistle: no Pitch record; its Center says where it is", recs(S_WHISTLE, "center"))],
       change_head="""The hum rises from 200 to 225 Hz 0.9 s after it began: one move of the Pitch.""",
       change=chg("higher", ["pitch"]),
@@ -600,13 +651,16 @@ about 1,200 Hz, where the nerve no longer follows the wave."""),
 that belongs to the voiced sound, near 0 for a band that holds noise or something else. It is only emitted where
 there is a Pitch.""",
       how="""It is the comparison of %s read band by band: each channel against a copy of itself delayed by the
-pitch period, taken against that channel's own part that the nerve can follow, and pooled over the band.""" % sec("harmonicity"),
+pitch period, taken against that channel's own part that the nerve can follow, and pooled over the band. It is
+followed to a tenth: a move of %s is an event. In the first form the tolerance was 0.3, and since an event holds the
+first value read, a voice's low first reading at its onset stayed for the whole vowel.""" % (sec("harmonicity"), SET["tolerances"]["follows"]),
       generic="""Yes.""",
       plan="""Add. Two uses. In a voice it says which bands are voiced and which are breath or hiss, which the generators
 of <a href="#generate">the last section</a> use. And when two sounds have started together it marks the bands that
-belong to the other one: in the example below the bands that follow the Pitch least are the ones whose direction
-points away from the rest (%s). It has not been tested as a joining rule. It is also costly: in speech it gives about
-a third of all the events the Features emit.""" % sec("direction"),
+belong to the other one: in the example below most of the bands that follow the Pitch least are ones whose direction
+points away from the rest (%s). It has not been tested as a joining rule. It is also costly: in speech it gives %s
+of all the events the Features emit.""" % (sec("direction"), " and ".join(
+          pct(WS_[OWN][v]["by_kind"].get("follows", 0) / WS_[OWN][v]["by_kind"]["total"]) for v in ("slt", "bdl"))),
       emit_head="""Each band's value is a Feature of its own. To show the pattern across bands, the first two examples
 give the values all the bands hold at one moment, lowest band first: the hum alone, and two hums that start together,
 one at 200 Hz from 40 degrees left and a weaker one at 245 Hz from 30 degrees right. The start rule makes those two one
@@ -619,6 +673,45 @@ unit, the Pitch found is %s, and the bands differ in how far they follow it. The
 near -40 belong to the stronger hum, on the left; the bands pulled toward zero and beyond hold the other hum as
 well.""")],
       audio=[("ev-two-hums.wav", "two hums that start together"), ("ev-two-hums-gen.wav", "the two hums, generated from their Features' own events")]),
+ dict(key="tone", title="Tone of each band, and its share", needs="One microphone",
+      rec=("yes", "Build"),
+      what="""For each band of a source, the frequency of the strongest steady tone in the band, and with it the share
+of the band's power that the tone holds. Tone is this page's word; the paper has no term for it. It is emitted only
+where one tone holds at least half of its band, so a band of noise has none. It tells a dish that rings, a bird's
+whistle or a horn from a hiss at the same place along the ear. A source has one Pitch, and a tone that is not an
+overtone of that Pitch is told by nothing else.""",
+      how="""The band's sound is taken over a stretch that fits the band: %g divided by the band's width in Hz, in
+seconds, never under one reading of %d ms and never over %g s. That is 20 ms at 5,000 Hz, 60 ms at 1,800 Hz and half a
+second at 220 Hz. Heard for a shorter time, noise in a narrow band passes for a tone. The strongest line of the band's
+spectrum over that stretch is the Tone, and its share is that line's part of the band's power. Under a share of %g
+nothing is emitted. A band the source has not held for the whole stretch has no Tone, so a knock is over before its
+low bands could have one. Where the source has a Pitch a Tone is emitted all the same; it is then one of the Pitch's
+overtones standing alone in its band, and the generators do not use it.""" % (
+          NOW["tone_k"], GRID, NOW["tone_t_max"], NOW["tone_share"]),
+      matches="""Not looked for in the survey as a Feature of its own; this section has not been checked against the
+survey.""",
+      generic="""Yes. The half share, the length of the stretch and the widths of the bands are innate settings.""",
+      plan="""Build. It was added after the recordings of real places. Generated from the Features without it, a ringing
+dish, a bird's whistle and a horn came out as noise at the right level, because none of them is an overtone of a Pitch.
+Three weak points. There is one Tone for a band, so a band that holds several tones at once, as the bands of a
+two-tone horn do, has no line with half its power and gets none. A tone that slides faster than its band's stretch is
+read only in part. And about half of all Tones last a single reading, because their share sits near one half: in the
+ring below, %d other bands report a Tone for a reading or two at a time.""" % (len(ring_all) - len(ring_tones)),
+      emit_head="""A ring made for this section: two steady tones at 2,250 and 4,750 Hz that die away together, as a
+struck dish gives. Neither is an overtone of the other, and the source has no Pitch. Each of the two bands has a
+Tone, and with it the share of the band that the tone holds.""",
+      emit=[(("the ring, band %s: its Tone, in Hz" % band_hz(int(k[5:]))), recs(S_RING, k)) for k in ring_tones]
+           + [("the share of the power of band %s that its Tone holds" % band_hz(int(ring_tones[0][5:])), recs(S_RING, "tone_share_%s" % ring_tones[0][5:])),
+              ("the level of the same band: it rises, then falls as the ring dies away", recs(S_RING, "band_%s" % ring_tones[0][5:], 2))],
+      change_none="""None shown. A Tone has a Delta when it moves by %d percent or more, and its share when it moves
+by %s or more.""" % (round(100 * SET["tolerances"]["tone"]), SET["tolerances"]["tone_share"]),
+      wide=[("ev-tone.png", """The ring: its Level, and for each of the two bands that hold a tone the band's level, its
+Tone and the Tone's share. The levels fall as the ring dies away; the Tones hold.""")],
+      pics=[],
+      hear=("""The first clip is the ring as made. The second is generated from the band levels alone: the right level
+in the right bands, and a hiss. The third is generated from all the Features, the Tones among them.""",
+            [("ev-ring.wav", "the ring"), ("ev-ring-bands.wav", "generated from the band levels alone"),
+             ("ev-ring-gen.wav", "generated from all its Features")])),
  dict(key="peaks", title="Resonance peaks of the mouth (not built)", needs="One microphone, and a method this page lacks",
       rec=("later", "Wanted; no working method yet"),
       what="""The two or three lowest resonance peaks of a talker's mouth and throat, which speech science calls
@@ -648,7 +741,7 @@ Delta gives the size of the change and the time it took. Glide says the rate in 
 more extractors are better. The survey found that components gliding together are not heard as one sound on that
 account, so Glide should not become a joining rule.""",
       emit_head="""The whistle slides up one octave in a quarter of a second, which is 4 octaves a second. Its Center is
-one move. Its Glide appears 50 ms in and holds.""",
+one move. Its Glide appears in the reading that begins %s in, and holds.""" % ms(S_WHISTLE["features"]["glide"][0]["time"] - S_WHISTLE["start"]),
       emit=[("the whistle's Center", recs(S_WHISTLE, "center")), ("the whistle's Glide", recs(S_WHISTLE, "glide")),
             ("the hum's Glide: it settles at zero", recs(S_HUM, "glide", 2))],
       change_none="""None for Glide: it holds for as long as the whistle slides. What changes is Center (%s).""" % sec("frequency"),
@@ -736,8 +829,8 @@ value runs from %s to %s, against nearly 1 in the example sound.""" % (
       emit=[("the hum", recs(S_HUM, "agreement")), ("the first knock", recs(S_KNOCK, "agreement", 2))],
       change_none="""None shown. The picture shows a rushing sound 30 degrees to the right, in calm air and then in wind
 that differs at the two microphones and is as loud as the sound itself. Read over the whole sound, the time difference
-is the same (%d) and Agreement falls from %s to %s. Wind has no start, so the start rule finds no source in it to
-follow.""" % (agr["calm"]["time_difference"], agr["calm"]["agreement"], agr["wind"]["agreement"]),
+is the same (%d) and Agreement falls from %s to %s. The wind is already blowing when this example begins. It was
+made with the earliest version of this page, in which such sound had no start and no source followed it.""" % (agr["calm"]["time_difference"], agr["calm"]["agreement"], agr["wind"]["agreement"]),
       pics=[("audio-agreement.png", "Left against right at each shift, added over channels, in calm air and in wind.")],
       audio=[("rush-calm.wav", "in calm air"), ("rush-in-wind.wav", "in wind")]),
  dict(key="direction", title="Direction, and the direction each band gives", needs="Two microphones and their spacing",
@@ -784,9 +877,10 @@ the author's ruling the duration on a Delta is the time the change took: a Delta
 move's duration.""",
       how="""Nothing is measured. A hold's duration is how long the value held; a move's is how long the change took.
 Each Feature keeps its own times: over the same half second Level may hold while one band moves three times. The times
-of holds and moves are placed to the %d ms of a reading; the start and the stop of a sound are placed to 5 ms.""" % GRID,
+of holds and moves are placed to the %d ms of a reading, or to 5 ms for the Pitch and for the band levels of a source
+without a Pitch; the start and the stop of a sound are placed to 5 ms.""" % GRID,
       generic="""Yes.""",
-      plan="""No extractor. Two things follow. First, the durations are only as good as the times, which is %d ms here.
+      plan="""No extractor. Two things follow. First, the durations are only as good as the times, which is 5 to %d ms here.
 Second, a time between two different Features, or between two sources, is on no record: the delay from a burst to the
 start of voicing (%s), or the time from one knock to the next. It is the difference between the times of two records.
 Between two sources it is the time between two Contexts on the Episodic Timeline, and the paper says those
@@ -970,7 +1064,7 @@ event_rows = [
 ]
 settle_rows = [
     ["Time difference and Direction", "5 to 15 ms; 40 ms for high-pitched noise"], ["Level difference, Agreement", "10 ms"],
-    ["Rise time", "As long as the rise: 10 to 20 ms here"], ["Spread and Peak", "15 to 30 ms"], ["Pitch", "About six periods: 30 ms at 200 Hz"],
+    ["Rise time", "As long as the rise: 10 to 20 ms here"], ["Spread and Peak", "15 to 30 ms"], ["Pitch", "Four of its periods, by its rule: 20 ms at 200 Hz, 40 ms at 100 Hz"],
     ["Harmonicity", "15 to 75 ms"], ["Center", "40 to 50 ms"], ["Level", "50 to 100 ms"], ["Glide", "50 ms"], ["Flutter", "Half a second"],
 ]
 tol_rows = [
@@ -980,6 +1074,79 @@ tol_rows = [
     ["Glide", "%g octave a second" % TOL["glide"]], ["Direction", "%g degrees" % TOL["direction"]], ["Time difference", "%g microseconds" % TOL["time_difference"]],
     ["Level difference", "%g dB" % TOL["level_difference"]], ["Agreement", "%g" % TOL["agreement"]],
 ]
+change_rows = [
+    ["When a Feature emits (%s)" % sec("startstop"),
+     "Once every tick of 0.1 s, every Feature of a sound together. Then, in the first build, at the sound's own events, still together",
+     "Each Feature on its own: when it starts, when it has moved by its tolerance, when it stops. A move says how long it took",
+     "A fixed slice dilutes a short sound and cuts at arbitrary moments. Shared cuts lost words: a speech recognizer got %s of the words, against %s now" % (wsay("events"), wsay(OWN))],
+    ["Source (%s)" % sec("unit"),
+     "The channels whose level rose together (a unit)",
+     "Everything sounding at one place: the units that start there, and the sound no start claimed for as long as it goes on there. Sound that is there when the ear is switched on starts then",
+     "Units mixed talkers and held too little. Steady sound such as rain had no start and was held by nothing. A soft sound trailing a loud one was dropped"],
+    ["Level in each band (%s)" % sec("bands"),
+     "Not there. Three numbers stood for the whole pattern: Center, Spread and Peak",
+     "The level in each of %d bands, each a Feature of its own, read at every 5 ms step where the source has no Pitch" % SET["bands"],
+     "Three numbers cannot tell one vowel from another. One level every %d ms lost the pulses of a creaky voice and the swing of a siren" % GRID],
+    ["Pitch (%s)" % sec("pitch"),
+     "Read once in each slice of time, from that slice alone: 0.1 s, later %d ms" % GRID,
+     "Read at every 5 ms step over four of its own periods, each channel first moved earlier by the time the ear holds it back",
+     "A low note was read an octave high, a sliding voice was read late, and the Pitch ran about 10 ms behind the levels"],
+    ["Harmonicity (%s)" % sec("harmonicity"), "Read from the same slice as the Pitch", "Read from the same four periods as the Pitch", "It is the same measurement"],
+    ["Which bands follow the Pitch (%s)" % sec("follows"),
+     "Not there",
+     "For each band, how much of it repeats at the Pitch, followed to a tenth",
+     "It says which bands of a voice are voiced and which are breath or hiss. Followed to three tenths at first, it kept the low first reading at a voice's onset, and noise was made where the voice has none"],
+    ["Tone of each band, and its share (%s)" % sec("tone"),
+     "Not there",
+     "The strongest steady tone of a band, where it holds at least half the band's power",
+     "A ringing dish, a bird's whistle and a horn are not overtones of a Pitch, and came out as noise"],
+    ["Direction, and the direction each band gives (%s)" % sec("direction"),
+     "Not there. Only the time difference and the level difference between the microphones",
+     "A direction in degrees, worked out from the time difference and the spacing of the microphones, for the source and for each band",
+     "The direction each band gives sorts two talkers better than one direction for the whole sound (<a href=\"#talkers\">check 3</a>)"],
+    ["A later sound lying over a source (%s)" % sec("startstop"),
+     "Every Feature skipped the reading if the later sound lay over any part of the source",
+     "In the recordings of real places a band is skipped only where the later sound lies over that band. The made-up sounds and the speech still use the earlier rule",
+     "In real places sounds overlap most of the time: one source of a stairwell was read in 77 of its 492 readings"],
+    ["Voicing begins or ends; the band pattern changes (%s, %s)" % (sec("ev_voicing"), sec("ev_change")),
+     "Each was an event of its own when one event cut every Feature",
+     "No event of their own: the Pitch starts or stops, and each band moves",
+     "With each Feature emitting on its own they are already told"],
+    ["Rise time (%s)" % sec("startstop"),
+     "Emitted with a sound's start, and used when sound is generated",
+     "Still emitted; no longer used when sound is generated",
+     "The band levels read at every 5 ms step already carry the rise"],
+]
+changed = H2 % 'What has changed since the earliest version' + '''
+<p>This part has been built three times, and then changed by ear. The earliest version (20 December) cut sound into
+ticks of 0.1 s and read every Feature of a sound once a tick. The next (21 December), which the rest of this page
+calls the first build, dropped the tick: a sound was cut at its own events, and every Feature was read once for each
+span between two of them. The third (21 December) is the author's design: each Feature starts, holds, moves and stops
+on its own. Since then (22 to 24 December) sound was
+generated from what the extractors emit and held against the recording, by ear and by measurement, on twelve sounds:
+four made-up sounds, six recordings of real places and two voices. Each loss was traced to the extractors, to the
+simulated ear or to the generators before anything was changed. This page shows the extractors as they stand after
+that. The table lists every change to an extractor since the earliest version.</p>
+''' + table(["What", "Before", "Now", "Why it was changed"], change_rows) + '''
+<p><b>Unchanged since the earliest version:</b> Level, Center, Spread and Peak, Glide, Flutter, the time difference and the
+level difference between the microphones, Agreement, Durations, Approach, Echoes, and saliency. <b>Still not
+built:</b> the resonance peaks of the mouth (%(sec_peaks)s).</p>
+<p><b>Tried and taken out.</b> A tone played at the Peak, which the Tone replaced. The Pitch read over 60 ms
+throughout, which lost the Pitch where a voice moves fast. And three single rules from the last rounds, none of which
+gave a gain beyond the sound it was found in: a Pitch told while a later sound lies over the source, a held value told
+at the middle of its hold, and, in the generators, the noise made for a band kept out of the other bands.</p>
+<p><b>The generators changed too.</b> They are a test of the extractors and not part of them
+(<a href="#generate">the other way round</a>). A move of the Pitch is now played as a slide and not as steps. The mix
+of tone and noise in each band is checked by listening to the result, as the levels already were. A source's tone is
+kept running for 30 ms on either side of a stretch with a Pitch, so that the sound does not dip where the tone takes
+over from noise. And a source off to one side is no longer made up to 3 dB too loud.</p>
+<p><b>What it came to.</b> Counted as differences a listener could hear between a recording and the sound generated
+from its Features, the twelve sounds together stood at 154 when each Feature first had its own events and stand at 61 now.
+Eight further sounds were kept aside and never studied, so that no change could be fitted to them: four recordings of
+real places and four sentences from two other voices. They went from 305 to 97. The clips of each step for the twelve sounds are on a page of their own,
+<a href="sound-step-comparisons.html">sound step comparisons</a>. What is still lost is listed at the end of
+<a href="#generate">the other way round</a>.</p>
+''' % dict(sec_peaks=sec("peaks"))
 intro = '''<h1 id="hearing">Part 2. Candidate auditory features</h1>
 
 <p>This part does for the robot's two microphones what the first part does for its camera. It has no ticks: each
@@ -1004,10 +1171,12 @@ harmonicity". Everything else it says about extractors applies here as it does t
 
 <p class="note"><b>Words that are this page's and not the paper's.</b> Unit and source (which cells of the ear's
 picture belong to one sound), joining rule, event (a moment at which a Feature emits), hold and move (what a Feature
-does between two of its events), reading (one measurement of a Feature, %(grid)d ms long), tolerance, and every
-feature name except frequency and harmonicity. "First build" means the earlier form of this part, in which one event
-cut every Feature of a sound at the same moment; where a measurement was made with it and has not been repeated, the
-text says so.</p>
+does between two of its events), reading (one measurement of a Feature, %(grid)d ms long), step (one 5 ms step of
+the ear's picture), tolerance, Tone, and every feature name except frequency and harmonicity. "First build" means the
+earlier form of this part, in which one event cut every Feature of a sound at the same moment; where a measurement was
+made with it and has not been repeated, the text says so.</p>
+
+%(changed)s
 
 ''' + H2 % 'The example sound' + '''
 <div class="pics">
@@ -1023,7 +1192,8 @@ into 40 frequency channels (%(sec_bands)s). Time runs left to right, frequency b
 <p>The robot is given two directional microphones 12 cm apart, each aimed 45 degrees to its own side. There is no
 room: each sound reaches each microphone once, delayed by the length of its path and weakened by distance and by how
 far off the microphone's axis it lies. These settings are made up for the examples. The extractors and generators are
-in <code>audio_events.py</code> in the same folder, written by the simplest method that shows the idea, and every
+in <code>audio_events.py</code> and <code>current_audio_extractors.py</code> in the same folder, written by the simplest
+method that shows the idea, and every
 record, number and sound in the sections below was computed with them by <code>make_event_examples.py</code>. The
 example is made up so that the right answer is known; what the same extractors do with sound that was not made for
 them is in the checks after the sections.</p>
@@ -1067,15 +1237,18 @@ by 10 dB. A shared cut either misses the band or emits everything again.</p>
 least its tolerance from where it was. Frequencies are compared by ratio, so the same tolerance serves a low hum and a
 high hiss.</p>
 %(tol)s
-<p><b>Readings.</b> In this simulation every Feature is read %(grid)d ms at a time, and its events fall on those
+<p><b>Readings.</b> In this simulation most Features are read %(grid)d ms at a time, and their events fall on those
 readings. Listeners hear two sounds closer than that as one pattern and not as an order, and soon after a sound begins
 the hearing cortex merges two starts closer than 20 to 40 ms. The %(grid)d ms is a setting, and one grain for every
-Feature is this page's shortcut: place needs a longer reading for noisy sound (%(sec_timediff)s) and Pitch a longer one
-for low voices (%(sec_pitch)s). How much sound each value needs before it settles, measured on the example sounds,
-counting from the start of a sound:</p>
+Feature was this page's shortcut. Two Features no longer use it: the Pitch is read at every 5 ms step over four of its
+own periods (%(sec_pitch)s), and where a source has no Pitch the level of each band is read at every 5 ms step over a
+stretch that fits the band (%(sec_bands)s). Place still needs a longer reading for noisy sound (%(sec_timediff)s). How
+much sound each value needs before it settles, measured on the example sounds with the %(grid)d ms readings, counting
+from the start of a sound:</p>
 %(settle)s
-<p><b>How often that is.</b> The steady hum of the example emits %(hum_n)d events in its 1.9 s: a start for each of
-its %(hum_feats)d Features, a few moves as it rises and settles, and a stop for each at the end. One talker emits
+<p><b>How often that is.</b> The steady hum of the example emits %(hum_n)d events in its 1.9 s: a start and a stop
+for each of its %(hum_feats)d Features, and the moves between. Most of the moves come from the share of each band that
+follows the Pitch, which is followed to a tenth (%(hum_follows)d events), and from the band levels (%(hum_band)d). One talker emits
 about %(sp_own)s events a second over all Features, %(sp_band)s of them from the band levels
 (<a href="#generate-count">the generators</a>). Steady noise is not quiet: a steady hiss emits %(nz_hiss)s events a
 second and a low rumble %(nz_rumble)s, where the first build's rule gave them %(nz_old)s events in ten seconds
@@ -1114,7 +1287,9 @@ own body. One is shown below the records so that the path is clear.</p>
 is the stored graph in ROC's form, as explained in the box on Transforms and Deltas above, with one addition. By the
 author's ruling a Delta holds three things: the type of the Feature, the change in its value, and how long the change
 took. A Delta is made from a move: the move's <code>to</code> minus its <code>from</code>, and the move's duration. A
-Feature that held has no Delta. In ROC's form the duration is one more field on the
+Feature that held has no Delta. Where a Feature makes several moves in a row around a change, the graphs below draw
+them as one Delta: the change from the FeatureGroup before to the one after, and the time from the beginning of the
+first move to the end of the last. In ROC's form the duration is one more field on the
 <code>PropertyTransformNode</code>; ROC itself has no such field. The duration names no tick, no Concept and no
 instance, so a Transform can still be used anywhere. How long a value held before it changed is not on the Delta: it is
 the duration of the hold's own record. In the example below the Pitch took %(dur_pitch)s to rise.</p>
@@ -1131,17 +1306,17 @@ output back into sound, in two ways.</p>
 switched on only where the source has cells, and the channels are added up again. This is what the extractor counts
 as that source.</li>
 <li><b>Generated.</b> Sound made from nothing but the records, by generators that are the extractors run backward: one
-for each Feature. A noise, and a stack of overtones at the Pitch, are passed through the ear's own filters, and each
-band is turned up or down until it has the level its records call for at each moment, through every hold and every
-move. In a feature's own section only that feature's generator is used and everything else is set the same for all
-sources, so what is heard is what that one feature carries. <a href="#generate">The last section</a> does this for
+for each Feature. A noise, a stack of overtones at the Pitch and, where the source has no Pitch, a tone for each band
+that has a Tone are passed through the ear's own filters, and each band is turned up or down until it has the level its records call for at each
+moment, through every hold and every move. In a feature's own section only that feature's generator is used and
+everything else is set the same for all sources, so what is heard is what that one feature carries. <a href="#generate">The last section</a> does this for
 speech.</li>
 </ul>
 %(hear)s
 <p>As a check, the generated sound was put through the extractors again. The generated hum measures Level %(rt_level)s
 (emitted %(em_level)s), Center %(rt_center)d (%(em_center)d), Pitch %(rt_pitch)s (%(em_pitch)s) and time difference
 %(rt_td)d (%(em_td)d). Left and right in every clip are the two microphones, so direction is only audible on
-headphones. The players are left out of the PDF.</p>
+headphones. In the PDF each player is a box that holds its clip.</p>
 
 ''' + H2 % 'Summary of the auditory features' + '''
 <table>
@@ -1150,7 +1325,7 @@ headphones. The players are left out of the PDF.</p>
 </table>
 '''
 intro = intro % dict(
-    count=len(SECTIONS), sec_bands=sec("bands"), sec_events=sec("startstop"), sec_timediff=sec("timediff"), sec_pitch=sec("pitch"), grid=GRID,
+    changed=changed, count=len(SECTIONS), sec_bands=sec("bands"), sec_events=sec("startstop"), sec_timediff=sec("timediff"), sec_pitch=sec("pitch"), grid=GRID,
     evidence_note=EV.get("_note") or '',
     knock_tick=OLD["level"]["knock"], knock_own=knock_level[0]["from"],
     events=table(["Event of one Feature", "What sets it off", "What it begins"], event_rows),
@@ -1159,10 +1334,10 @@ intro = intro % dict(
     speech_pic=figures([("ev-own-speech.png", """The word "trail" from one of the woman's sentences, as eight Features of her voice emit it. The
 letters at the top mark where each speech sound begins. Level and Pitch mostly hold; the bands move on their own, at different
 moments.""")], wide=True),
-    hum_n=n_events(S_HUM), hum_feats=len(S_HUM["features"]),
+    hum_n=n_events(S_HUM), hum_feats=len(S_HUM["features"]), hum_follows=S_HUM["events"].get("follows", 0), hum_band=S_HUM["events"].get("band", 0),
     sp_own="%s to %s" % tuple("{:,}".format(x) for x in sorted(GO[v]["values_per_second"] for v in ("slt", "bdl"))),
     sp_band=" and ".join(pct(GO[v]["by_kind"]["band"] / GO[v]["by_kind"]["total"]) for v in ("slt", "bdl")),
-    nz_hiss=round(NZ["a hiss, 3,000 to 6,000 Hz"]["own_events_a_second"]["total"]), nz_rumble=round(NZ["a low rumble, 100 to 400 Hz"]["own_events_a_second"]["total"]),
+    nz_hiss=round(NZ["a hiss, 3,000 to 6,000 Hz"]["own_events_a_second"]["total"]), nz_rumble="{:,}".format(round(NZ["a low rumble, 100 to 400 Hz"]["own_events_a_second"]["total"])),
     nz_old="%d and %d" % (NZ["a hiss, 3,000 to 6,000 Hz"]["events_after_the_start"], NZ["a low rumble, 100 to 400 Hz"]["events_after_the_start"]),
     listen=listen([("scene.wav", "all four together"), ("scene-hum.wav", "the hum"), ("scene-knocks.wav", "the knocks"), ("scene-whistle.wav", "the whistle"), ("scene-hiss.wav", "the hiss")]),
     hear=listen([("scene.wav", "the recording"), ("ev-gen-all.wav", "generated from everything the extractors emit")], "<b>The example sound, and the same two seconds generated.</b><br>"),
@@ -1266,33 +1441,35 @@ taken, brought to 16,000 samples a second, and set to one loudness (the loudest 
 <p>Three things differ from the example sound. Most of these microphones were worn in the recordist's ears, so the
 largest time difference looked for is 800 microseconds in place of 450. No Direction is given, because the spacing of
 the microphones is not known; the Features of place are still read and counted. And each recording begins in the
-middle of sound that was already going on, so the ear is given a second of run-in during which nothing may start.</p>
+middle of sound that was already going on, so the ear is switched on %(lead)s s before the recording begins, over a
+faint noise: everything that sounds at the recording's first moment starts then.</p>
 <p>For each recording there are three things to listen to besides the recording itself: everything the sources own,
-cut out; what no source owns; and sound generated from the Features' own events alone. The clips were made by program
-and have not been listened to, so the numbers below say how much the sources own and how often their Features emit,
-not whether a source sounds like one thing.</p>
+cut out; what no source owns; and sound generated from the Features' own events alone. The four clips of a place are
+played at one loudness, so that they can be compared.</p>
 %(table)s
-<p><b>Where things start, the sources hold the sound.</b> In the %(lively)s they own %(lively_pow)s of the power:
-dishes, voices, typewriter strokes. But a source here is not one thing. In the kitchen nearly everything falls into a
-single source, because the recorder's two microphones sit close together and every sound has nearly the same time
-difference: joining by place can only keep apart what the microphones place apart.</p>
-<p><b>What does not start is owned by nothing.</b> Rain gives one source in ten seconds. In the %(quiet)s the sources
-own a fifth of the power or less. Engines, a siren already sounding, a train rolling in: none of these rises by 6 dB
-within 40 ms out of what was there before, so all of it is in "what no source owns". For a robot in a real place that
-is most of the sound most of the time. The table at the end of this part has the survey's entry for it, the statistics
-of steady sound, which this page does not build.</p>
-<p><b>Real sound emits a great deal.</b> Where the sources hold the sound, their Features emit %(ev_lo)s to %(ev_hi)s
+<p><b>Heard from switch-on, the sources hold the sound.</b> They own %(pow_lo)s to %(pow_hi)s of the power. In the
+earlier form of this check the ear was given a second of run-in during which nothing could start, and sound that was
+already going on was owned by nothing: rain gave one source in ten seconds, and in five of the ten recordings the
+sources owned a fifth of the power or less. Engines, a siren already sounding, a train rolling in: none of
+these rises by 6 dB within 40 ms out of what was there before. A robot that is switched on hears the first moment of
+everything around it as a start, and that is what is done here.</p>
+<p><b>A source here is not one thing.</b> What starts at switch-on is everything at once, and it is told apart only by
+place. In the kitchen nearly everything falls into a single source, because the recorder's two microphones sit close
+together and every sound has nearly the same time difference: joining by place can only keep apart what the
+microphones place apart.</p>
+<p><b>Real sound emits a great deal.</b> Their Features emit %(ev_lo)s to %(ev_hi)s
 events a second. That is many small records, not few large ones: a start for every Feature of every new source, and a
 move each time one band, or one reading of place, leaves its tolerance. The Features of place alone give %(pl_share)s
 of them.</p>
-<p><b>Steady noise is not left whole.</b> Read %(grid)d ms at a time, the level of a band of noise wavers by more than
-its tolerance, so every band of a steady noise keeps emitting moves. On made-up steady noise of ten seconds, a hiss
+<p><b>Steady noise is not left whole.</b> The level of a band of noise wavers by more than its tolerance, so every band
+of a steady noise keeps emitting moves, and read at every 5 ms step it does so more often than it did read every
+%(grid)d ms. On made-up steady noise of ten seconds, a hiss
 gives %(nz_hiss)s events a second, a broad noise %(nz_broad)s and a low rumble %(nz_rumble)s. The first build's rule
 gave %(nz_old)s events in the same ten seconds, because it asked that a change be large against the sound's own recent
 movement. Single Features have no such condition here. Giving each Feature one, or a longer reading for noisy sound,
 is not built.</p>
-<p><b>The place jitters.</b> The Features of place emit %(pl_lo)s to %(pl_hi)s events a second in the recordings with
-most sources, though nothing in them is known to move that fast. With walls and several sources sounding at once the
+<p><b>The place jitters.</b> The Features of place emit %(pl_lo)s to %(pl_hi)s events a second in these
+recordings, though nothing in them is known to move that fast. With walls and several sources sounding at once the
 two microphones agree less (middle Agreement %(agr_lo)s to %(agr_hi)s, against nearly 1 in the example), and a
 %(grid)d ms reading of the time difference wanders. Most of those events are false. Place needs a longer reading than
 the other Features.</p>
@@ -1309,17 +1486,16 @@ those two, and the sounds made from them here, stay under CC BY-SA 3.0.</p>
                   "{:,}".format(own_ev(r["stats"], "band")), "{:,}".format(own_ev(r["stats"], *OF_PLACE)),
                   pct(r["stats"]["share_of_power_owned"]), pct(r["stats"]["share_of_audible_cells_owned"]), pct(r["stats"]["share_of_audible_cells_in_units"]),
                   pct(r["stats"]["share_of_readings_with_pitch"] or 0), r["stats"]["median_agreement"]] for r in RL]),
-    lively=listed(lively),
-    lively_pow="%s to %s" % (pct(min(RLs[n]["share_of_power_owned"] for n in lively)), pct(max(RLs[n]["share_of_power_owned"] for n in lively))),
-    quiet=listed([n for n in quiet if n != "rain"]),
-    ev_lo="{:,}".format(min(own_ev(RLs[n]) for n in lively)), ev_hi="{:,}".format(max(own_ev(RLs[n]) for n in lively)),
-    pl_share="%s to %s" % (pct(min(own_ev(RLs[n], *OF_PLACE) / own_ev(RLs[n]) for n in lively)), pct(max(own_ev(RLs[n], *OF_PLACE) / own_ev(RLs[n]) for n in lively))),
+    lead=NOW["switch_on_s"],
+    pow_lo=pct(min(st["share_of_power_owned"] for st in RLs.values())), pow_hi=pct(max(st["share_of_power_owned"] for st in RLs.values())),
+    ev_lo="{:,}".format(min(own_ev(st) for st in RLs.values())), ev_hi="{:,}".format(max(own_ev(st) for st in RLs.values())),
+    pl_share="%s to %s" % (pct(min(own_ev(st, *OF_PLACE) / own_ev(st) for st in RLs.values())), pct(max(own_ev(st, *OF_PLACE) / own_ev(st) for st in RLs.values()))),
     nz_hiss="{:,}".format(round(NZ["a hiss, 3,000 to 6,000 Hz"]["own_events_a_second"]["total"])),
     nz_broad="{:,}".format(round(NZ["broad noise, 200 to 5,000 Hz"]["own_events_a_second"]["total"])),
     nz_rumble="{:,}".format(round(NZ["a low rumble, 100 to 400 Hz"]["own_events_a_second"]["total"])),
     nz_old=", ".join(str(NZ[k]["events_after_the_start"]) for k in ("a hiss, 3,000 to 6,000 Hz", "broad noise, 200 to 5,000 Hz", "a low rumble, 100 to 400 Hz")),
-    pl_lo="{:,}".format(min(own_ev(st, *OF_PLACE) for n, st in RLs.items() if st["sources"] >= 8)),
-    pl_hi="{:,}".format(max(own_ev(st, *OF_PLACE) for n, st in RLs.items() if st["sources"] >= 8)),
+    pl_lo="{:,}".format(min(own_ev(st, *OF_PLACE) for st in RLs.values())),
+    pl_hi="{:,}".format(max(own_ev(st, *OF_PLACE) for st in RLs.values())),
     agr_lo=min(st["median_agreement"] for st in RLs.values() if st["median_agreement"] is not None),
     agr_hi=max(st["median_agreement"] for st in RLs.values() if st["median_agreement"] is not None),
     parts='\n'.join(parts))
@@ -1422,7 +1598,8 @@ second. Stringing them together is left to tracking and matching.</li>
 <ul>
 <li><b>The resonance peaks themselves</b> (%(sec_peaks)s): band levels a third of an octave wide blur them.</li>
 <li><b>Delays under about %(grid)d ms</b> between a burst and voicing (%(sec_voicing)s).</li>
-<li><b>A Pitch under %(low)d Hz,</b> which a %(grid)d ms reading cannot give (%(sec_pitch)s).</li>
+<li><b>A creaky voice,</b> whose pulses come 7 to 16 ms apart with no steady period: it gets no Pitch
+(%(sec_pitch)s). A Pitch under %(low)d Hz, which a %(grid)d ms reading could not give, is read now.</li>
 <li><b>Sound above 6,500 Hz,</b> which "s" from women and children needs.</li>
 <li><b>Readings against the talker and the rate.</b> Listeners judge pitch against a talker's own range and lengths
 against the speech rate. The extractors give bare values; the comparison is left to the higher levels.</li>
@@ -1530,8 +1707,8 @@ emitted value must come from one talker, because nothing after the extractors ca
 <p><b>This check was made on the first build</b> of this part, in which one event cut every Feature of a sound at the
 same moment. A <b>stretch</b> is that build's word for the span of a source between two such events; each Feature got
 one value for a stretch. The check has not been repeated with each Feature emitting its own events. One part carries
-over: the rows "read every 20 ms" in the table of words below are the readings that each Feature's own events are made
-from, so they are the most such events could give here.</p>
+over: the rows "read every 20 ms" in the table of words below use a reading of every Feature every 20 ms, which is
+close to the most that each Feature's own events could give here.</p>
 <p><b>The short answer.</b> Better than with the start rule alone, and still short. Joining by place makes a stretch
 come from one talker more often, and the direction of each band, which every stretch now carries, holds most of the
 difference between talkers who stand apart. For talkers in the same place only Pitch is left, and it does part of the
@@ -1631,7 +1808,7 @@ VAR = [   # key in the results, row label, file name part, label beside the play
     ("own events", "<b>Each Feature's own events</b>", "own-events", "each Feature's own events"),
     ("own events, held values only", "Each Feature's own events, holds only: a new value in place of each move", "own-events-held-values-only", "own events, holds only"),
     ("own events, half the tolerance", "Each Feature's own events, at half the tolerances", "own-events-half-the-tolerance", "own events, half the tolerances"),
-    ("slices of 20 ms", "Not events: every Feature read every 20 ms", "slices-of-20-ms", "every 20 ms"),
+    ("slices of 20 ms", "Not events, with the first build's Features: every Feature read every 20 ms", "slices-of-20-ms", "every 20 ms"),
     ("events", "First build: every Feature cut at the same events", "events", "first build"),
     ("events, twice the tolerance", "First build, with twice the tolerance (%g dB)" % (2 * SET["change_db"]), "events-twice-the-tolerance", "first build, twice the tolerance"),
     ("events, no Pitch", "First build, without Pitch, Harmonicity or the bands that follow: noise only", "events-no-Pitch", "first build, noise only"),
@@ -1667,7 +1844,7 @@ heard_rows = [
     ["<b>Generated from each Feature's own events</b>", rate(OWN, "events"), "<b>%s</b>" % words(WS[OWN], SB)],
     ["The same with holds only: a new value in place of each move", rate(HELD, "events"), words(WS[HELD], SB)],
     ["The same at half the tolerances", rate(HALF, "events"), words(WS[HALF], SB)],
-    ["For comparison, no events: every Feature emitted at every %d ms reading" % GRID, rate(READ, "events"), words(WS[READ], SB)],
+    ["For comparison, no events: every Feature emitted at every %d ms reading, the Pitch and the band levels at every 5 ms step" % GRID, rate(READ, "events"), words(WS[READ], SB)],
     ["First build: every Feature cut at the same events", gen_rate("events"), words(WS["events"], SB)],
     ["First build, a change needing %g dB only, not also %g times the sound's own movement" % (SET["change_db"], SET["change_k"]), rate("events, 4 dB only"), words(WS["events, 4 dB only"], SB)],
     ["First build at half the tolerance (%g dB)" % (SET["change_db"] / 2), rate("events, half the tolerance"), words(WS["events, half the tolerance"], SB)],
@@ -1678,10 +1855,12 @@ heard_rows = [
     ["First build, without the band levels: Center, Spread and Peak in their place", gen_rate("events"), words(WS["events, no band levels"], SB)],
 ]
 gw_ = {"slt": gw, "bdl": gm}
+PER_GROUP = 48          # values in one FeatureGroup of a voice: measured when each Feature first had its own events, 2,218 and 2,245 values a second at 46.7 and 46.3 FeatureGroups a second
 by_kind = lambda v: WS[OWN][v]["by_kind"]
 share = lambda v, *kinds: pct(sum(by_kind(v).get(k, 0) for k in kinds) / by_kind(v)["total"])
 kind_rows = [[label] + ["{:,}".format(round(sum(by_kind(v).get(k, 0) for k in kinds))) for v in SB] for label, kinds in (
     ("The level in each band (18 Features)", ("band",)), ("How far each band follows the Pitch (18 Features)", ("follows",)),
+    ("The Tone of each band and its share (36 Features)", ("tone", "tone_share")),
     ("Direction and the direction each band gives (19 Features)", ("direction",)),
     ("Time difference, level difference, Agreement", ("time_difference", "level_difference", "agreement")),
     ("Level, Center, Spread, Peak", ("level", "center", "spread", "peak")), ("Harmonicity and Pitch", ("harmonicity", "pitch")),
@@ -1697,8 +1876,8 @@ listener, and it says nothing about effort. It serves to compare one way of emit
 <p>How to read the table. Each cell gives the woman's voice, then the man's. The middle column counts what was emitted,
 in two units. An event is one Feature emitting one value. A FeatureGroup of the first build, or of a fixed slice,
 emits every Feature of the sound again, which for a voice is about %(per_group)d values. So the first build's
-FeatureGroups come to about %(first_values)s values a second: each Feature's own events emit somewhat more than the
-first build did, and about half of what a fixed %(grid)d ms slice does. The yardstick is the kind of sound the review of speech found people understand: it is
+FeatureGroups come to about %(first_values)s values a second. Each Feature's own events now emit about twice that,
+and %(own_of_all)s of what is emitted with no events at all. The yardstick is the kind of sound the review of speech found people understand: it is
 made from the recording with ordinary filters, not from what the extractors emit, and it shows that the recognizer
 copes with speech carried by noise.</p>
 <ul>
@@ -1733,8 +1912,9 @@ wanders by more than its tolerance. Place needs a longer reading (%(sec_timediff
 ''' % dict(nsent=WH["sentences_per_voice"], grid=GRID, sec_timediff=sec("timediff"),
            table=table(["Sound given to the recognizer", "Emitted a second", "Words it gets"], heard_rows),
            kinds=table(["Kind of Feature", "Woman's voice", "Man's voice"], kind_rows),
-           per_group=round(sum(WS[READ][v]["per_second"] for v in SB) / sum(gw_[v]["slices of 20 ms"]["values_per_second"] for v in SB)),
-           first_values=" and ".join("{:,}".format(int(round(gw_[v]["events"]["values_per_second"] * WS[READ][v]["per_second"] / gw_[v]["slices of 20 ms"]["values_per_second"], -1))) for v in SB),
+           per_group=PER_GROUP,
+           first_values=" and ".join("{:,}".format(int(round(gw_[v]["events"]["values_per_second"] * PER_GROUP, -1))) for v in SB),
+           own_of_all=" and ".join(pct(WS[OWN][v]["per_second"] / WS[READ][v]["per_second"]) for v in SB),
            wown=ws(OWN), wrec=ws("recorded"), wread=ws(READ), wev=ws("events"), wheld=ws(HELD), whalf=ws(HALF),
            mv_mid=" and ".join(str(GN[v]["own events"]["move_ms"][1]) for v in SB),
            cdb=SET["change_db"], ck=SET["change_k"], w4=ws("events, 4 dB only"), w2=ws("events, half the tolerance"),
@@ -1753,8 +1933,10 @@ each Feature's own events. With every Feature of a sound cut at the same events,
 <h3>The generators</h3>
 %(gens)s
 <p>The generators are fitted by listening to their own result: the generated sound is passed through the same ear, the
-level that came out in each band is compared with the level called for, and the difference is corrected once. Nothing
-else is tuned.</p>
+level that came out in each band is compared with the level called for, and the difference is corrected once. The mix
+of tone and noise in each band of a voice is set the same way. A band made wholly from the tone is heard again first:
+a tone whose pitch and level move as a voice's do reads as following the Pitch less than wholly, so the share called
+for is taken as a part of what that band reads. Nothing else is tuned.</p>
 <h3>Generated speech</h3>
 <p>The %(nsent)d sentences of each of the two voices of <a href="#speech">the speech check</a> were extracted and
 generated again in several ways. Seven of them can be heard. The yardstick beside them is not generated from what the
@@ -1782,33 +1964,45 @@ it cannot see detail inside the span.</li>
 their name. With Pitch, the Pitch heard again in the first build's generated sound is within %(poff)s of a semitone
 of the Pitch that went in, at the middle of the range.</li>
 </ul>
-<h3>What a listener will probably notice</h3>
+<h3>What is still lost</h3>
+<p>The author listened to generated clips of the twelve sounds as the extractors were changed, and each loss named was
+traced by measurement before anything was changed. What is still lost, by where the loss is:</p>
 <ul>
-<li><b>A buzz.</b> The overtones in a band all get one level and a fixed phase, which is what a band level a third of
-an octave wide can say and no more.</li>
-<li><b>Blunt consonants.</b> Everything is read %(grid)d ms at a time, so a burst shorter than that is blurred into
-what follows it.</li>
-<li><b>Small steps.</b> A band that drifts by less than its tolerance is held flat, and jumps when it has gone a
-tolerance.</li>
-<li><b>No voice above 6,500 Hz.</b></li>
+<li><b>In the extractors: several tones in one band, and two notes at once.</b> A source has one Pitch and a band has
+one Tone. In the recording of a street a two-tone horn has 20 to 29 separate lines between 700 and 5,200 Hz; the
+generated horn holds 3 or 4. A band with five lines has none that holds half its power, so it gets no Tone.</li>
+<li><b>In the extractors: a tone that moves fast.</b> A siren that warbles keeps its energy and loses its tone, because
+the Tone of a band is read over a stretch longer than the warble.</li>
+<li><b>In the extractors: sound whose place cannot be read.</b> Sound that no start claimed goes to the source at its
+place. Where the two microphones do not agree on a place, it goes to none: the highest band of the street is chopped
+into pieces 40 ms long.</li>
+<li><b>In the extractors: a creaky voice.</b> Voice pulses 7 to 16 ms apart with no steady period get no Pitch and are
+made from noise.</li>
+<li><b>In the simulated ear: everything under 100 Hz and over 6,500 Hz.</b> In six of the ten recordings of real places
+a third or more of the power lies under 100 Hz.</li>
+<li><b>In the generators: noise beside a loud band.</b> Noise for a band is made through the ear's own channels, which
+are wider than a band, so about a tenth of it falls into the bands beside it. In the band above a siren that made
+the generated sound 8 dB too loud.</li>
+<li><b>In all of them: small steps.</b> A Feature that drifts by less than its tolerance is held flat, and moves when it
+has gone a tolerance.</li>
 </ul>
 <p>What the review of speech leads one to expect: practiced adults understand sentences from the loudness contours of
 4 or 5 bands carried by noise, in quiet, when the contours are followed up to about 16 times a second (ESTABLISHED);
 children and unpracticed listeners need more. A contour that moves 16 times a second takes at least 32 values a
-second to draw. Read every %(grid)d ms there are 50 readings a second to draw from, and each band emits when it has
-moved. The first build gave about %(ev_c)s values a second in each band, too few by that count.</p>
+second to draw. Read every %(grid)d ms there are 50 readings a second to draw from, and at every 5 ms step 200; each
+band emits when it has moved. The first build gave about %(ev_c)s values a second in each band, too few by that count.</p>
 <h3>Other sounds</h3>
 <p>The example sound generated from its Features' own events is under "Hearing what an extractor extracted" above,
 each feature's own generator is in that feature's section, and every one of the ten real recordings has a generated
-version in <a href="#real">check 1</a>. Sound that no source owns has no Features and so is not generated: the
-generated street is nearly empty.</p>
+version in <a href="#real">check 1</a>. Sound that no source owns has no Features and so is not generated.</p>
 ''' % dict(
     grid=GRID,
     gens=table(["Value", "Its generator"], [
-        ["Start, stop, Rise time", "Switches the source on at its start, over its Rise time, and off at its stop"],
+        ["Start, stop, Rise time", "Switches the source on at its start and off at its stop. Rise time is used only when the band levels are left out: read at every 5 ms step, they carry the rise"],
         ["The time and duration of each record", "Each Feature follows its own holds and moves; the durations need no generator of their own"],
         ["Level in each band", "Turns each of the ear's channels in that band up or down until the band has the level called for at that moment"],
-        ["Pitch", "A stack of overtones at that rate, in place of noise"],
+        ["Pitch", "A stack of overtones at that rate, in place of noise. The rate follows the Pitch at every 5 ms step, so a move is a slide. The stack is kept running, unheard, for %d ms on either side of a stretch with a Pitch" % NOW["keep_running_ms"]],
+        ["Tone of each band, and its share", "A tone at that frequency, given that share of the band's power; the rest of the band stays noise. Used only where the source has no Pitch"],
         ["Harmonicity, and the bands that follow the Pitch", "The share of each band that is given to the overtones; the rest is noise"],
         ["Center, Spread, Peak", "Used only when the band levels are left out: a hump of that middle and width, with a bump at the Peak"],
         ["Glide and Flutter", "Not used when the band levels are: each band's own moves already carry the sliding and the swelling"],
@@ -1841,7 +2035,7 @@ part = ('<!--audio-start-->\n' + intro + '\n' + '\n\n'.join(section(x) for x in 
 closing = '''<!--audio-sum-start-->
 <p><b>For hearing, build first:</b> the ear's split into channels; units by start and sources by place; each Feature
 emitting its own events (start, hold, move, stop); and as Features the level in each band, Level, Harmonicity, Pitch,
-and the locus: Direction, worked out from the time difference by a fixed rule, with the time difference, the level
+the Tone of each band, and the locus: Direction, worked out from the time difference by a fixed rule, with the time difference, the level
 difference and Agreement beside it. Durations need no extractor: every record carries one, and a Delta carries the
 time its change took. Starts, loudness, rarity and the robot's own movement go into saliency.</p>
 <p><b>Keep or add after that:</b> Center, Spread and Peak as summaries; Glide and Flutter; which bands follow the Pitch;
@@ -1849,13 +2043,14 @@ and the rows marked Add in the table of what is not on the list.</p>
 <p><b>Open, for the author:</b> what a FeatureGroup is when each Feature has its own events, and what a tick is
 (<a href="#hearing">Part 2</a>, "Events in place of ticks").</p>
 <p><b>Wanted and not solved:</b> binding before measuring, cell by cell, so that two talkers at once come through as
-two (<a href="#talkers-words">check 3</a>); steady noise, which keeps every band emitting
-(<a href="#real">check 1</a>); a longer reading for place, and for a low Pitch; emitting a record before its hold or
-move has ended; the resonance peaks of the mouth; a rule that gives steady sound with no start a source of its own; a
-voice kept as one thing across its silences.</p>
+two (<a href="#talkers-words">check 3</a>); several tones in one band, two notes at once, and a tone that moves
+fast (<a href="#generate">the other way round</a>, "What is still lost"); sound whose place cannot be read; steady
+noise, which keeps every band emitting (<a href="#real">check 1</a>); a longer reading for place; emitting a record
+before its hold or move has ended; the resonance peaks of the mouth; a voice kept as one thing across its
+silences.</p>
 <p><b>Depends on the simulation or the robot:</b> echoes and distance need room acoustics, which the example sound
 does not have. Up and down need shaped shells around the microphones. Sound above 6,500 Hz needs the microphones read
-faster than 16,000 samples a second.</p>
+faster than 16,000 samples a second, and sound under 100 Hz needs the ear's lowest channel set lower.</p>
 <!--audio-sum-end-->
 '''
 

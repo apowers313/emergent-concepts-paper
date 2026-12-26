@@ -1318,7 +1318,7 @@ ball's mark points toward its bright side: Light rises 0.78 per pixel toward the
 <h1 id="hearing">Part 2. Candidate auditory features</h1>
 
 <p>This part does for the robot's two microphones what the first part does for its camera. It has no ticks: each
-Feature of a sound emits on its own, when it starts, when it moves and when it stops. It walks through 21
+Feature of a sound emits on its own, when it starts, when it moves and when it stops. It walks through 22
 things, most of them taken from what the hearing system of humans and animals extracts from sound: which sound a
 Feature belongs to, when a Feature emits, and the Features themselves. For each it says what it is, where and how
 humans and animals extract it, how it is computed here, what the result looks and sounds like on an example, and what
@@ -1339,10 +1339,54 @@ harmonicity". Everything else it says about extractors applies here as it does t
 
 <p class="note"><b>Words that are this page's and not the paper's.</b> Unit and source (which cells of the ear's
 picture belong to one sound), joining rule, event (a moment at which a Feature emits), hold and move (what a Feature
-does between two of its events), reading (one measurement of a Feature, 20 ms long), tolerance, and every
-feature name except frequency and harmonicity. "First build" means the earlier form of this part, in which one event
-cut every Feature of a sound at the same moment; where a measurement was made with it and has not been repeated, the
-text says so.</p>
+does between two of its events), reading (one measurement of a Feature, 20 ms long), step (one 5 ms step of
+the ear's picture), tolerance, Tone, and every feature name except frequency and harmonicity. "First build" means the
+earlier form of this part, in which one event cut every Feature of a sound at the same moment; where a measurement was
+made with it and has not been repeated, the text says so.</p>
+
+<h2 style="border:0;margin-top:1.5rem">What has changed since the earliest version</h2>
+<p>This part has been built three times, and then changed by ear. The earliest version (20 December) cut sound into
+ticks of 0.1 s and read every Feature of a sound once a tick. The next (21 December), which the rest of this page
+calls the first build, dropped the tick: a sound was cut at its own events, and every Feature was read once for each
+span between two of them. The third (21 December) is the author's design: each Feature starts, holds, moves and stops
+on its own. Since then (22 to 24 December) sound was
+generated from what the extractors emit and held against the recording, by ear and by measurement, on twelve sounds:
+four made-up sounds, six recordings of real places and two voices. Each loss was traced to the extractors, to the
+simulated ear or to the generators before anything was changed. This page shows the extractors as they stand after
+that. The table lists every change to an extractor since the earliest version.</p>
+<table>
+<tr><th>What</th><th>Before</th><th>Now</th><th>Why it was changed</th></tr>
+<tr><td>When a Feature emits (section 21)</td><td>Once every tick of 0.1 s, every Feature of a sound together. Then, in the first build, at the sound's own events, still together</td><td>Each Feature on its own: when it starts, when it has moved by its tolerance, when it stops. A move says how long it took</td><td>A fixed slice dilutes a short sound and cuts at arbitrary moments. Shared cuts lost words: a speech recognizer got 75% and 86% of the words, against 97% and 98% now</td></tr>
+<tr><td>Source (section 20)</td><td>The channels whose level rose together (a unit)</td><td>Everything sounding at one place: the units that start there, and the sound no start claimed for as long as it goes on there. Sound that is there when the ear is switched on starts then</td><td>Units mixed talkers and held too little. Steady sound such as rain had no start and was held by nothing. A soft sound trailing a loud one was dropped</td></tr>
+<tr><td>Level in each band (section 24)</td><td>Not there. Three numbers stood for the whole pattern: Center, Spread and Peak</td><td>The level in each of 18 bands, each a Feature of its own, read at every 5 ms step where the source has no Pitch</td><td>Three numbers cannot tell one vowel from another. One level every 20 ms lost the pulses of a creaky voice and the swing of a siren</td></tr>
+<tr><td>Pitch (section 29)</td><td>Read once in each slice of time, from that slice alone: 0.1 s, later 20 ms</td><td>Read at every 5 ms step over four of its own periods, each channel first moved earlier by the time the ear holds it back</td><td>A low note was read an octave high, a sliding voice was read late, and the Pitch ran about 10 ms behind the levels</td></tr>
+<tr><td>Harmonicity (section 28)</td><td>Read from the same slice as the Pitch</td><td>Read from the same four periods as the Pitch</td><td>It is the same measurement</td></tr>
+<tr><td>Which bands follow the Pitch (section 30)</td><td>Not there</td><td>For each band, how much of it repeats at the Pitch, followed to a tenth</td><td>It says which bands of a voice are voiced and which are breath or hiss. Followed to three tenths at first, it kept the low first reading at a voice's onset, and noise was made where the voice has none</td></tr>
+<tr><td>Tone of each band, and its share (section 31)</td><td>Not there</td><td>The strongest steady tone of a band, where it holds at least half the band's power</td><td>A ringing dish, a bird's whistle and a horn are not overtones of a Pitch, and came out as noise</td></tr>
+<tr><td>Direction, and the direction each band gives (section 38)</td><td>Not there. Only the time difference and the level difference between the microphones</td><td>A direction in degrees, worked out from the time difference and the spacing of the microphones, for the source and for each band</td><td>The direction each band gives sorts two talkers better than one direction for the whole sound (<a href="#talkers">check 3</a>)</td></tr>
+<tr><td>A later sound lying over a source (section 21)</td><td>Every Feature skipped the reading if the later sound lay over any part of the source</td><td>In the recordings of real places a band is skipped only where the later sound lies over that band. The made-up sounds and the speech still use the earlier rule</td><td>In real places sounds overlap most of the time: one source of a stairwell was read in 77 of its 492 readings</td></tr>
+<tr><td>Voicing begins or ends; the band pattern changes (section 22, section 23)</td><td>Each was an event of its own when one event cut every Feature</td><td>No event of their own: the Pitch starts or stops, and each band moves</td><td>With each Feature emitting on its own they are already told</td></tr>
+<tr><td>Rise time (section 21)</td><td>Emitted with a sound's start, and used when sound is generated</td><td>Still emitted; no longer used when sound is generated</td><td>The band levels read at every 5 ms step already carry the rise</td></tr>
+</table>
+<p><b>Unchanged since the earliest version:</b> Level, Center, Spread and Peak, Glide, Flutter, the time difference and the
+level difference between the microphones, Agreement, Durations, Approach, Echoes, and saliency. <b>Still not
+built:</b> the resonance peaks of the mouth (section 32).</p>
+<p><b>Tried and taken out.</b> A tone played at the Peak, which the Tone replaced. The Pitch read over 60 ms
+throughout, which lost the Pitch where a voice moves fast. And three single rules from the last rounds, none of which
+gave a gain beyond the sound it was found in: a Pitch told while a later sound lies over the source, a held value told
+at the middle of its hold, and, in the generators, the noise made for a band kept out of the other bands.</p>
+<p><b>The generators changed too.</b> They are a test of the extractors and not part of them
+(<a href="#generate">the other way round</a>). A move of the Pitch is now played as a slide and not as steps. The mix
+of tone and noise in each band is checked by listening to the result, as the levels already were. A source's tone is
+kept running for 30 ms on either side of a stretch with a Pitch, so that the sound does not dip where the tone takes
+over from noise. And a source off to one side is no longer made up to 3 dB too loud.</p>
+<p><b>What it came to.</b> Counted as differences a listener could hear between a recording and the sound generated
+from its Features, the twelve sounds together stood at 154 when each Feature first had its own events and stand at 61 now.
+Eight further sounds were kept aside and never studied, so that no change could be fitted to them: four recordings of
+real places and four sentences from two other voices. They went from 305 to 97. The clips of each step for the twelve sounds are on a page of their own,
+<a href="sound-step-comparisons.html">sound step comparisons</a>. What is still lost is listed at the end of
+<a href="#generate">the other way round</a>.</p>
+
 
 <h2 style="border:0;margin-top:1.5rem">The example sound</h2>
 <div class="pics">
@@ -1358,7 +1402,8 @@ into 40 frequency channels (section 24). Time runs left to right, frequency bott
 <p>The robot is given two directional microphones 12 cm apart, each aimed 45 degrees to its own side. There is no
 room: each sound reaches each microphone once, delayed by the length of its path and weakened by distance and by how
 far off the microphone's axis it lies. These settings are made up for the examples. The extractors and generators are
-in <code>audio_events.py</code> in the same folder, written by the simplest method that shows the idea, and every
+in <code>audio_events.py</code> and <code>current_audio_extractors.py</code> in the same folder, written by the simplest
+method that shows the idea, and every
 record, number and sound in the sections below was computed with them by <code>make_event_examples.py</code>. The
 example is made up so that the right answer is known; what the same extractors do with sound that was not made for
 them is in the checks after the sections.</p>
@@ -1399,7 +1444,7 @@ the value.</p>
 <p><b>Why not one event for the whole sound.</b> The first build of this page did that: one event of a source cut
 every one of its Features at the same moment, and each Feature got one value for the span up to the next event. Speech
 showed what that loses. A speech recognizer used as a stand-in listener got 75% and 86% of the words of speech
-generated from Features cut that way. It gets 95% and 97% when each Feature emits its own events, and 98% and 98% from the
+generated from Features cut that way. It gets 97% and 98% when each Feature emits its own events, and 98% and 98% from the
 recorded sentences (<a href="#generate-words">the generators</a>). The Features of a sound do not change together.
 Across the "r" and "ai" of the word "trail", Level and Pitch hold for about a fifth of a second while one band rises
 by 10 dB. A shared cut either misses the band or emits everything again.</p>
@@ -1417,37 +1462,40 @@ high hiss.</p>
 <tr><td>Pitch</td><td>3 percent</td></tr>
 <tr><td>Spread</td><td>0.1 octave</td></tr>
 <tr><td>Harmonicity</td><td>0.1</td></tr>
-<tr><td>How far a band follows the Pitch</td><td>0.3</td></tr>
+<tr><td>How far a band follows the Pitch</td><td>0.09</td></tr>
 <tr><td>Glide</td><td>1 octave a second</td></tr>
 <tr><td>Direction</td><td>4 degrees</td></tr>
 <tr><td>Time difference</td><td>30 microseconds</td></tr>
 <tr><td>Level difference</td><td>1 dB</td></tr>
 <tr><td>Agreement</td><td>0.1</td></tr>
 </table>
-<p><b>Readings.</b> In this simulation every Feature is read 20 ms at a time, and its events fall on those
+<p><b>Readings.</b> In this simulation most Features are read 20 ms at a time, and their events fall on those
 readings. Listeners hear two sounds closer than that as one pattern and not as an order, and soon after a sound begins
 the hearing cortex merges two starts closer than 20 to 40 ms. The 20 ms is a setting, and one grain for every
-Feature is this page's shortcut: place needs a longer reading for noisy sound (section 34) and Pitch a longer one
-for low voices (section 29). How much sound each value needs before it settles, measured on the example sounds,
-counting from the start of a sound:</p>
+Feature was this page's shortcut. Two Features no longer use it: the Pitch is read at every 5 ms step over four of its
+own periods (section 29), and where a source has no Pitch the level of each band is read at every 5 ms step over a
+stretch that fits the band (section 24). Place still needs a longer reading for noisy sound (section 35). How
+much sound each value needs before it settles, measured on the example sounds with the 20 ms readings, counting
+from the start of a sound:</p>
 <table>
 <tr><th>Value</th><th>Sound needed before it settles</th></tr>
 <tr><td>Time difference and Direction</td><td>5 to 15 ms; 40 ms for high-pitched noise</td></tr>
 <tr><td>Level difference, Agreement</td><td>10 ms</td></tr>
 <tr><td>Rise time</td><td>As long as the rise: 10 to 20 ms here</td></tr>
 <tr><td>Spread and Peak</td><td>15 to 30 ms</td></tr>
-<tr><td>Pitch</td><td>About six periods: 30 ms at 200 Hz</td></tr>
+<tr><td>Pitch</td><td>Four of its periods, by its rule: 20 ms at 200 Hz, 40 ms at 100 Hz</td></tr>
 <tr><td>Harmonicity</td><td>15 to 75 ms</td></tr>
 <tr><td>Center</td><td>40 to 50 ms</td></tr>
 <tr><td>Level</td><td>50 to 100 ms</td></tr>
 <tr><td>Glide</td><td>50 ms</td></tr>
 <tr><td>Flutter</td><td>Half a second</td></tr>
 </table>
-<p><b>How often that is.</b> The steady hum of the example emits 149 events in its 1.9 s: a start for each of
-its 50 Features, a few moves as it rises and settles, and a stop for each at the end. One talker emits
-about 1,022 to 1,118 events a second over all Features, 41% and 40% of them from the band levels
-(<a href="#generate-count">the generators</a>). Steady noise is not quiet: a steady hiss emits 246 events a
-second and a low rumble 820, where the first build's rule gave them 0 and 20 events in ten seconds
+<p><b>How often that is.</b> The steady hum of the example emits 307 events in its 1.9 s: a start and a stop
+for each of its 70 Features, and the moves between. Most of the moves come from the share of each band that
+follows the Pitch, which is followed to a tenth (85 events), and from the band levels (80). One talker emits
+about 1,632 to 1,810 events a second over all Features, 44% and 46% of them from the band levels
+(<a href="#generate-count">the generators</a>). Steady noise is not quiet: a steady hiss emits 709 events a
+second and a low rumble 1,010, where the first build's rule gave them 0 and 20 events in ten seconds
 (<a href="#real">real recordings</a>).</p>
 <p><b>What a tick is now, and what a FeatureGroup is.</b> Both are open. In the first build a tick was the step from
 one event to the next, and the Features of a source between two of its events were one FeatureGroup. With each Feature
@@ -1483,7 +1531,7 @@ own body. One is shown below the records so that the path is clear.</p>
 {"time": 0.135, "duration": 1.865, "locus": {"direction": -38.1}, "channels": {"level": 68.5}}
 
 // for its Pitch: one hold
-{"time": 0.115, "duration": 1.88, "locus": {"direction": -38.1}, "channels": {"pitch": 200.4}}
+{"time": 0.115, "duration": 1.865, "locus": {"direction": -38.1}, "channels": {"pitch": 200.3}}
 
 // for its Direction, a Feature of place: one hold
 {"time": 0.115, "duration": 1.885, "locus": {"direction": -38.1}}
@@ -1495,22 +1543,24 @@ own body. One is shown below the records so that the path is clear.</p>
 is the stored graph in ROC's form, as explained in the box on Transforms and Deltas above, with one addition. By the
 author's ruling a Delta holds three things: the type of the Feature, the change in its value, and how long the change
 took. A Delta is made from a move: the move's <code>to</code> minus its <code>from</code>, and the move's duration. A
-Feature that held has no Delta. In ROC's form the duration is one more field on the
+Feature that held has no Delta. Where a Feature makes several moves in a row around a change, the graphs below draw
+them as one Delta: the change from the FeatureGroup before to the one after, and the time from the beginning of the
+first move to the end of the last. In ROC's form the duration is one more field on the
 <code>PropertyTransformNode</code>; ROC itself has no such field. The duration names no tick, no Concept and no
 instance, so a Transform can still be used anywhere. How long a value held before it changed is not on the Delta: it is
-the duration of the hold's own record. In the example below the Pitch took 20 ms to rise.</p>
+the duration of the hold's own record. In the example below the Pitch took 5 ms to rise.</p>
 <pre class="json">{
   "nodes": [
     {"id": 1, "label": "FeatureGroup"},                   // features of the hum before the change
     {"id": 2, "label": "LevelNode", "value": 68.5},       // held: both groups point here
-    {"id": 3, "label": "PitchNode", "value": 200.4},
+    {"id": 3, "label": "PitchNode", "value": 200.3},
     {"id": 4, "label": "FeatureGroup"},                   // features of the hum after the change
-    {"id": 5, "label": "PitchNode", "value": 223.0},
+    {"id": 5, "label": "PitchNode", "value": 223.5},
     {"id": 6, "label": "RelationshipGroup"},              // relational features of the hum before the change
     {"id": 7, "label": "DirectionNode", "value": -38.1},  // held: both groups point here
     {"id": 8, "label": "RelationshipGroup"},              // relational features of the hum after the change
     {"id": 9, "label": "ObjectTransform"},                // what changed for the hum
-    {"id": 10, "label": "PropertyTransformNode", "property_name": "pitch", "change_type": "continuous", "delta": 23.0, "duration": 0.02}
+    {"id": 10, "label": "PropertyTransformNode", "property_name": "pitch", "change_type": "continuous", "delta": 23.2, "duration": 0.005}
   ],
   "edges": [
     [1, "Detail", 2],           // this group has this feature value
@@ -1528,7 +1578,7 @@ with no Deltas in it. The first knock starts at 0.305 s. The hum's Features all 
   "nodes": [
     {"id": 1, "label": "FeatureGroup"},                   // features of the hum before the first knock starts
     {"id": 2, "label": "LevelNode", "value": 68.5},       // held: both groups point here
-    {"id": 3, "label": "PitchNode", "value": 200.4},      // held: both groups point here
+    {"id": 3, "label": "PitchNode", "value": 200.3},      // held: both groups point here
     {"id": 4, "label": "FeatureGroup"},                   // features of the hum after the first knock has started
     {"id": 5, "label": "RelationshipGroup"},              // relational features of the hum before the first knock starts
     {"id": 6, "label": "DirectionNode", "value": -38.1},  // held: both groups point here
@@ -1553,23 +1603,23 @@ output back into sound, in two ways.</p>
 switched on only where the source has cells, and the channels are added up again. This is what the extractor counts
 as that source.</li>
 <li><b>Generated.</b> Sound made from nothing but the records, by generators that are the extractors run backward: one
-for each Feature. A noise, and a stack of overtones at the Pitch, are passed through the ear's own filters, and each
-band is turned up or down until it has the level its records call for at each moment, through every hold and every
-move. In a feature's own section only that feature's generator is used and everything else is set the same for all
-sources, so what is heard is what that one feature carries. <a href="#generate">The last section</a> does this for
+for each Feature. A noise, a stack of overtones at the Pitch and, where the source has no Pitch, a tone for each band
+that has a Tone are passed through the ear's own filters, and each band is turned up or down until it has the level its records call for at each
+moment, through every hold and every move. In a feature's own section only that feature's generator is used and
+everything else is set the same for all sources, so what is heard is what that one feature carries. <a href="#generate">The last section</a> does this for
 speech.</li>
 </ul>
 <p class="listen"><b>The example sound, and the same two seconds generated.</b><br> <span>the recording <audio controls preload="none" src="snd/scene.wav"></audio></span> <span>generated from everything the extractors emit <audio controls preload="none" src="snd/ev-gen-all.wav"></audio></span></p>
-<p>As a check, the generated sound was put through the extractors again. The generated hum measures Level 68.6
-(emitted 68.5), Center 298 (303), Pitch 200.6 (200.4) and time difference
+<p>As a check, the generated sound was put through the extractors again. The generated hum measures Level 68.4
+(emitted 68.5), Center 304 (303), Pitch 199.7 (200.3) and time difference
 -205 (-215). Left and right in every clip are the two microphones, so direction is only audible on
-headphones. The players are left out of the PDF.</p>
+headphones. In the PDF each player is a box that holds its clip.</p>
 
 <h2 style="border:0;margin-top:1.5rem">Summary of the auditory features</h2>
 <table>
 <tr><th>#</th><th>Feature</th><th>Needs</th><th>Present before experience of sound?</th><th>Recommendation</th></tr>
 <tr><td>20</td><td><a href="#f20">Source (which sound a Feature belongs to)</a></td><td>The ear's picture, two microphones</td><td>Never tested. Wiring forms without hearing; start responses exist at hearing onset.</td><td class="yes">Build; the core of hearing</td></tr>
-<tr><td>21</td><td><a href="#f21">Events: each Feature starts, holds, moves and stops on its own</a></td><td>Readings of a Feature, 20 ms at a time</td><td>Response to electrical pulses in deaf cats; sound starts and stops untested.</td><td class="yes">Build</td></tr>
+<tr><td>21</td><td><a href="#f21">Events: each Feature starts, holds, moves and stops on its own</a></td><td>Readings of a Feature, 5 to 20 ms at a time</td><td>Response to electrical pulses in deaf cats; sound starts and stops untested.</td><td class="yes">Build</td></tr>
 <tr><td>22</td><td><a href="#f22">Voicing begins or ends: the Pitch starts or stops</a></td><td>One microphone</td><td>Untested without sound; shown at 1 month, match to adults DISPUTED.</td><td class="yes">Build; no event of its own</td></tr>
 <tr><td>23</td><td><a href="#f23">The band pattern changes (no event of its own)</a></td><td>The ear's picture</td><td>Untested without sound; newborns use a syllable's first 34 to 44 ms.</td><td class="later">Dropped as an event: each band emits its own moves</td></tr>
 <tr><td>24</td><td><a href="#f24">Level in each band</a></td><td>One microphone</td><td>Channels in frequency order form without sound; their use is untested.</td><td class="yes">Build</td></tr>
@@ -1579,16 +1629,17 @@ headphones. The players are left out of the PDF.</p>
 <tr><td>28</td><td><a href="#f28">Harmonicity</a></td><td>One microphone</td><td>Untested without sound; newborn brain response disputed; behavior from 4 months.</td><td class="yes">Build (paper: harmonicity)</td></tr>
 <tr><td>29</td><td><a href="#f29">Pitch (repetition rate)</a></td><td>One microphone</td><td>Untested for pitch; nerve timing present but immature soon after hearing onset.</td><td class="yes">Build</td></tr>
 <tr><td>30</td><td><a href="#f30">Which bands follow the Pitch</a></td><td>One microphone</td><td>Untested without sound; newborn brainstem follows voice pitch after hearing in womb.</td><td class="later">Add; for noise and for more than one voice</td></tr>
-<tr><td>31</td><td><a href="#f31">Resonance peaks of the mouth (not built)</a></td><td>One microphone, and a method this page lacks</td><td>Untested without sound; newborns respond to vowel changes after hearing in womb.</td><td class="later">Wanted; no working method yet</td></tr>
-<tr><td>32</td><td><a href="#f32">Glide (rising or falling frequency)</a></td><td>50 ms of the ear's picture</td><td>Untested; speed preference early; direction preference needing experience is disputed.</td><td class="later">Keep</td></tr>
-<tr><td>33</td><td><a href="#f33">Flutter (slow rise and fall of loudness)</a></td><td>Half a second of a source</td><td>Yes for following electrical pulses; speed and sensitivity depend on experience.</td><td class="later">Keep</td></tr>
-<tr><td>34</td><td><a href="#f34">Time difference between the two microphones</a></td><td>Two microphones</td><td>Tuned cells yes, but coarse; hearing with both ears refines them.</td><td class="yes">Build; kept in the locus</td></tr>
-<tr><td>35</td><td><a href="#f35">Level difference between the two microphones</a></td><td>Two microphones that differ</td><td>Yes, coarsely; balanced input from both ears keeps it correct.</td><td class="yes">Build; kept in the locus</td></tr>
-<tr><td>36</td><td><a href="#f36">Agreement between the two microphones</a></td><td>Two microphones</td><td>Untested. The underlying cells exist in cats born deaf, fewer and coarser.</td><td class="yes">Build; already computed</td></tr>
-<tr><td>37</td><td><a href="#f37">Direction, and the direction each band gives</a></td><td>Two microphones and their spacing</td><td>Wiring yes; working map untested; sound and sight tune it.</td><td class="yes">Build; a fixed rule from the microphone spacing</td></tr>
-<tr><td>38</td><td><a href="#f38">Durations (no extractor)</a></td><td>The times of events</td><td>Untested without sound; newborns respond to a change in sound length.</td><td class="yes">No extractor; every record carries one</td></tr>
-<tr><td>39</td><td><a href="#f39">Approach and distance</a></td><td>Level over several sounds</td><td>Untested without sound; newborns respond more to rising level.</td><td class="later">No distance extractor; approach from Level</td></tr>
-<tr><td>40</td><td><a href="#f40">Echoes: the first arrival decides</a></td><td>Two microphones, a room</td><td>Untested; kitten cells yes at 8 days, newborn behavior no.</td><td class="later">Add when the simulation has a room</td></tr>
+<tr><td>31</td><td><a href="#f31">Tone of each band, and its share</a></td><td>One microphone</td><td><span class="later">To be filled in from the survey.</span></td><td class="yes">Build</td></tr>
+<tr><td>32</td><td><a href="#f32">Resonance peaks of the mouth (not built)</a></td><td>One microphone, and a method this page lacks</td><td>Untested without sound; newborns respond to vowel changes after hearing in womb.</td><td class="later">Wanted; no working method yet</td></tr>
+<tr><td>33</td><td><a href="#f33">Glide (rising or falling frequency)</a></td><td>50 ms of the ear's picture</td><td>Untested; speed preference early; direction preference needing experience is disputed.</td><td class="later">Keep</td></tr>
+<tr><td>34</td><td><a href="#f34">Flutter (slow rise and fall of loudness)</a></td><td>Half a second of a source</td><td>Yes for following electrical pulses; speed and sensitivity depend on experience.</td><td class="later">Keep</td></tr>
+<tr><td>35</td><td><a href="#f35">Time difference between the two microphones</a></td><td>Two microphones</td><td>Tuned cells yes, but coarse; hearing with both ears refines them.</td><td class="yes">Build; kept in the locus</td></tr>
+<tr><td>36</td><td><a href="#f36">Level difference between the two microphones</a></td><td>Two microphones that differ</td><td>Yes, coarsely; balanced input from both ears keeps it correct.</td><td class="yes">Build; kept in the locus</td></tr>
+<tr><td>37</td><td><a href="#f37">Agreement between the two microphones</a></td><td>Two microphones</td><td>Untested. The underlying cells exist in cats born deaf, fewer and coarser.</td><td class="yes">Build; already computed</td></tr>
+<tr><td>38</td><td><a href="#f38">Direction, and the direction each band gives</a></td><td>Two microphones and their spacing</td><td>Wiring yes; working map untested; sound and sight tune it.</td><td class="yes">Build; a fixed rule from the microphone spacing</td></tr>
+<tr><td>39</td><td><a href="#f39">Durations (no extractor)</a></td><td>The times of events</td><td>Untested without sound; newborns respond to a change in sound length.</td><td class="yes">No extractor; every record carries one</td></tr>
+<tr><td>40</td><td><a href="#f40">Approach and distance</a></td><td>Level over several sounds</td><td>Untested without sound; newborns respond more to rising level.</td><td class="later">No distance extractor; approach from Level</td></tr>
+<tr><td>41</td><td><a href="#f41">Echoes: the first arrival decides</a></td><td>Two microphones, a room</td><td>Untested; kitten cells yes at 8 days, newborn behavior no.</td><td class="later">Add when the simulation has a room</td></tr>
 </table>
 
 <!-- ================================================================ -->
@@ -1597,7 +1648,7 @@ headphones. The players are left out of the PDF.</p>
 <dt>What it is</dt><dd>The part of the ear's picture that a sound's Features are read from. It is found in two steps, and the
 paper has no term for either; the two names are this page's. A <b>unit</b> is the set of frequency channels whose level
 rose together. A <b>source</b> is everything sounding at one place: the units that start there while it is still
-sounding, and the audible cells at that place that no start claimed. Every Feature in the sections below is a Feature
+sounding, and the audible cells at that place that no start claimed, for as long as sound goes on there. Every Feature in the sections below is a Feature
 of one source, and each has its own events (section 21). <b>What a FeatureGroup is here is open.</b> In the first build of this
 page one event cut every Feature of a source at the same moment, and the span between two such events was one
 FeatureGroup. With each Feature starting, moving and stopping on its own there is no such span, and the author has
@@ -1610,7 +1661,10 @@ in the ear's picture are one edge, and edges that begin within 30 ms of each oth
 unit lasts until the level is back to what the channel carried before. <b>Sources, by place.</b> A unit whose time
 difference between the microphones is within 60 microseconds of a source still sounding joins that source; otherwise
 it begins a new one. The audible cells that no unit claimed are read 40 ms at a time, channel by channel, and given to
-the source sounding at their place, if there is one. <b>Overlap.</b> Sounds add up and do not hide each other. Where a
+the source sounding at their place, if there is one. A source goes on for as long as such cells keep coming at its
+place; in the first form of this rule it ended with the last of its own starts, and a soft sound trailing a loud one,
+such as the "th" after a vowel, was held by nothing. <b>Switch-on.</b> Sound that is already there when the ear is
+switched on starts at that moment, like any other sound. <b>Overlap.</b> Sounds add up and do not hide each other. Where a
 later sound from another place rises over a source, the cells are the later one's and the older source is taken to
 continue underneath: its Features keep the values they had and emit nothing there, nor for 30 ms after the later sound
 has left.</dd>
@@ -1621,44 +1675,47 @@ the rise, the time windows and the width of "one place" are innate settings.</dd
 <dt>In our plan</dt><dd>Build. A joining rule is this page's name for a rule that decides which cells of the ear's picture are put
 together; the paper has no term for it. There are two: what starts together, and what lies at one place. The second
 was added because the start rule alone claimed too little and mixed sources: on one talker's speech the units held 68%
-of the audible cells and the sources hold 98% (<a href="#speech">speech check</a>). Three weak points remain. Steady
-sound with no start, such as rain, is claimed by nothing (<a href="#real">real recordings</a>). A source ends at every
-silence, so linking a voice across its pauses is left to tracking and matching. And walls and other sound blur the
-place, so in real rooms less is claimed (the Agreement of section 36).</dd>
+of the audible cells and the sources hold 98% (<a href="#speech">speech check</a>). Three weak points remain. Sound
+whose place cannot be read, because the two microphones do not agree on it, is given to no source and is lost: in the
+recording of a street this chops the highest band into pieces (<a href="#real">real recordings</a>). A source ends at
+every silence, so linking a voice across its pauses is left to tracking and matching. And walls and other sound blur
+the place (the Agreement of section 37).</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> Each Feature of a source is emitted on its own. A record says when a hold or a move of that Feature
-began, how long it lasted, where the source was, and the value. These are four Features of the hum. Its Level and
-the level of one of its bands rise for 20 ms and then hold. Its Pitch and its Direction hold from the hum's start to
-the end of the recording.</p>
+began, how long it lasted, where the source was, and the value. These are four Features of the hum. Its Level
+rises for 20 ms and then holds. The level of one of its bands steps up within those 20 ms and then holds. Its
+Direction holds from the hum's start to the end of the recording. Its Pitch holds until 20 ms before the recording
+ends; there, where the hum is cut off, it is read an octave low.</p>
 <pre class="json">// the hum's Level: it rises, then it holds
 {"time": 0.115, "duration": 0.02, "locus": {"direction": -38.1}, "channels": {"level": {"from": 64.3, "to": 68.5}}}
 {"time": 0.135, "duration": 1.865, "locus": {"direction": -38.1}, "channels": {"level": 68.5}}
 
 // its Pitch
-{"time": 0.115, "duration": 1.88, "locus": {"direction": -38.1}, "channels": {"pitch": 200.4}}
+{"time": 0.115, "duration": 1.865, "locus": {"direction": -38.1}, "channels": {"pitch": 200.3}}
 
 // the level of its band from 400 to 504 Hz
-{"time": 0.115, "duration": 0.02, "locus": {"direction": -38.1}, "channels": {"band_7": {"from": 54.0, "to": 57.0}}}
+{"time": 0.115, "duration": 0.015, "locus": {"direction": -38.1}, "channels": {"band_7": 54.0}}
+{"time": 0.13, "duration": 0.005, "locus": {"direction": -38.1}, "channels": {"band_7": {"from": 54.0, "to": 57.0}}}
 {"time": 0.135, "duration": 1.865, "locus": {"direction": -38.1}, "channels": {"band_7": 57.0}}
 
 // its Direction: a Feature of place, so the record is a locus entry
 {"time": 0.115, "duration": 1.885, "locus": {"direction": -38.1}}</pre><!--json-end-->
 <!--delta-start--><p><b>What a change looks like.</b> The hum rises from 200 to 225 Hz 0.9 s after it began. Pitch and Center each emit a move. Level and
 Spread go on holding and emit nothing, so both FeatureGroups point at the same nodes for them. Each Delta says how long
-the change took: 20 ms for the Pitch.</p>
+the change took: 5 ms for the Pitch.</p>
 <pre class="json">{
   "nodes": [
     {"id": 1, "label": "FeatureGroup"},              // features of the hum before the change
     {"id": 2, "label": "LevelNode", "value": 68.5},  // held: both groups point here
     {"id": 3, "label": "SpreadNode", "value": 0.9},  // held: both groups point here
     {"id": 4, "label": "CenterNode", "value": 303},
-    {"id": 5, "label": "PitchNode", "value": 200.4},
+    {"id": 5, "label": "PitchNode", "value": 200.3},
     {"id": 6, "label": "FeatureGroup"},              // features of the hum after the change
     {"id": 7, "label": "CenterNode", "value": 337},
-    {"id": 8, "label": "PitchNode", "value": 223.0},
+    {"id": 8, "label": "PitchNode", "value": 223.5},
     {"id": 9, "label": "ObjectTransform"},           // what changed for the hum
-    {"id": 10, "label": "PropertyTransformNode", "property_name": "center", "change_type": "continuous", "delta": 40.0, "duration": 0.02},
-    {"id": 11, "label": "PropertyTransformNode", "property_name": "pitch", "change_type": "continuous", "delta": 23.0, "duration": 0.02}
+    {"id": 10, "label": "PropertyTransformNode", "property_name": "center", "change_type": "continuous", "delta": 34, "duration": 0.02},
+    {"id": 11, "label": "PropertyTransformNode", "property_name": "pitch", "change_type": "continuous", "delta": 23.2, "duration": 0.005}
   ],
   "edges": [
     [1, "Detail", 2],            // this group has this feature value
@@ -1693,12 +1750,15 @@ and a move has a beginning and an end. It <b>stops</b> when it goes away. Hold a
 paper has no term for them. With the start of a sound comes one more value, Rise time: how many milliseconds the sound
 took to rise (sound engineers call it the attack time).</dd>
 <dt>In humans and animals</dt><dd>In cats the hearing nerve's first nerve impulse (spike) is timed as if pressure were summed over time until a criterion is reached, SUPPORTED. In the first station after the ear (cochlear nucleus) of mice, cats and gerbils, octopus cells, fed by many nerve fibers, fire one precisely timed spike at a start, ESTABLISHED. The end is marked separately: brainstem cells (superior paraolivary nucleus) of mice and gerbils are held back during the sound and fire as they recover, ESTABLISHED. In people a faster start gives a stronger startle blink. Mice detect endings less well when offset responses of the hearing part of the cortex (auditory cortex) are reduced, SUPPORTED.</dd>
-<dt>How it is extracted here</dt><dd>Each Feature of a source is read 20 ms at a time. Its readings are cut into straight pieces: a piece ends at
+<dt>How it is extracted here</dt><dd>Most Features of a source are read 20 ms at a time. A Feature's readings are cut into straight pieces: a piece ends at
 the last reading up to which a straight line from the piece's start passed within a little under half of the Feature's
 tolerance of every reading on the way. A piece whose end lies at least one tolerance from its start, or from the value
 being held, is a move. Any other piece is the Feature holding, and several in a row are one hold. A Feature that is
 absent from a reading has stopped. A reading taken while a later sound from elsewhere lies over the source is skipped,
-and the Feature keeps what it had. The start of a sound is the first 5 ms step of its unit's leading edge, and Rise
+and the Feature keeps what it had. In the recordings of real places a band, and what is read from that band alone,
+is skipped only where the later sound lies over that band; the made-up sounds and the speech still use the rule for
+the whole reading, and which of the two it should be everywhere is not settled. The Pitch and, where the source has no Pitch, the level of each band are read at every
+5 ms step of the ear and not once a reading (section 29 and section 24). The start of a sound is the first 5 ms step of its unit's leading edge, and Rise
 time is the time from there until the unit's power is within 3 dB of the first peak of its rise. All times are on the
 sensor's own clock.</dd>
 <dt>Same as in animals?</dt><dd>Partly. Animals mark start and stop as separate events set off by change. No study has tested a fixed step such as 6 dB in 40 ms. Cat nerve data fit pressure summed over time, so a slow rise still gives a start, later, SUPPORTED. Octopus cells pool many frequency channels within about a millisecond. The stop is made by a different mechanism, and listeners time it less finely. That each Feature emits on its own fits what the reviews found for change:
@@ -1708,10 +1768,11 @@ and was not looked for in the reviews.</dd>
 <dt>Innate or learned</dt><dd>With no experience of sound: cats deaf from birth give a cortex response to electrical pulses, not sound, on the hearing nerve, as fast as in hearing cats, SUPPORTED. Brainstem offset cells in slices from mice too young to hear already fire when an injected current ends, SUPPORTED. With some hearing: human fetuses at 31 to 40 weeks respond to sound onsets, and newborns react to starts but not reliably to stops. No study of onset or offset responses after rearing in silence or noise was found, UNTESTED.</dd>
 <dt>In our plan</dt><dd>Build. It replaces the first build of this page, in which one event of a source cut every one of its
 Features at the same moment and each Feature got one value for the span in between. Speech generated from that kept
-75% and 86% of the words for a speech recognizer; generated from each Feature's own events it keeps 95% and 97%
+75% and 86% of the words for a speech recognizer; generated from each Feature's own events it keeps 97% and 98%
 (<a href="#generate-words">the generators</a>). Three things are open. A record is complete only when its hold or move
 ends, because only then is its duration known; a running extractor would have to emit at the beginning and close the
-record later. The 20 ms is the grain of every Feature here, though each could have its own. And what a FeatureGroup
+record later. The 20 ms is the grain of most Features here; the Pitch and the band levels have their own, and the
+others could. And what a FeatureGroup
 is now has to be settled (section 20).</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> The first knock. Its Level starts at its loudest and falls in two moves, and the knock is over 55 ms
@@ -1727,17 +1788,17 @@ after it began. Rise time is emitted once, with the start.</p>
 // its stop: every Feature of the knock stops here
 {"time": 0.36, "event": "stop", "locus": {"direction": 29.8}}</pre><!--json-end-->
 <!--delta-start--><p><b>What a change looks like.</b> A step in one Feature. The hum's source comes closer, from 2.0 m to 1.0 m, 0.9 s after it began.
-Level emits one move, +5.9 dB in 40 ms, and so does each sounding band. Center and Pitch hold.</p>
+Level emits one move, +6.1 dB in 40 ms, and so does each sounding band. Center and Pitch hold.</p>
 <pre class="json">{
   "nodes": [
     {"id": 1, "label": "FeatureGroup"},               // features of the hum before the change
     {"id": 2, "label": "LevelNode", "value": 68.5},
     {"id": 3, "label": "CenterNode", "value": 303},   // held: both groups point here
-    {"id": 4, "label": "PitchNode", "value": 200.4},  // held: both groups point here
+    {"id": 4, "label": "PitchNode", "value": 200.3},  // held: both groups point here
     {"id": 5, "label": "FeatureGroup"},               // features of the hum after the change
     {"id": 6, "label": "LevelNode", "value": 74.6},
     {"id": 7, "label": "ObjectTransform"},            // what changed for the hum
-    {"id": 8, "label": "PropertyTransformNode", "property_name": "level", "change_type": "continuous", "delta": 5.9, "duration": 0.04}
+    {"id": 8, "label": "PropertyTransformNode", "property_name": "level", "change_type": "continuous", "delta": 6.1, "duration": 0.04}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -1765,37 +1826,37 @@ fell quickly. The hum and the hiss have none because they are still sounding whe
 "ba". It needs no event of its own. Harmonicity (section 28) moves, and Pitch (section 29), which is only there while at least half of
 the sound repeats, starts or stops. The delay is the time from the start of the noise to the start of the Pitch.</dd>
 <dt>In humans and animals</dt><dd>Chinchilla hearing nerve fibers tuned near the mouth's lowest resonance peak (formant) fire faster when voicing starts over 20 ms after a consonant's release; in the rat's first station after the ear (cochlear nucleus) every cell type marks both moments. ESTABLISHED. Hearing cortex (auditory cortex) in macaques and people gives a burst at voicing start 40 ms after the release, little or none at 20 ms, ESTABLISHED. Chinchillas, macaques and budgerigars show the voicing boundary near the delays English listeners have, ESTABLISHED. Between vowels a consonant of noise is heard as voiceless ("s", not "z") when voicing stops for over about 60 ms, one group's figure. Cell responses to the end of voicing: not covered by this project's reviews.</dd>
-<dt>How it is extracted here</dt><dd>Harmonicity and Pitch are read 20 ms at a time like every other Feature. A Pitch is reported when
-Harmonicity is 0.5 or more.</dd>
+<dt>How it is extracted here</dt><dd>Harmonicity and Pitch are read at every 5 ms step, over four periods of the Pitch (section 29). A step has a Pitch
+when Harmonicity there is 0.5 or more, and a 20 ms reading has one when at least half of its steps do.</dd>
 <dt>Same as in animals?</dt><dd>Partly. Hearing marks the start of voicing as an event, and listeners keep the graded delay, not only a
 category, ESTABLISHED. But the nerve signals it by a rise of firing in fibers tuned near the lowest resonance peak. A
 switch set by how much of the sound repeats, at a threshold such as 0.5, was not tested in the studies reviewed.
 Listeners detect a change of 8 to 11 ms in the delay (one study); a 20 ms reading cannot place it that finely.</dd>
 <dt>Generic?</dt><dd>Yes. The 0.5 and the 20 ms are innate settings.</dd>
 <dt>Innate or learned</dt><dd>No person or animal without experience of sound was tested on voicing, UNTESTED. Newborns, who have heard for months in the womb, were not tested on the boundary. At 1 and 4 months infants respond more to a change of the delay across the adult boundary than within a category, SUPPORTED; whether they match adults is DISPUTED. In cat cortex the shortest delay giving two start responses was alike in young and adult animals, SUPPORTED. Rat pups that heard speech discriminated consonants no better later, one laboratory.</dd>
-<dt>In our plan</dt><dd>Build. The 20 ms reading limits how finely the delay is placed: a true delay of 60 ms comes out as 80 ms
-here and a true delay of 10 ms as 20 ms. A shorter reading would place it better and judge low voices worse, because a
-reading must hold two periods of the voice: read 20 ms at a time, no Pitch under 100 Hz can be found.</dd>
+<dt>In our plan</dt><dd>Build. The 20 ms reading limits how finely the delay is placed: a true delay of 60 ms comes out as 60 ms
+here and a true delay of 10 ms as 20 ms. The Pitch itself is now read at every 5 ms step; what places its start no
+finer than 20 ms is the rule that a reading has a Pitch when half of its steps do.</dd>
 </dl>
-<!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> A short noise, a weaker noise for 60 ms, then a voiced sound at 150 Hz. Harmonicity holds low, rises,
-and holds high. The Pitch starts 80 ms after the noise did.</p>
+<!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> A short noise, a weaker noise for 60 ms, then a voiced sound at 150 Hz. Harmonicity falls to near 0 in
+the noise and holds there, then rises in two moves as the voice begins. The Pitch starts 60 ms after the noise did.</p>
 <pre class="json">// Harmonicity
-{"time": 0.205, "duration": 0.04, "locus": {"direction": 0.0}, "channels": {"harmonicity": 0.14}}
-{"time": 0.245, "duration": 0.02, "locus": {"direction": 0.0}, "channels": {"harmonicity": {"from": 0.06, "to": 0.26}}}
-{"time": 0.265, "duration": 0.02, "locus": {"direction": 0.0}, "channels": {"harmonicity": {"from": 0.26, "to": 0.87}}}
-{"time": 0.285, "duration": 0.26, "locus": {"direction": 0.0}, "channels": {"harmonicity": 0.87}}
+{"time": 0.205, "duration": 0.02, "locus": {"direction": 0.0}, "channels": {"harmonicity": {"from": 0.15, "to": 0.04}}}
+{"time": 0.225, "duration": 0.02, "locus": {"direction": 0.0}, "channels": {"harmonicity": 0.04}}
+{"time": 0.245, "duration": 0.02, "locus": {"direction": 0.0}, "channels": {"harmonicity": {"from": 0.04, "to": 0.62}}}
+{"time": 0.265, "duration": 0.02, "locus": {"direction": 0.0}, "channels": {"harmonicity": {"from": 0.62, "to": 0.89}}}
 
 // Pitch: it starts when the voice does
-{"time": 0.285, "duration": 0.28, "locus": {"direction": 0.0}, "channels": {"pitch": 149.9}}</pre><!--json-end-->
-<!--delta-start--><p><b>What a change looks like.</b> From the noise to the voiced sound. Harmonicity rises by +0.81, and the Delta says the rise took 40 ms.</p>
+{"time": 0.265, "duration": 0.305, "locus": {"direction": 0.0}, "channels": {"pitch": 149.9}}</pre><!--json-end-->
+<!--delta-start--><p><b>What a change looks like.</b> From the noise to the voiced sound. Harmonicity rises by +0.85, and the Delta says the rise took 40 ms.</p>
 <pre class="json">{
   "nodes": [
     {"id": 1, "label": "FeatureGroup"},     // features of the sound while it is noise
-    {"id": 2, "label": "HarmonicityNode", "value": 0.06},
+    {"id": 2, "label": "HarmonicityNode", "value": 0.04},
     {"id": 3, "label": "FeatureGroup"},     // features of the sound once it is voiced
-    {"id": 4, "label": "HarmonicityNode", "value": 0.87},
+    {"id": 4, "label": "HarmonicityNode", "value": 0.89},
     {"id": 5, "label": "ObjectTransform"},  // what changed for the sound
-    {"id": 6, "label": "PropertyTransformNode", "property_name": "harmonicity", "change_type": "continuous", "delta": 0.81, "duration": 0.04}
+    {"id": 6, "label": "PropertyTransformNode", "property_name": "harmonicity", "change_type": "continuous", "delta": 0.85, "duration": 0.04}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -1804,8 +1865,9 @@ and holds high. The Pitch starts 80 ms after the noise did.</p>
   ]
 }</pre><!--delta-end-->
 <p class="listen">Listen: <span>voiced 10 ms after the noise <audio controls preload="none" src="snd/ev-voicing-10.wav"></audio></span> <span>60 ms after <audio controls preload="none" src="snd/ev-voicing-60.wav"></audio></span></p>
-<div class="pics three"><figure><img src="img/ev-voicing.png" alt=""><figcaption>The share of the sound that repeats, read every 10 ms, for two sounds: a noise followed by a
-voiced sound 10 ms later, and 60 ms later. A Pitch is reported from where the curve passes 0.5.</figcaption></figure>
+<div class="pics three"><figure><img src="img/ev-voicing.png" alt=""><figcaption>How much of the sound repeats in the 40 ms around each moment, for two sounds: a noise followed
+by a voiced sound 10 ms later, and 60 ms later. The curve is drawn with the earlier reading of a fixed length; a Pitch is
+reported about where it passes 0.5.</figcaption></figure>
 <figure><img src="img/ev-voicing-own.png" alt=""><figcaption>The 60 ms case as three of its Features emit it.</figcaption></figure>
 <figure><img src="img/ev-voicing-picture.png" alt=""><figcaption>The 60 ms case in the ear's picture: the burst, the weaker noise, and the voiced sound.</figcaption></figure></div>
 
@@ -1823,11 +1885,12 @@ and by at least 2.5 times the source's own quiet movement over the last second. 
 event, and for 30 ms after an event no change was looked for.</dd>
 <dt>Same as in animals?</dt><dd>Closer than the first build was. The change signals the reviews found work channel by channel, and a
 response to change of the whole pattern as one event is not among their findings; here each band emits on its own. The
-20 ms readings are safe: band levels averaged in 20 or 40 ms blocks leave speech near perfect, SUPPORTED.</dd>
+20 ms readings are safe: band levels averaged in 20 or 40 ms blocks leave speech near perfect, SUPPORTED. Where a
+source has no Pitch the band levels are now read finer than that.</dd>
 <dt>Generic?</dt><dd>Yes.</dd>
 <dt>Innate or learned</dt><dd>Never tested without experience of sound, UNTESTED. Known for starts only: in cats deaf from birth the cortex answers electrical pulses, not sound, as fast as in hearing cats, SUPPORTED. With some hearing: babies born early, at 28 to 32 weeks of pregnancy, give brain responses to "ba" against "ga", and newborns of 4 to 5 days tell "ba", "da" and "ga" apart from a syllable's first 34 to 44 ms, both SUPPORTED. Speech with short pieces played backward was never tried on infants or animals, UNTESTED.</dd>
 <dt>In our plan</dt><dd>Dropped as an event, because it passed on too little of speech. Generated from Features cut that way, a
-speech recognizer got 75% and 86% of one talker's words; from each Feature's own events it gets 95% and 97%
+speech recognizer got 75% and 86% of one talker's words; from each Feature's own events it gets 97% and 98%
 (<a href="#generate-words">the generators</a>). Three things in the rule held it back. A change in a few bands is
 averaged away by the bands that hold still: 10 dB in 2 of 15 sounding bands comes to 3.7 dB. Speech never holds still,
 so the second condition kept the bar above 4 dB most of the time; with that condition taken out the recognizer got
@@ -1835,23 +1898,24 @@ so the second condition kept the bar above 4 dB most of the time; with that cond
 steady noise nearly whole (<a href="#real">real recordings</a>).</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> The hum turns dull 0.9 s after it began: its overtones weaken at the same loudness and pitch. Three of
-its bands. The lowest holds through the change and emits nothing new. The two upper ones each emit a move and then hold
-again.</p>
+its bands. The lowest holds through the change and emits nothing new. The two upper ones fall, in one move or two, and
+then hold again.</p>
 <pre class="json">// band 159 to 200 Hz: it holds
 {"time": 0.135, "duration": 1.865, "locus": {"direction": -38.1}, "channels": {"band_3": 63.0}}
 
 // band 800 to 1,008 Hz
-{"time": 0.135, "duration": 0.86, "locus": {"direction": -38.1}, "channels": {"band_10": 56.0}}
-{"time": 0.995, "duration": 0.02, "locus": {"direction": -38.1}, "channels": {"band_10": {"from": 55.0, "to": 47.0}}}
-{"time": 1.015, "duration": 0.02, "locus": {"direction": -38.1}, "channels": {"band_10": {"from": 47.0, "to": 44.0}}}
-{"time": 1.035, "duration": 0.94, "locus": {"direction": -38.1}, "channels": {"band_10": 44.0}}
+{"time": 0.135, "duration": 0.875, "locus": {"direction": -38.1}, "channels": {"band_10": 56.0}}
+{"time": 1.01, "duration": 0.005, "locus": {"direction": -38.1}, "channels": {"band_10": {"from": 55.0, "to": 47.0}}}
+{"time": 1.015, "duration": 0.015, "locus": {"direction": -38.1}, "channels": {"band_10": 47.0}}
+{"time": 1.03, "duration": 0.005, "locus": {"direction": -38.1}, "channels": {"band_10": {"from": 47.0, "to": 44.0}}}
+{"time": 1.035, "duration": 0.955, "locus": {"direction": -38.1}, "channels": {"band_10": 44.0}}
 
 // band 1,270 to 1,600 Hz
-{"time": 0.115, "duration": 0.88, "locus": {"direction": -38.1}, "channels": {"band_12": 51.0}}
-{"time": 0.995, "duration": 0.02, "locus": {"direction": -38.1}, "channels": {"band_12": {"from": 52.0, "to": 37.0}}}
+{"time": 0.115, "duration": 0.895, "locus": {"direction": -38.1}, "channels": {"band_12": 51.0}}
+{"time": 1.01, "duration": 0.005, "locus": {"direction": -38.1}, "channels": {"band_12": {"from": 52.0, "to": 37.0}}}
 {"time": 1.015, "duration": 0.98, "locus": {"direction": -38.1}, "channels": {"band_12": 37.0}}</pre><!--json-end-->
-<!--delta-start--><p><b>What a change looks like.</b> The same change as a graph. 7 of the hum's bands moved by 3 dB or more; three are shown. Each Delta
-carries the time its own band took to change.</p>
+<!--delta-start--><p><b>What a change looks like.</b> The same change as a graph, for three other bands. 7 of the hum's bands moved by 3 dB or more. Each
+Delta carries the time its own band took to change.</p>
 <pre class="json">{
   "nodes": [
     {"id": 1, "label": "FeatureGroup"},     // features of the hum before the change
@@ -1859,13 +1923,13 @@ carries the time its own band took to change.</p>
     {"id": 3, "label": "Band11Node", "value": 50},
     {"id": 4, "label": "Band12Node", "value": 51},
     {"id": 5, "label": "FeatureGroup"},     // features of the hum after the change
-    {"id": 6, "label": "Band6Node", "value": 54},
+    {"id": 6, "label": "Band6Node", "value": 55},
     {"id": 7, "label": "Band11Node", "value": 40},
     {"id": 8, "label": "Band12Node", "value": 37},
     {"id": 9, "label": "ObjectTransform"},  // what changed for the hum
-    {"id": 10, "label": "PropertyTransformNode", "property_name": "band_6", "change_type": "continuous", "delta": -4.0, "duration": 0.04},
-    {"id": 11, "label": "PropertyTransformNode", "property_name": "band_11", "change_type": "continuous", "delta": -11.0, "duration": 0.02},
-    {"id": 12, "label": "PropertyTransformNode", "property_name": "band_12", "change_type": "continuous", "delta": -15.0, "duration": 0.02}
+    {"id": 10, "label": "PropertyTransformNode", "property_name": "band_6", "change_type": "continuous", "delta": -3, "duration": 0.005},
+    {"id": 11, "label": "PropertyTransformNode", "property_name": "band_11", "change_type": "continuous", "delta": -10, "duration": 0.005},
+    {"id": 12, "label": "PropertyTransformNode", "property_name": "band_12", "change_type": "continuous", "delta": -14, "duration": 0.005}
   ],
   "edges": [
     [1, "Detail", 2],            // this group has this feature value
@@ -1894,8 +1958,11 @@ Feature of its own. Together they are the pattern that tells one vowel, one hiss
 <dt>In humans and animals</dt><dd>The inner ear (cochlea) sorts sound by frequency, ESTABLISHED in chinchilla and guinea pig. The cat hearing nerve carries the pattern across frequency twice: as how fast fibers fire, which shows a vowel's resonance peaks only at low and moderate levels and not in noise, and as firing in step with the wave, which holds, ESTABLISHED; how far the first fails is DISPUTED. One cell type in the first station after the ear (cochlear nucleus) keeps the peaks at all levels and in noise, ESTABLISHED. Practiced adults get 85 to 90 percent of sentence words in quiet from the loudness of 4 or 5 bands, ESTABLISHED. Rats scored 77 percent with four bands, chance 50, one laboratory.</dd>
 <dt>How it is extracted here</dt><dd>The ear splits each microphone's signal into 40 overlapping channels from 100 to 6,500 Hz, narrow at the
 low end and wide at the high end as in the inner ear, and takes the level of each in 5 ms steps: the ear's picture, on
-which everything on this page is computed. The channels are pooled into the 18 bands, and each band's level is read
-20 ms at a time.</dd>
+which everything on this page is computed. The channels are pooled into the 18 bands. Where the source has a Pitch each band's
+level is read 20 ms at a time: read faster than the voice's own period, a level follows the pulses of the voice and
+not the voice. Where the source has no Pitch each band's level is read at every 5 ms step, over a stretch that fits
+the band: one divided by the band's width in Hz, in seconds, which is 20 ms for the lowest bands and 5 ms from 800 Hz
+up. A band cannot change faster than that, and noise read over less wanders by itself.</dd>
 <dt>Same as in animals?</dt><dd>Partly. Count and width fit listening tests: 4 or 5 bands carry sentences in quiet and 12 to 20 are needed in noise, where blur wider than a third of an octave starts to cost, all ESTABLISHED. Steps of a few dB may be too coarse: normal ears identify vowel-like sounds with peaks only 1 to 2 dB above the dips, ESTABLISHED, though with 16 bands two level steps gave 92 percent on sentences, SUPPORTED. "s" from women and children needs 9,000 Hz, ESTABLISHED; the page stops at 6,500 Hz.</dd>
 <dt>Generic?</dt><dd>Yes, for any agent with a microphone. The number and width of the bands are innate.</dd>
 <dt>Innate or learned</dt><dd>Wiring in frequency order forms without sound from nerve to midbrain, in mice that never hear and cats deafened as newborns, ESTABLISHED; that is wiring, not hearing, and the order in cortex is DISPUTED. No listener without experience of sound was tested on band levels in speech, UNTESTED. With hearing: babies of 6 months told a vowel pair apart with 32 noise bands, not 16, SUPPORTED. On four-band sentences children of 3, 5 and 7 scored 16, 31 and 44 percent against 80 for adults, ESTABLISHED.</dd>
@@ -1903,25 +1970,28 @@ which everything on this page is computed. The channels are pooled into the 18 b
 first build, speech generated without the band levels kept 6% and 19% of the words for a speech recognizer, against 75% and 86% with
 them (<a href="#generate-words">the generators</a>). The robot should go higher than this page does: "s" from women
 and children needs energy up to 9,000 Hz, which needs microphones read faster than the 16,000 samples a second used
-here.</dd>
+here. The reading at every 5 ms step was added because one level every 20 ms lost everything faster: the pulses
+of a creaky voice 7 to 16 ms apart came out as steady noise, the start of a vowel began early, and a siren that swings
+between two bands every 30 ms had one reading for each swing.</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> Each band is a Feature of its own, with its own records. Three bands from three sources: a band of the
-hum, which rises as the hum starts and then holds; a band the whistle passes through on its way up; and a band of the
-hiss.</p>
+hum, which steps up as the hum starts and then holds; a band the whistle passes through on its way up; and a band of
+the hiss.</p>
 <pre class="json">// the hum, band 159 to 200 Hz
-{"time": 0.115, "duration": 0.02, "locus": {"direction": -38.1}, "channels": {"band_3": {"from": 57.0, "to": 63.0}}}
+{"time": 0.115, "duration": 0.015, "locus": {"direction": -38.1}, "channels": {"band_3": 57.0}}
+{"time": 0.13, "duration": 0.005, "locus": {"direction": -38.1}, "channels": {"band_3": {"from": 57.0, "to": 63.0}}}
 {"time": 0.135, "duration": 1.865, "locus": {"direction": -38.1}, "channels": {"band_3": 63.0}}
 
 // the whistle, band 2,016 to 2,540 Hz
-{"time": 0.79, "duration": 0.02, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 42.0, "to": 52.0}}}
-{"time": 0.81, "duration": 0.06, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 52.0, "to": 70.0}}}
-{"time": 0.87, "duration": 0.04, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 70.0, "to": 74.0}}}
-{"time": 0.91, "duration": 0.06, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 74.0, "to": 71.0}}}
+{"time": 0.805, "duration": 0.065, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 48.0, "to": 67.0}}}
+{"time": 0.87, "duration": 0.035, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 67.0, "to": 74.0}}}
+{"time": 0.905, "duration": 0.06, "locus": {"direction": 0.0}, "channels": {"band_14": 74.0}}
+{"time": 0.965, "duration": 0.025, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 73.0, "to": 66.0}}}
 
 // the hiss, band 4,032 to 5,080 Hz
-{"time": 1.205, "duration": 0.02, "locus": {"direction": 42.9}, "channels": {"band_17": 56.0}}
-{"time": 1.225, "duration": 0.08, "locus": {"direction": 42.9}, "channels": {"band_17": {"from": 58.0, "to": 54.0}}}
-{"time": 1.305, "duration": 0.08, "locus": {"direction": 61.0}, "channels": {"band_17": 54.0}}</pre><!--json-end-->
+{"time": 1.205, "duration": 0.005, "locus": {"direction": 42.9}, "channels": {"band_17": {"from": 45.0, "to": 54.0}}}
+{"time": 1.21, "duration": 0.005, "locus": {"direction": 42.9}, "channels": {"band_17": {"from": 54.0, "to": 59.0}}}
+{"time": 1.215, "duration": 0.02, "locus": {"direction": 42.9}, "channels": {"band_17": 59.0}}</pre><!--json-end-->
 <!--delta-start--><p><b>What a change looks like.</b> The hum turns dull: the bands that hold its upper overtones fall. Two of the 7 bands that moved are
 shown, with one that held.</p>
 <pre class="json">{
@@ -1934,8 +2004,8 @@ shown, with one that held.</p>
     {"id": 6, "label": "Band11Node", "value": 40},
     {"id": 7, "label": "Band12Node", "value": 37},
     {"id": 8, "label": "ObjectTransform"},         // what changed for the hum
-    {"id": 9, "label": "PropertyTransformNode", "property_name": "band_11", "change_type": "continuous", "delta": -11.0, "duration": 0.02},
-    {"id": 10, "label": "PropertyTransformNode", "property_name": "band_12", "change_type": "continuous", "delta": -15.0, "duration": 0.02}
+    {"id": 9, "label": "PropertyTransformNode", "property_name": "band_11", "change_type": "continuous", "delta": -10, "duration": 0.005},
+    {"id": 10, "label": "PropertyTransformNode", "property_name": "band_12", "change_type": "continuous", "delta": -14, "duration": 0.005}
   ],
   "edges": [
     [1, "Detail", 2],           // this group has this feature value
@@ -1987,7 +2057,7 @@ change.</p>
     {"id": 3, "label": "FeatureGroup"},     // features of the hum after the change
     {"id": 4, "label": "LevelNode", "value": 74.6},
     {"id": 5, "label": "ObjectTransform"},  // what changed for the hum
-    {"id": 6, "label": "PropertyTransformNode", "property_name": "level", "change_type": "continuous", "delta": 5.9, "duration": 0.04}
+    {"id": 6, "label": "PropertyTransformNode", "property_name": "level", "change_type": "continuous", "delta": 6.1, "duration": 0.04}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -2060,7 +2130,7 @@ stands out along the frequency axis; Peak is the channel that stands out most. A
 <dt>Generic?</dt><dd>Yes.</dd>
 <dt>Innate or learned</dt><dd>Nothing has been tested before any hearing, UNTESTED. Newborn babies, after months of hearing in the womb, respond far more to noise than to tones, ESTABLISHED. They did not show the adult bias toward an approaching sound when only spectral shape signaled it, SUPPORTED. Infants detect a shift in where the energy sits at 3 months, younger not tested, and at 8 months a change of tilt only within the range of speech and music (Tsang and Trainor 2002), SUPPORTED. Rats reared in steady noise keep broad cortical tuning, ESTABLISHED.</dd>
 <dt>In our plan</dt><dd>Keep, as summaries. Peak finds whatever stands out, and in a voice that is an overtone of the voice and not
-a resonance of the mouth; section 31 is about the resonances.</dd>
+a resonance of the mouth; section 32 is about the resonances.</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> Two Features. The hum's strongest component is at 200 Hz; Peak reads it to the nearest channel.</p>
 <pre class="json">// the hum's Spread
@@ -2069,7 +2139,7 @@ a resonance of the mouth; section 31 is about the resonances.</dd>
 
 // the hum's Peak
 {"time": 0.115, "duration": 1.885, "locus": {"direction": -38.1}, "channels": {"peak": 190.0}}</pre><!--json-end-->
-<!--delta-start--><p><b>What a change looks like.</b> The hum turns dull. Spread falls by +0.43 in 20 ms. Peak holds, so both FeatureGroups point at one Peak
+<!--delta-start--><p><b>What a change looks like.</b> The hum turns dull. Spread falls by 0.46 in 20 ms. Peak holds, so both FeatureGroups point at one Peak
 node.</p>
 <pre class="json">{
   "nodes": [
@@ -2079,7 +2149,7 @@ node.</p>
     {"id": 4, "label": "FeatureGroup"},            // features of the hum after the change
     {"id": 5, "label": "SpreadNode", "value": 0.44},
     {"id": 6, "label": "ObjectTransform"},         // what changed for the hum
-    {"id": 7, "label": "PropertyTransformNode", "property_name": "spread", "change_type": "continuous", "delta": -0.43, "duration": 0.02}
+    {"id": 7, "label": "PropertyTransformNode", "property_name": "spread", "change_type": "continuous", "delta": -0.46, "duration": 0.02}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -2104,33 +2174,35 @@ starts or stops (section 22).</dd>
 <dt>How it is extracted here</dt><dd>Each channel is first reduced to what a nerve fiber's firing can follow: the positive half of the wave,
 with detail faster than about 1,200 Hz smoothed away. Each channel is then compared with a copy of itself delayed by
 0.8 to 16.7 ms, and the comparisons are added up over the source's channels. Harmonicity is the height of the best
-agreement, between 0 and 1. A delay is tried only if the reading holds two of it.</dd>
+agreement, between 0 and 1. Each delay is compared over four of itself, centered on the moment being read, at every 5 ms
+step, and is tried only once the source has sounded for that long (section 29).</dd>
 <dt>Same as in animals?</dt><dd>Only as a measure of how strongly a sound repeats. The pitch strength listeners report for noisy repeating sounds rises with peak height (Yost 1996). SUPPORTED. But marmoset cortex cells that prefer overtone sounds are tuned to which overtones are present and how evenly they are spaced, a pattern across frequency channels. SUPPORTED. One number per sound cannot say which overtone is out of tune, which listeners hear directly. ESTABLISHED.</dd>
 <dt>Generic?</dt><dd>Yes.</dd>
 <dt>Innate or learned</dt><dd>The survey found no test of a deaf subject or one reared in silence. UNTESTED. Newborn babies, who have heard for months in the womb, showed a brain response to an overtone mistuned by 8 percent in one study, only as a trend when mistuning was the sole cue. Another laboratory found none at 2 months. DISPUTED. Behavior shows it from 4 to 6 months. SUPPORTED. Rats that heard chords early in life later had a changed chord preference, in one meeting report on preference, not detection.</dd>
 <dt>In our plan</dt><dd>Build. The same measurement gives Pitch (section 29) and, band by band, which bands follow it (section 30).</dd>
 </dl>
-<!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> Three sources for comparison. The hum's rises in its first 20 ms and holds near 1.</p>
+<!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> Three sources for comparison. The hum's holds at 0.86 from its start until the recording's last
+moments.</p>
 <pre class="json">// the hum
-{"time": 0.115, "duration": 0.02, "locus": {"direction": -38.1}, "channels": {"harmonicity": {"from": 0.67, "to": 0.94}}}
-{"time": 0.135, "duration": 1.84, "locus": {"direction": -38.1}, "channels": {"harmonicity": 0.94}}
+{"time": 0.115, "duration": 1.84, "locus": {"direction": -38.1}, "channels": {"harmonicity": 0.86}}
+{"time": 1.955, "duration": 0.04, "locus": {"direction": -38.1}, "channels": {"harmonicity": {"from": 0.93, "to": 0.8}}}
 
 // the first knock
-{"time": 0.305, "duration": 0.02, "locus": {"direction": 29.8}, "channels": {"harmonicity": 0.2}}
+{"time": 0.305, "duration": 0.055, "locus": {"direction": 29.8}, "channels": {"harmonicity": 0.17}}
 
 // the hiss
-{"time": 1.205, "duration": 0.795, "locus": {"direction": 42.9}, "channels": {"harmonicity": 0.11}}</pre><!--json-end-->
+{"time": 1.205, "duration": 0.42, "locus": {"direction": 42.9}, "channels": {"harmonicity": 0.06}}</pre><!--json-end-->
 <!--delta-start--><p><b>What a change looks like.</b> The hum goes out of tune 0.9 s after it began: each overtone is moved off its place by up to a quarter
-of the spacing between overtones. Harmonicity moves by -0.22 in 20 ms without passing 0.5, so the Pitch goes on.</p>
+of the spacing between overtones. Harmonicity moves by -0.15 in 20 ms without passing 0.5, so the Pitch goes on.</p>
 <pre class="json">{
   "nodes": [
     {"id": 1, "label": "FeatureGroup"},              // features of the hum before the change
-    {"id": 2, "label": "HarmonicityNode", "value": 0.94},
+    {"id": 2, "label": "HarmonicityNode", "value": 0.86},
     {"id": 3, "label": "LevelNode", "value": 68.5},  // held: both groups point here
     {"id": 4, "label": "FeatureGroup"},              // features of the hum after the change
-    {"id": 5, "label": "HarmonicityNode", "value": 0.72},
+    {"id": 5, "label": "HarmonicityNode", "value": 0.71},
     {"id": 6, "label": "ObjectTransform"},           // what changed for the hum
-    {"id": 7, "label": "PropertyTransformNode", "property_name": "harmonicity", "change_type": "continuous", "delta": -0.22, "duration": 0.02}
+    {"id": 7, "label": "PropertyTransformNode", "property_name": "harmonicity", "change_type": "continuous", "delta": -0.15, "duration": 0.02}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -2148,26 +2220,37 @@ height of the first peak is Harmonicity.</figcaption></figure></div>
 <!-- ================================================================ -->
 <h2 id="f29">29. Pitch (repetition rate)</h2>
 <dl>
-<dt>What it is</dt><dd>How many times a second the sound's wave pattern repeats: Pitch 200.4. A sound whose overtones are whole
+<dt>What it is</dt><dd>How many times a second the sound's wave pattern repeats: Pitch 200.3. A sound whose overtones are whole
 multiples of 200 Hz repeats every 5 ms, and so does every channel it drives. It is a different thing from Center: the
 hum's Center is 303 Hz. Speech does not need it for the words of one talker in quiet; it carries melody, tone and
 stress, and helps tell talkers apart.</dd>
 <dt>In humans and animals</dt><dd>Yes. People hear the pitch of a sound built from overtones (whole multiples of the repetition rate) even with the lowest missing. Trained cats, macaques, marmosets, chinchillas, ferrets and starlings respond to it. ESTABLISHED. In the cat hearing nerve the commonest gap between nerve impulses equals the repetition period. ESTABLISHED. Guinea pig cells that fire rhythmically in the first station after the ear (cochlear nucleus) each favor one period of 1.4 to 13 ms. SUPPORTED. Midbrain (inferior colliculus) cells in cats and rabbits are tuned to the rate of loudness swings. ESTABLISHED. Cells answering alike to different sounds of one pitch are known from marmoset and ferret cortex. SUPPORTED.</dd>
 <dt>How it is extracted here</dt><dd>The shortest delay at which the channels agree in the comparison of section 28 is the repetition period, and
 Pitch is one divided by it. No Pitch is reported when Harmonicity is under 0.5. It is compared by ratio: a move of
-3 percent counts as changed.</dd>
+3 percent counts as changed. <b>Read over its own periods.</b> The Pitch is read at every 5 ms step, and every delay
+is compared over four of itself: a 100 Hz voice is read over 40 ms and a 1,000 Hz tone over 4 ms. <b>Back in step.</b>
+The ear holds each channel back by its own time, 15 ms at 100 Hz and 2 ms at 2,000 Hz, so each channel is first moved
+earlier by that time; otherwise the Pitch is the pitch of some 10 ms earlier than the levels beside it. A Pitch that
+stands more than 20 percent from both its neighbors for a single step, while they agree with each other, is given
+their value.</dd>
 <dt>Same as in animals?</dt><dd>Only in what the nerve carries. Gaps between nerve impulses, pooled across the cat hearing nerve, resemble the robot's comparison of each channel with delayed copies of itself, SUPPORTED, and give a pitch up to about 1,300 Hz, the range used here. One theory puts cells making this comparison in the midbrain (Langner 1997), but no recording shows one, UNTESTED. In people the low overtones, which the ear separates by place, dominate pitch, ESTABLISHED. The robot's sum treats all channels alike.</dd>
 <dt>Generic?</dt><dd>Yes. The range of delays is an innate setting. It covers 60 to 1,300 Hz, the range over which the
 survey found that timing in the hearing nerve gives a pitch.</dd>
 <dt>Innate or learned</dt><dd>No test of pitch was found for a person or animal that never heard sound. UNTESTED. In cats deafened as newborns, midbrain cells follow electrical pulse rates; long deafness lowers the limit and stimulation raises it. SUPPORTED. In kittens 7 to 10 days old, nerve fibers lock to the wave only below 600 Hz. SUPPORTED. Newborns, after months of hearing in the womb, follow voice pitch in the brainstem. SUPPORTED. By behavior, not scalp response, babies show pitch without the lowest overtone at 3 months. DISPUTED. Younger ones were untested.</dd>
-<dt>In our plan</dt><dd>Build. A reading must hold two periods, so read 20 ms at a time no Pitch under 100 Hz can be found, which
-a low man's voice reaches; a longer reading for this one Feature would mend that and is not built. A single high tone
-gets no Pitch this way; its frequency is its place along the ear.</dd>
+<dt>In our plan</dt><dd>Build. In the first form of this extractor the Pitch was read once every 20 ms from those 20 ms alone,
+whatever its period. Such a reading holds barely two periods of a man's voice and less than two of a note under
+100 Hz, so a low note was read an octave high, and it holds twenty periods of a 1,000 Hz tone, which may have moved a
+third of an octave in that time. Read over its own periods, made-up notes at 62, 72 and 85 Hz are read right at every
+step (before: at none), and a low voice sliding fast in 98 percent of steps (before: 43). Two things are not solved.
+A source has one Pitch, so two notes sounding at once at one place, as in a two-tone horn, get none. And a tone above
+about 1,000 Hz seldom gets one, because the nerve's firing follows less than half of it; such a tone is told by the
+Tone of its band (section 31).</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> The hum's Pitch is one hold. The hiss and the knocks have no Pitch because they do not repeat. The
-whistle has none because it is too high for timing.</p>
+whistle has none because it is too high for timing; where it stays in one band for long enough it has a Tone
+(section 31).</p>
 <pre class="json">// the hum
-{"time": 0.115, "duration": 1.88, "locus": {"direction": -38.1}, "channels": {"pitch": 200.4}}
+{"time": 0.115, "duration": 1.865, "locus": {"direction": -38.1}, "channels": {"pitch": 200.3}}
 
 // the whistle: no Pitch record; its Center says where it is
 {"time": 0.79, "duration": 0.24, "locus": {"direction": 0.0}, "channels": {"center": {"from": 1564.0, "to": 2940.0}}}</pre><!--json-end-->
@@ -2175,11 +2258,11 @@ whistle has none because it is too high for timing.</p>
 <pre class="json">{
   "nodes": [
     {"id": 1, "label": "FeatureGroup"},     // features of the hum before the change
-    {"id": 2, "label": "PitchNode", "value": 200.4},
+    {"id": 2, "label": "PitchNode", "value": 200.3},
     {"id": 3, "label": "FeatureGroup"},     // features of the hum after the change
-    {"id": 4, "label": "PitchNode", "value": 223.0},
+    {"id": 4, "label": "PitchNode", "value": 223.5},
     {"id": 5, "label": "ObjectTransform"},  // what changed for the hum
-    {"id": 6, "label": "PropertyTransformNode", "property_name": "pitch", "change_type": "continuous", "delta": 23.0, "duration": 0.02}
+    {"id": 6, "label": "PropertyTransformNode", "property_name": "pitch", "change_type": "continuous", "delta": 23.2, "duration": 0.005}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -2202,42 +2285,95 @@ that belongs to the voiced sound, near 0 for a band that holds noise or somethin
 there is a Pitch.</dd>
 <dt>In humans and animals</dt><dd>Nerve impulses keep in step with the sound wave up to 3,500 Hz in guinea pigs, higher in cats, and their commonest gap equals the repetition period, ESTABLISHED. In the guinea pig's first station after the ear (cochlear nucleus), cells tuned low follow the wave and cells tuned higher only its loudness outline (envelope), SUPPORTED. With two vowels of different pitch mixed, each channel of that station in cats keeps step with the pitch of the vowel dominating it, SUPPORTED, cell responses only. A pitch difference over 2 semitones (about 12 percent) helps listeners follow one of two talkers, ESTABLISHED. Noise swelling at the voice's rate was enough for a consonant of noise (like "s") to sound voiced, one group.</dd>
 <dt>How it is extracted here</dt><dd>It is the comparison of section 28 read band by band: each channel against a copy of itself delayed by the
-pitch period, taken against that channel's own part that the nerve can follow, and pooled over the band.</dd>
+pitch period, taken against that channel's own part that the nerve can follow, and pooled over the band. It is
+followed to a tenth: a move of 0.09 is an event. In the first form the tolerance was 0.3, and since an event holds the
+first value read, a voice's low first reading at its onset stayed for the whole vowel.</dd>
 <dt>Same as in animals?</dt><dd>Partly. Firing follows the wave itself at low frequencies and only its loudness outline higher up, as the page assumes, but animal fibers keep in step up to 2,000 to 4,000 Hz, above the page's 1,200; the human limit is DISPUTED. Cat cells of the first station after the ear fire, channel by channel, in step with the pitch of whichever voice dominates the channel, SUPPORTED, so an answer for each band has a counterpart. A cell reporting how strongly a band follows, as a number, is not known.</dd>
 <dt>Generic?</dt><dd>Yes.</dd>
 <dt>Innate or learned</dt><dd>No test without experience of sound was found, UNTESTED. In cats that never heard, midbrain cells follow electrical pulse trains, not sound, ESTABLISHED. In kittens 7 to 10 days old, nerve fibers keep in step with the wave only below about 600 Hz, SUPPORTED. Newborns, after months of hearing in the womb, follow voice pitch in the brainstem as strongly as adults, SUPPORTED. A newborn brain response to one part of a sound that is out of tune with the rest is DISPUTED; behavior shows it from 4 months, SUPPORTED.</dd>
 <dt>In our plan</dt><dd>Add. Two uses. In a voice it says which bands are voiced and which are breath or hiss, which the generators
 of <a href="#generate">the last section</a> use. And when two sounds have started together it marks the bands that
-belong to the other one: in the example below the bands that follow the Pitch least are the ones whose direction
-points away from the rest (section 37). It has not been tested as a joining rule. It is also costly: in speech it gives about
-a third of all the events the Features emit.</dd>
+belong to the other one: in the example below most of the bands that follow the Pitch least are ones whose direction
+points away from the rest (section 38). It has not been tested as a joining rule. It is also costly: in speech it gives 24% and 24%
+of all the events the Features emit.</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> Each band's value is a Feature of its own. To show the pattern across bands, the first two examples
 give the values all the bands hold at one moment, lowest band first: the hum alone, and two hums that start together,
 one at 200 Hz from 40 degrees left and a weaker one at 245 Hz from 30 degrees right. The start rule makes those two one
 unit, the Pitch found is 202.3, and the bands differ in how far they follow it. The third is one band as it is emitted.</p>
 <pre class="json">// the hum alone, at one moment
-{"channels": {"follows": [null, 0.8, 1.0, 1.0, 1.0, 0.8, 0.8, 0.8, 0.9, 0.9, 0.9, 0.9, 0.9, 1.0, null, null, null, null]}}
+{"channels": {"follows": [null, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9, null, null, null, null]}}
 
 // two hums that start together, at one moment
 {
   "channels": {
     "pitch": 202.3,
-    "harmonicity": 0.64,
-    "follows": [null, 0.9, 0.9, 0.9, 0.4, 0.9, 0.1, 0.6, 0.0, 0.6, 0.6, 0.4, 0.0, 0.3, 0.3, null, null, null]
+    "harmonicity": 0.52,
+    "follows": [null, 1.0, 1.0, 0.7, 0.2, 0.9, 0.1, 0.6, 0.0, 0.7, 0.9, 0.4, 0.2, 0.5, 0.3, null, null, null]
   }
 }
 
 // the two hums, one band's own records
-{"time": 0.135, "duration": 1.86, "locus": {"direction": -40.7}, "channels": {"follows_10": 0.6}}</pre><!--json-end-->
-<!--delta-start--><p><b>What a change looks like.</b> None shown. Each band's value has a Delta when it moves by 0.3 or more.</p><!--delta-end-->
+{"time": 0.115, "duration": 0.02, "locus": {"direction": -40.7}, "channels": {"follows_10": {"from": 0.7, "to": 0.6}}}
+{"time": 0.135, "duration": 0.02, "locus": {"direction": -40.7}, "channels": {"follows_10": {"from": 0.6, "to": 0.7}}}</pre><!--json-end-->
+<!--delta-start--><p><b>What a change looks like.</b> None shown. Each band's value has a Delta when it moves by 0.09 or more.</p><!--delta-end-->
 <p class="listen">Listen: <span>two hums that start together <audio controls preload="none" src="snd/ev-two-hums.wav"></audio></span> <span>the two hums, generated from their Features' own events <audio controls preload="none" src="snd/ev-two-hums-gen.wav"></audio></span></p>
 <div class="pics"><figure><img src="img/ev-two-hums.png" alt=""><figcaption>Two hums that start together: the direction each sounding band gives when read alone. The bands
 near -40 belong to the stronger hum, on the left; the bands pulled toward zero and beyond hold the other hum as
 well.</figcaption></figure></div>
 
 <!-- ================================================================ -->
-<h2 id="f31">31. Resonance peaks of the mouth (not built)</h2>
+<h2 id="f31">31. Tone of each band, and its share</h2>
+<dl>
+<dt>What it is</dt><dd>For each band of a source, the frequency of the strongest steady tone in the band, and with it the share
+of the band's power that the tone holds. Tone is this page's word; the paper has no term for it. It is emitted only
+where one tone holds at least half of its band, so a band of noise has none. It tells a dish that rings, a bird's
+whistle or a horn from a hiss at the same place along the ear. A source has one Pitch, and a tone that is not an
+overtone of that Pitch is told by nothing else.</dd>
+<dt>In humans and animals</dt><dd><span class="later">To be filled in from the survey.</span></dd>
+<dt>How it is extracted here</dt><dd>The band's sound is taken over a stretch that fits the band: 25 divided by the band's width in Hz, in
+seconds, never under one reading of 20 ms and never over 1 s. That is 20 ms at 5,000 Hz, 60 ms at 1,800 Hz and half a
+second at 220 Hz. Heard for a shorter time, noise in a narrow band passes for a tone. The strongest line of the band's
+spectrum over that stretch is the Tone, and its share is that line's part of the band's power. Under a share of 0.5
+nothing is emitted. A band the source has not held for the whole stretch has no Tone, so a knock is over before its
+low bands could have one. Where the source has a Pitch a Tone is emitted all the same; it is then one of the Pitch's
+overtones standing alone in its band, and the generators do not use it.</dd>
+<dt>Same as in animals?</dt><dd>Not looked for in the survey as a Feature of its own; this section has not been checked against the
+survey.</dd>
+<dt>Generic?</dt><dd>Yes. The half share, the length of the stretch and the widths of the bands are innate settings.</dd>
+<dt>Innate or learned</dt><dd><span class="later">To be filled in from the survey.</span></dd>
+<dt>In our plan</dt><dd>Build. It was added after the recordings of real places. Generated from the Features without it, a ringing
+dish, a bird's whistle and a horn came out as noise at the right level, because none of them is an overtone of a Pitch.
+Three weak points. There is one Tone for a band, so a band that holds several tones at once, as the bands of a
+two-tone horn do, has no line with half its power and gets none. A tone that slides faster than its band's stretch is
+read only in part. And about half of all Tones last a single reading, because their share sits near one half: in the
+ring below, 3 other bands report a Tone for a reading or two at a time.</dd>
+</dl>
+<!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> A ring made for this section: two steady tones at 2,250 and 4,750 Hz that die away together, as a
+struck dish gives. Neither is an overtone of the other, and the source has no Pitch. Each of the two bands has a
+Tone, and with it the share of the band that the tone holds.</p>
+<pre class="json">// the ring, band 2,016 to 2,540 Hz: its Tone, in Hz
+{"time": 0.34, "duration": 1.365, "locus": {"direction": 0.0}, "channels": {"tone_14": 2250.0}}
+
+// the ring, band 4,032 to 5,080 Hz: its Tone, in Hz
+{"time": 0.32, "duration": 1.32, "locus": {"direction": 0.0}, "channels": {"tone_17": 4749.9}}
+
+// the share of the power of band 2,016 to 2,540 Hz that its Tone holds
+{"time": 0.34, "duration": 1.365, "locus": {"direction": 0.0}, "channels": {"tone_share_14": 1.0}}
+
+// the level of the same band: it rises, then falls as the ring dies away
+{"time": 0.305, "duration": 0.005, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 63.0, "to": 70.0}}}
+{"time": 0.31, "duration": 1.265, "locus": {"direction": 0.0}, "channels": {"band_14": {"from": 70.0, "to": 42.0}}}</pre><!--json-end-->
+<!--delta-start--><p><b>What a change looks like.</b> None shown. A Tone has a Delta when it moves by 3 percent or more, and its share when it moves
+by 0.3 or more.</p><!--delta-end-->
+<p class="listen"><b>Hear what was extracted.</b> The first clip is the ring as made. The second is generated from the band levels alone: the right level
+in the right bands, and a hiss. The third is generated from all the Features, the Tones among them.<br> <span>the ring <audio controls preload="none" src="snd/ev-ring.wav"></audio></span> <span>generated from the band levels alone <audio controls preload="none" src="snd/ev-ring-bands.wav"></audio></span> <span>generated from all its Features <audio controls preload="none" src="snd/ev-ring-gen.wav"></audio></span></p>
+<div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-tone.png" alt=""><figcaption>The ring: its Level, and for each of the two bands that hold a tone the band's level, its
+Tone and the Tone's share. The levels fall as the ring dies away; the Tones hold.</figcaption></figure></div>
+
+
+<!-- ================================================================ -->
+<h2 id="f32">32. Resonance peaks of the mouth (not built)</h2>
 <dl>
 <dt>What it is</dt><dd>The two or three lowest resonance peaks of a talker's mouth and throat, which speech science calls
 formants, and how they move. They are what listeners follow in vowels and in the glide from a consonant into a vowel.
@@ -2259,7 +2395,7 @@ levels of section 24 carry most of what the peaks carry: on the same vowels 8 ba
 
 
 <!-- ================================================================ -->
-<h2 id="f32">32. Glide (rising or falling frequency)</h2>
+<h2 id="f33">33. Glide (rising or falling frequency)</h2>
 <dl>
 <dt>What it is</dt><dd>Frequency moving up or down over time, and how fast: Glide +4, in octaves per second. It is the tilt of a
 line in the ear's picture, as Tilt is the tilt of an edge in the camera's picture.</dd>
@@ -2276,7 +2412,7 @@ more extractors are better. The survey found that components gliding together ar
 account, so Glide should not become a joining rule.</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> The whistle slides up one octave in a quarter of a second, which is 4 octaves a second. Its Center is
-one move. Its Glide appears 50 ms in and holds.</p>
+one move. Its Glide appears in the reading that begins 40 ms in, and holds.</p>
 <pre class="json">// the whistle's Center
 {"time": 0.79, "duration": 0.24, "locus": {"direction": 0.0}, "channels": {"center": {"from": 1564.0, "to": 2940.0}}}
 
@@ -2293,7 +2429,7 @@ one move. Its Glide appears 50 ms in and holds.</p>
 below, blue from the channel above.</figcaption></figure></div>
 
 <!-- ================================================================ -->
-<h2 id="f33">33. Flutter (slow rise and fall of loudness)</h2>
+<h2 id="f34">34. Flutter (slow rise and fall of loudness)</h2>
 <dl>
 <dt>What it is</dt><dd>A regular swelling and fading of a sound's loudness, a few to a few tens of times a second. Two numbers:
 Flutter rate 3.8, in swells per second, and Flutter depth 0.13, the size of the swing relative to the average.</dd>
@@ -2321,7 +2457,7 @@ what such a run is doing. The hiss below swells by only 2.6 dB.</dd>
 <figure><img src="img/audio-flutter-spectrum.png" alt=""><figcaption>The same two tracks split into rates. Each peaks at its own rate.</figcaption></figure></div>
 
 <!-- ================================================================ -->
-<h2 id="f34">34. Time difference between the two microphones</h2>
+<h2 id="f35">35. Time difference between the two microphones</h2>
 <dl>
 <dt>What it is</dt><dd>How much earlier a sound reaches one microphone than the other, in microseconds. With the microphones
 12 cm apart it runs from -350, hard left, to +350, hard right. It says where the sound is from the robot, not what the
@@ -2357,7 +2493,7 @@ Concept instance: by then its locus has become relational features of that insta
     {"id": 3, "label": "RelationshipGroup"},  // relational features of the hum after the change
     {"id": 4, "label": "TimeDifferenceNode", "value": -140.0},
     {"id": 5, "label": "ObjectTransform"},    // what changed for the hum
-    {"id": 6, "label": "PropertyTransformNode", "property_name": "time_difference", "change_type": "continuous", "delta": 80.0, "duration": 0.02}
+    {"id": 6, "label": "PropertyTransformNode", "property_name": "time_difference", "change_type": "continuous", "delta": 75.0, "duration": 0.02}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -2371,7 +2507,7 @@ agreement. Together the rows agree best at about -225: the left microphone hears
 <figure><img src="img/audio-ears-knock1.png" alt=""><figcaption>The first knock, which sounds on top of the hum. Its rows are paler and agree best to the right of zero.</figcaption></figure></div>
 
 <!-- ================================================================ -->
-<h2 id="f35">35. Level difference between the two microphones</h2>
+<h2 id="f36">36. Level difference between the two microphones</h2>
 <dl>
 <dt>What it is</dt><dd>How much louder a sound is at one microphone than at the other, in decibels. Like the time difference it
 says where the sound is from the robot and goes in the locus.</dd>
@@ -2383,7 +2519,7 @@ says where the sound is from the robot and goes in the locus.</dd>
 aimed apart, or a head between them. Here they are directional and aimed 45 degrees to each side.</dd>
 <dt>Innate or learned</dt><dd>The inhibitory wiring is refined before hearing starts, by bursts of activity that the ear makes on its own, in rats and mice (ESTABLISHED). Gerbil cells follow the level difference at the start of hearing, over a narrower range (SUPPORTED). People deaf from early childhood, and trained rats deafened as newborns, use the cue once they have inner ear implants on both sides (ESTABLISHED). Balanced input is shown to matter: closing one ear in young rats abolished one ear's inhibition in the midbrain, and closing both did not.</dd>
 <dt>In our plan</dt><dd>Build, and keep it in the locus. It is the cue that works for a steady high tone, and with directional
-microphones aimed apart it also tells front from back (section 37).</dd>
+microphones aimed apart it also tells front from back (section 38).</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> A Feature of place. The true value for the hum is -5.78.</p>
 <pre class="json">// the hum
@@ -2399,7 +2535,7 @@ microphones aimed apart it also tells front from back (section 37).</dd>
     {"id": 3, "label": "RelationshipGroup"},  // relational features of the hum after the change
     {"id": 4, "label": "LevelDifferenceNode", "value": -3.6},
     {"id": 5, "label": "ObjectTransform"},    // what changed for the hum
-    {"id": 6, "label": "PropertyTransformNode", "property_name": "level_difference", "change_type": "continuous", "delta": 2.1, "duration": 0.02}
+    {"id": 6, "label": "PropertyTransformNode", "property_name": "level_difference", "change_type": "continuous", "delta": 2.3, "duration": 0.02}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -2411,20 +2547,20 @@ microphones aimed apart it also tells front from back (section 37).</dd>
 <div class="pics"><figure><img src="img/audio-level-difference.png" alt=""><figcaption>Right minus left level in each channel for the hum on the left, and a knock and the hiss on the right.</figcaption></figure></div>
 
 <!-- ================================================================ -->
-<h2 id="f36">36. Agreement between the two microphones</h2>
+<h2 id="f37">37. Agreement between the two microphones</h2>
 <dl>
 <dt>What it is</dt><dd>How alike the two microphones' signals are once they are lined up at the best shift, from 0 to 1. It is
 near 1 for one clean source and lower when wind, reflections or several sources are mixed in, so it says how far the
 time difference can be trusted. It goes in the locus.</dd>
 <dt>In humans and animals</dt><dd>Yes, but not as a separate value. In barn owls, the cells that compare the two ears' timing, at the second station after the ear (nucleus laminaris), fire as if they measured how alike the two signals are at each time shift (SUPPORTED). In the midbrain (inferior colliculus) of cats, guinea pigs and rabbits, cells lose their tuning to the time difference as the signals become less alike (ESTABLISHED). Owls find a sound until the signals are very unlike. Listeners detect a drop of 0.004 to 0.04 from identical signals (ESTABLISHED). Whether listeners use this measure is DISPUTED. Its use as a sign of several sources is UNTESTED.</dd>
-<dt>How it is extracted here</dt><dd>It is the height of the peak that gives the time difference (section 34), divided by what two identical signals
+<dt>How it is extracted here</dt><dd>It is the height of the peak that gives the time difference (section 35), divided by what two identical signals
 would give.</dd>
 <dt>Same as in animals?</dt><dd>Partly. It is read from the same comparison that gives the time difference, as in owls and mammals. The main difference: no cell is known to report similarity alone. Each cell tuned to a time shift changes its firing rate as similarity changes. Listeners are more sensitive near 1 than near 0. Using only the loudness outline in high channels matches what listeners can do (SUPPORTED).</dd>
 <dt>Generic?</dt><dd>Yes, for any agent with two microphones.</dd>
 <dt>Innate or learned</dt><dd>Never measured without experience of sound or in newborns (UNTESTED). Cells tuned to the time difference exist in cats and rats that never heard, tested through inner ear implants (ESTABLISHED), but fewer and more broadly tuned in the cats. Babies of 6 to 10 months detect a tone in noise better when it makes the ears' signals differ, mostly less than adults (SUPPORTED). Shown to matter: children with years of middle ear fluid had 6 dB less of this gain at age 6 (ESTABLISHED). A study of 82 children disagrees.</dd>
 <dt>In our plan</dt><dd>Build. It is already computed on the way to the time difference, and the page uses it itself: a unit is
 only joined to a source by place when its Agreement is at least 0.3. In the ten recordings of real places its middle
-value runs from 0.29 to 0.72, against nearly 1 in the example sound.</dd>
+value runs from 0.2 to 0.69, against nearly 1 in the example sound.</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> A Feature of place. The knock sounds on top of the hum, so its two sides are less alike.</p>
 <pre class="json">// the hum
@@ -2435,13 +2571,13 @@ value runs from 0.29 to 0.72, against nearly 1 in the example sound.</dd>
 {"time": 0.325, "duration": 0.02, "locus": {"agreement": {"from": 0.62, "to": 0.96}}}</pre><!--json-end-->
 <!--delta-start--><p><b>What a change looks like.</b> None shown. The picture shows a rushing sound 30 degrees to the right, in calm air and then in wind
 that differs at the two microphones and is as loud as the sound itself. Read over the whole sound, the time difference
-is the same (175) and Agreement falls from 1.0 to 0.42. Wind has no start, so the start rule finds no source in it to
-follow.</p><!--delta-end-->
+is the same (175) and Agreement falls from 1.0 to 0.42. The wind is already blowing when this example begins. It was
+made with the earliest version of this page, in which such sound had no start and no source followed it.</p><!--delta-end-->
 <p class="listen">Listen: <span>in calm air <audio controls preload="none" src="snd/rush-calm.wav"></audio></span> <span>in wind <audio controls preload="none" src="snd/rush-in-wind.wav"></audio></span></p>
 <div class="pics"><figure><img src="img/audio-agreement.png" alt=""><figcaption>Left against right at each shift, added over channels, in calm air and in wind.</figcaption></figure></div>
 
 <!-- ================================================================ -->
-<h2 id="f37">37. Direction, and the direction each band gives</h2>
+<h2 id="f38">38. Direction, and the direction each band gives</h2>
 <dl>
 <dt>What it is</dt><dd>The direction of a sound from the robot's head, in degrees: 0 is straight ahead, positive is to the
 right. It is the main entry of the locus. The paper says each feature "is mapped to a specific location in space,
@@ -2493,7 +2629,7 @@ in between, and bands that point two ways. For those, the values all the bands h
     {"id": 3, "label": "RelationshipGroup"},  // relational features of the hum after the change
     {"id": 4, "label": "DirectionNode", "value": -23.2},
     {"id": 5, "label": "ObjectTransform"},    // what changed for the hum
-    {"id": 6, "label": "PropertyTransformNode", "property_name": "direction", "change_type": "continuous", "delta": 16.2, "duration": 0.02}
+    {"id": 6, "label": "PropertyTransformNode", "property_name": "direction", "change_type": "continuous", "delta": 14.9, "duration": 0.02}
   ],
   "edges": [
     [1, "Detail", 2],          // this group has this feature value
@@ -2519,11 +2655,11 @@ control course (wiki.hiwonder.com/projects/ROSpider), the Mini Pupper 2 board su
 (wiki.seeedstudio.com/ReSpeaker_Mic_Array_v2.0). The vendors' shop pages refused automated reading and were not used,
 and nothing was checked on a robot. One thing to settle: the ROSpider's ring is described as picking up from all sides
 and the Mini Pupper's microphones are not described at all, while this page simulates two directional microphones
-aimed apart. With microphones that pick up equally from all sides the level difference of section 35 is close to nothing and
+aimed apart. With microphones that pick up equally from all sides the level difference of section 36 is close to nothing and
 the time difference carries direction alone.</p>
 
 <!-- ================================================================ -->
-<h2 id="f38">38. Durations (no extractor)</h2>
+<h2 id="f39">39. Durations (no extractor)</h2>
 <dl>
 <dt>What it is</dt><dd>How long a sound lasted, how long a value held, how long a change took, how long a silence was. With fixed
 slices these need extractors of their own. Here none does. Every record says how long its hold or its move lasted. By
@@ -2532,11 +2668,12 @@ move's duration.</dd>
 <dt>In humans and animals</dt><dd>Several speech contrasts are the time between two happenings, ESTABLISHED: the delay from a consonant's release to voicing (English boundaries near 22 to 42 ms, figures second-hand), 32 to 80 ms of silence that makes a "p" or "t" heard after "s", and a 32 to 47 ms movement into the vowel that separates "b" from "w". Listeners detect a change of 8 to 11 ms in the delay (one study). Midbrain (inferior colliculus) cells of bats, frogs and rodents prefer some sound lengths, ESTABLISHED; their use is UNTESTED. Frog midbrain cells fire only after several pulses at one spacing, ESTABLISHED. Mice judging length need the start and end bursts of the hearing cortex (auditory cortex), SUPPORTED.</dd>
 <dt>How it is extracted here</dt><dd>Nothing is measured. A hold's duration is how long the value held; a move's is how long the change took.
 Each Feature keeps its own times: over the same half second Level may hold while one band moves three times. The times
-of holds and moves are placed to the 20 ms of a reading; the start and the stop of a sound are placed to 5 ms.</dd>
+of holds and moves are placed to the 20 ms of a reading, or to 5 ms for the Pitch and for the band levels of a source
+without a Pitch; the start and the stop of a sound are placed to 5 ms.</dd>
 <dt>Same as in animals?</dt><dd>Partly. Reading a length from two events fits the one causal study: silencing the start or end burst in mouse cortex spoiled length judgments, SUPPORTED. But under about 100 ms animals have many cells tuned to different lengths or spacings, not one number. Precision differs by range: about 10 ms for speech delays (one study); above half a second error grows roughly in proportion to the interval, ESTABLISHED. Listeners also judge length against surrounding speech rate, DISPUTED in natural speech; the page gives the bare time.</dd>
 <dt>Generic?</dt><dd>Yes.</dd>
 <dt>Innate or learned</dt><dd>Never tested in an animal reared without sound, UNTESTED. Children born deaf showed no scalp response to a change in vowel length when their inner ear implant was first switched on, and showed it 2 months later, SUPPORTED, weakly. Newborns, who have heard in the womb, give brain responses to a change in length and register a 25 ms pause, both SUPPORTED. At 1 and 4 months infants respond to a change in the delay before voicing, SUPPORTED. Rats reared in noise needed longer gaps, 16.6 ms against 6.</dd>
-<dt>In our plan</dt><dd>No extractor. Two things follow. First, the durations are only as good as the times, which is 20 ms here.
+<dt>In our plan</dt><dd>No extractor. Two things follow. First, the durations are only as good as the times, which is 5 to 20 ms here.
 Second, a time between two different Features, or between two sources, is on no record: the delay from a burst to the
 start of voicing (section 22), or the time from one knock to the next. It is the difference between the times of two records.
 Between two sources it is the time between two Contexts on the Episodic Timeline, and the paper says those
@@ -2544,11 +2681,11 @@ relationships "are merely before / after, not a specific amount of time". Whethe
 is a question for the paper, not for an extractor.</dd>
 </dl>
 <!--json-start--><p class="jsonhead"><b>What the extractor emits.</b> The four footfalls of a walker, 0.4 s apart. The gaps between their starts are 0.4, 0.395, 0.4 s, and each footfall
-lasts about 0.05 s. The Level of the first two: every record carries its own time and duration.</p>
+lasts about 0.055 s. The Level of the first two: every record carries its own time and duration.</p>
 <pre class="json">// first footfall: its Level
 {"time": 0.305, "duration": 0.02, "locus": {"direction": 49.0}, "channels": {"level": {"from": 63.9, "to": 57.6}}}
-{"time": 0.325, "duration": 0.02, "locus": {"direction": 49.0}, "channels": {"level": {"from": 57.6, "to": 48.7}}}
-{"time": 0.345, "duration": 0.01, "locus": {"direction": 49.0}, "channels": {"level": 48.7}}
+{"time": 0.325, "duration": 0.02, "locus": {"direction": 49.0}, "channels": {"level": {"from": 57.6, "to": 47.3}}}
+{"time": 0.345, "duration": 0.015, "locus": {"direction": 49.0}, "channels": {"level": 47.3}}
 
 // second footfall: its Level
 {"time": 0.705, "duration": 0.04, "locus": {"direction": 41.5}, "channels": {"level": {"from": 66.5, "to": 48.6}}}
@@ -2559,7 +2696,7 @@ lasts about 0.05 s. The Level of the first two: every record carries its own tim
 <figure><img src="img/audio-interval.png" alt=""><figcaption>The time since the previous footfall, for an even walk and for one whose third step comes late.</figcaption></figure></div>
 
 <!-- ================================================================ -->
-<h2 id="f39">39. Approach and distance</h2>
+<h2 id="f40">40. Approach and distance</h2>
 <dl>
 <dt>What it is</dt><dd>Whether a source is coming closer, and how far away it is.</dd>
 <dt>In humans and animals</dt><dd>Adult listeners judge distance poorly and compress it. ESTABLISHED. For unfamiliar sounds level signals only a change in distance. The share of reflected sound gives coarse distance on first hearing. In rabbits, at constant level, cells of the main midbrain hearing station (inferior colliculus) follow distance only for sound that swells and fades, in an echoing room. SUPPORTED. Rising level draws a larger response than falling in adult listeners, ESTABLISHED, and in macaques and mice, SUPPORTED. Mice freeze, then flee, which needs auditory cortex (Li 2021). Cortex in macaques and people favors rising level; which station first does so is UNTESTED. Whether the bias concerns approach or only loudness is DISPUTED.</dd>
@@ -2589,7 +2726,7 @@ has made them instances of one Concept.</p><!--delta-end-->
 <div class="pics"><figure><img src="img/audio-approach-map.png" alt=""><figcaption>The angle of each footfall, true (gray) and worked out from the time difference (dots).</figcaption></figure></div>
 
 <!-- ================================================================ -->
-<h2 id="f40">40. Echoes: the first arrival decides</h2>
+<h2 id="f41">41. Echoes: the first arrival decides</h2>
 <dl>
 <dt>What it is</dt><dd>In a room every sound arrives again from the walls a few milliseconds later, from other directions. Only
 the first arrival comes straight from the source.</dd>
@@ -2625,7 +2762,7 @@ none. This section collects everything on this page that would set one. None of 
 <tr><td>Loudness</td><td>Level (section 25). The paper gives loudness as its example for hearing.</td><td>Before experience of sound: Partly: deaf cats' cells follow electric current; hearing starts coarse.</td><td class="yes">Build</td></tr>
 <tr><td>Rarity and change</td><td>A sound unlike what was heard in the last few seconds. Worked through below.</td><td>Before experience of sound: Untested without sound; present in unborn babies after weeks of hearing.</td><td class="yes">Build</td></tr>
 <tr><td>A loud abrupt start</td><td>A gate on Level and Rise time (section 25, section 21): the alarm that makes an animal startle.</td><td>In rats, sounds above about 80 dB trigger a whole-body startle through a short path of three connections in the brainstem, ESTABLISHED; its cells favor abrupt starts, and its first cell type rests on one lesion study, SUPPORTED. Startle appears from about the start of hearing in rats, mice, zebrafish and human fetuses, ESTABLISHED. Silent rearing, UNTESTED.</td><td class="later">Add</td></tr>
-<tr><td>Approach</td><td>A Level that is higher at each new start (section 39), as visual looming does.</td><td>Before experience of sound: Untested without sound; newborns respond more to rising level.</td><td class="later">Add</td></tr>
+<tr><td>Approach</td><td>A Level that is higher at each new start (section 40), as visual looming does.</td><td>Before experience of sound: Untested without sound; newborns respond more to rising level.</td><td class="later">Add</td></tr>
 <tr><td>Roughness</td><td>Loudness fluttering 30 to 150 times a second. It needs channel levels in steps of 1 to 2 ms; the 5 ms steps used here stop at 100 a second.</td><td>Loudness fluttering 30 to 150 times a second, as when two components beat inside one channel. In one study of 18 sounds at equal level it predicted which sounds adults judged to stand out; loudness did not. Two other groups found rough sounds easier to detect and more distracting, ESTABLISHED. Its pull on infant or animal attention is, UNTESTED.</td><td class="later">Add</td></tr>
 <tr><td>Own movement</td><td>Lowers the saliency of all sound while the robot moves. Worked through below.</td><td>Before experience of sound: Own-call signal yes, in deaf mice; specific canceling learned; first hearing untested.</td><td class="yes">Build</td></tr>
 </table>
@@ -2693,46 +2830,48 @@ taken, brought to 16,000 samples a second, and set to one loudness (the loudest 
 <p>Three things differ from the example sound. Most of these microphones were worn in the recordist's ears, so the
 largest time difference looked for is 800 microseconds in place of 450. No Direction is given, because the spacing of
 the microphones is not known; the Features of place are still read and counted. And each recording begins in the
-middle of sound that was already going on, so the ear is given a second of run-in during which nothing may start.</p>
+middle of sound that was already going on, so the ear is switched on 0.2 s before the recording begins, over a
+faint noise: everything that sounds at the recording's first moment starts then.</p>
 <p>For each recording there are three things to listen to besides the recording itself: everything the sources own,
-cut out; what no source owns; and sound generated from the Features' own events alone. The clips were made by program
-and have not been listened to, so the numbers below say how much the sources own and how often their Features emit,
-not whether a source sounds like one thing.</p>
+cut out; what no source owns; and sound generated from the Features' own events alone. The four clips of a place are
+played at one loudness, so that they can be compared.</p>
 <table>
 <tr><th>Recording</th><th>Sources</th><th>Events a second, all Features</th><th>From the band levels</th><th>From the Features of place</th><th>Share of the power the sources own</th><th>Share of audible cells they own</th><th>The same for units alone</th><th>Readings with a Pitch</th><th>Middle Agreement</th></tr>
-<tr><td><a href="#real-street">A city street at night</a></td><td>5</td><td>274</td><td>77</td><td>126</td><td>12%</td><td>6%</td><td>2%</td><td>2%</td><td>0.52</td></tr>
-<tr><td><a href="#real-kitchen">A kitchen: dishes</a></td><td>8</td><td>1,422</td><td>432</td><td>664</td><td>100%</td><td>81%</td><td>71%</td><td>15%</td><td>0.7</td></tr>
-<tr><td><a href="#real-livingroom">A living room on a quiet morning</a></td><td>2</td><td>488</td><td>145</td><td>220</td><td>7%</td><td>13%</td><td>3%</td><td>10%</td><td>0.72</td></tr>
-<tr><td><a href="#real-office">An office</a></td><td>15</td><td>1,276</td><td>370</td><td>658</td><td>84%</td><td>77%</td><td>72%</td><td>4%</td><td>0.53</td></tr>
-<tr><td><a href="#real-cafe">A cafe full of talk</a></td><td>25</td><td>2,054</td><td>427</td><td>845</td><td>88%</td><td>68%</td><td>58%</td><td>36%</td><td>0.53</td></tr>
-<tr><td><a href="#real-birds">A forest with birds</a></td><td>18</td><td>555</td><td>120</td><td>271</td><td>17%</td><td>11%</td><td>8%</td><td>4%</td><td>0.29</td></tr>
-<tr><td><a href="#real-rain">Steady rain</a></td><td>1</td><td>23</td><td>6</td><td>11</td><td>0%</td><td>0%</td><td>0%</td><td>12%</td><td>0.57</td></tr>
-<tr><td><a href="#real-station">A railway platform</a></td><td>7</td><td>299</td><td>61</td><td>129</td><td>5%</td><td>5%</td><td>3%</td><td>53%</td><td>0.53</td></tr>
-<tr><td><a href="#real-workshop">A workshop</a></td><td>8</td><td>624</td><td>189</td><td>309</td><td>43%</td><td>25%</td><td>16%</td><td>7%</td><td>0.69</td></tr>
-<tr><td><a href="#real-hallway">A stairwell</a></td><td>31</td><td>1,248</td><td>307</td><td>587</td><td>47%</td><td>40%</td><td>34%</td><td>10%</td><td>0.36</td></tr>
+<tr><td><a href="#real-street">A city street at night</a></td><td>7</td><td>2,755</td><td>1,454</td><td>758</td><td>99%</td><td>93%</td><td>91%</td><td>26%</td><td>0.37</td></tr>
+<tr><td><a href="#real-kitchen">A kitchen: dishes</a></td><td>8</td><td>2,780</td><td>1,449</td><td>791</td><td>100%</td><td>86%</td><td>77%</td><td>19%</td><td>0.65</td></tr>
+<tr><td><a href="#real-livingroom">A living room on a quiet morning</a></td><td>5</td><td>2,560</td><td>1,152</td><td>765</td><td>100%</td><td>100%</td><td>100%</td><td>25%</td><td>0.63</td></tr>
+<tr><td><a href="#real-office">An office</a></td><td>13</td><td>2,874</td><td>1,584</td><td>959</td><td>99%</td><td>100%</td><td>100%</td><td>2%</td><td>0.4</td></tr>
+<tr><td><a href="#real-cafe">A cafe full of talk</a></td><td>26</td><td>3,442</td><td>1,298</td><td>1,059</td><td>98%</td><td>98%</td><td>97%</td><td>28%</td><td>0.53</td></tr>
+<tr><td><a href="#real-birds">A forest with birds</a></td><td>18</td><td>2,614</td><td>1,374</td><td>978</td><td>99%</td><td>100%</td><td>100%</td><td>1%</td><td>0.46</td></tr>
+<tr><td><a href="#real-rain">Steady rain</a></td><td>4</td><td>2,444</td><td>1,295</td><td>976</td><td>100%</td><td>100%</td><td>100%</td><td>11%</td><td>0.2</td></tr>
+<tr><td><a href="#real-station">A railway platform</a></td><td>9</td><td>2,966</td><td>1,122</td><td>953</td><td>100%</td><td>100%</td><td>100%</td><td>37%</td><td>0.59</td></tr>
+<tr><td><a href="#real-workshop">A workshop</a></td><td>8</td><td>2,774</td><td>1,312</td><td>924</td><td>99%</td><td>100%</td><td>100%</td><td>17%</td><td>0.69</td></tr>
+<tr><td><a href="#real-hallway">A stairwell</a></td><td>29</td><td>2,760</td><td>1,366</td><td>938</td><td>99%</td><td>94%</td><td>93%</td><td>29%</td><td>0.45</td></tr>
 </table>
-<p><b>Where things start, the sources hold the sound.</b> In the kitchen, the office and the cafe they own 84% to 100% of the power:
-dishes, voices, typewriter strokes. But a source here is not one thing. In the kitchen nearly everything falls into a
-single source, because the recorder's two microphones sit close together and every sound has nearly the same time
-difference: joining by place can only keep apart what the microphones place apart.</p>
-<p><b>What does not start is owned by nothing.</b> Rain gives one source in ten seconds. In the street, the living room, the forest and the railway platform the sources
-own a fifth of the power or less. Engines, a siren already sounding, a train rolling in: none of these rises by 6 dB
-within 40 ms out of what was there before, so all of it is in "what no source owns". For a robot in a real place that
-is most of the sound most of the time. The table at the end of this part has the survey's entry for it, the statistics
-of steady sound, which this page does not build.</p>
-<p><b>Real sound emits a great deal.</b> Where the sources hold the sound, their Features emit 1,276 to 2,054
+<p><b>Heard from switch-on, the sources hold the sound.</b> They own 98% to 100% of the power. In the
+earlier form of this check the ear was given a second of run-in during which nothing could start, and sound that was
+already going on was owned by nothing: rain gave one source in ten seconds, and in five of the ten recordings the
+sources owned a fifth of the power or less. Engines, a siren already sounding, a train rolling in: none of
+these rises by 6 dB within 40 ms out of what was there before. A robot that is switched on hears the first moment of
+everything around it as a start, and that is what is done here.</p>
+<p><b>A source here is not one thing.</b> What starts at switch-on is everything at once, and it is told apart only by
+place. In the kitchen nearly everything falls into a single source, because the recorder's two microphones sit close
+together and every sound has nearly the same time difference: joining by place can only keep apart what the
+microphones place apart.</p>
+<p><b>Real sound emits a great deal.</b> Their Features emit 2,444 to 3,442
 events a second. That is many small records, not few large ones: a start for every Feature of every new source, and a
-move each time one band, or one reading of place, leaves its tolerance. The Features of place alone give 41% to 52%
+move each time one band, or one reading of place, leaves its tolerance. The Features of place alone give 28% to 40%
 of them.</p>
-<p><b>Steady noise is not left whole.</b> Read 20 ms at a time, the level of a band of noise wavers by more than
-its tolerance, so every band of a steady noise keeps emitting moves. On made-up steady noise of ten seconds, a hiss
-gives 246 events a second, a broad noise 769 and a low rumble 820. The first build's rule
+<p><b>Steady noise is not left whole.</b> The level of a band of noise wavers by more than its tolerance, so every band
+of a steady noise keeps emitting moves, and read at every 5 ms step it does so more often than it did read every
+20 ms. On made-up steady noise of ten seconds, a hiss
+gives 709 events a second, a broad noise 2,054 and a low rumble 1,010. The first build's rule
 gave 0, 0, 20 events in the same ten seconds, because it asked that a change be large against the sound's own recent
 movement. Single Features have no such condition here. Giving each Feature one, or a longer reading for noisy sound,
 is not built.</p>
-<p><b>The place jitters.</b> The Features of place emit 271 to 845 events a second in the recordings with
-most sources, though nothing in them is known to move that fast. With walls and several sources sounding at once the
-two microphones agree less (middle Agreement 0.29 to 0.72, against nearly 1 in the example), and a
+<p><b>The place jitters.</b> The Features of place emit 758 to 1,059 events a second in these
+recordings, though nothing in them is known to move that fast. With walls and several sources sounding at once the
+two microphones agree less (middle Agreement 0.2 to 0.69, against nearly 1 in the example), and a
 20 ms reading of the time difference wanders. Most of those events are false. Place needs a longer reading than
 the other Features.</p>
 <p><b>Limits.</b> Ten seconds of each place, at one loudness setting. The microphones are not the robot's. Three of
@@ -2745,31 +2884,31 @@ standing cars, and the siren of an ambulance that could hardly move. Recorded wi
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-street.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-street-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-street-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-street-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-street-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-street-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>5 sources in ten seconds. Their Features emit 274 events a second: 77 from the band levels, 126
-from the Features of place, 71 from the rest. The sources own 12% of the recording's power and 6% of its
-audible cells (the units alone held 2%). A Pitch is present in 2% of the readings. The middle Agreement
-is 0.52.</p>
+<p>7 sources in ten seconds. Their Features emit 2,755 events a second: 1,454 from the band levels, 758
+from the Features of place, 543 from the rest. The sources own 99% of the recording's power and 93% of its
+audible cells (the units alone held 91%). A Pitch is present in 26% of the readings. The middle Agreement
+is 0.37.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 0.54, "duration": 0.02, "channels": {"level": {"from": 80.7, "to": 76.7}}}
-{"time": 0.56, "duration": 0.02, "channels": {"level": {"from": 76.7, "to": 67.3}}}
-{"time": 0.58, "duration": 0.02, "channels": {"level": {"from": 67.3, "to": 69.1}}}
-{"time": 0.6, "duration": 0.08, "channels": {"level": {"from": 69.1, "to": 70.1}}}
-{"time": 0.68, "duration": 0.06, "channels": {"level": 70.1}}</pre>
+{"time": -0.005, "duration": 0.02, "channels": {"level": {"from": 72.2, "to": 74.7}}}
+{"time": 0.015, "duration": 0.04, "channels": {"level": 74.7}}
+{"time": 0.055, "duration": 0.02, "channels": {"level": {"from": 74.7, "to": 76.3}}}
+{"time": 0.075, "duration": 0.02, "channels": {"level": {"from": 76.3, "to": 80.3}}}
+{"time": 0.095, "duration": 0.02, "channels": {"level": {"from": 80.3, "to": 77.9}}}</pre>
 <h3 id="real-kitchen">A kitchen: dishes</h3>
 <p>Dishes being sorted and washed in the kitchen of a church in Potsdam after a service. Recorded in stereo on a hand-held recorder. <span style="color:#555">"Potsdam - Dishes in Kitchen" by Niklas Dahlmann, CC BY 3.0 (<a href="https://archive.org/details/aporee_59504_68318">source</a>).</span></p>
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-kitchen.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-kitchen-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-kitchen-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-kitchen-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-kitchen-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-kitchen-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>8 sources in ten seconds. Their Features emit 1,422 events a second: 432 from the band levels, 664
-from the Features of place, 326 from the rest. The sources own 100% of the recording's power and 81% of its
-audible cells (the units alone held 71%). A Pitch is present in 15% of the readings. The middle Agreement
-is 0.7.</p>
+<p>8 sources in ten seconds. Their Features emit 2,780 events a second: 1,449 from the band levels, 791
+from the Features of place, 540 from the rest. The sources own 100% of the recording's power and 86% of its
+audible cells (the units alone held 77%). A Pitch is present in 19% of the readings. The middle Agreement
+is 0.65.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 0.46, "duration": 0.02, "channels": {"level": {"from": 55.8, "to": 61.6}}}
-{"time": 0.48, "duration": 0.04, "channels": {"level": {"from": 61.6, "to": 63.2}}}
-{"time": 0.52, "duration": 0.04, "channels": {"level": {"from": 63.2, "to": 60.3}}}
-{"time": 0.56, "duration": 0.04, "channels": {"level": {"from": 60.3, "to": 58.4}}}
-{"time": 0.6, "duration": 0.06, "channels": {"level": {"from": 58.4, "to": 52.1}}}</pre>
+{"time": 0.0, "duration": 0.02, "channels": {"level": {"from": 54.9, "to": 56.3}}}
+{"time": 0.02, "duration": 0.02, "channels": {"level": 56.3}}
+{"time": 0.04, "duration": 0.02, "channels": {"level": {"from": 56.4, "to": 55.4}}}
+{"time": 0.06, "duration": 0.02, "channels": {"level": 55.4}}
+{"time": 0.08, "duration": 0.04, "channels": {"level": {"from": 55.7, "to": 52.5}}}</pre>
 <h3 id="real-livingroom">A living room on a quiet morning</h3>
 <p>A third-floor living room in Berlin on a sunny morning. The recordist does not say what can be heard. The
 recorder's two microphones sit at one point and are angled apart, so they differ in level but not in arrival time, and
@@ -2777,44 +2916,44 @@ the time differences read here mean little. <span style="color:#555">"Berlin - 3
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-livingroom.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-livingroom-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-livingroom-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-livingroom-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-livingroom-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-livingroom-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>2 sources in ten seconds. Their Features emit 488 events a second: 145 from the band levels, 220
-from the Features of place, 123 from the rest. The sources own 7% of the recording's power and 13% of its
-audible cells (the units alone held 3%). A Pitch is present in 10% of the readings. The middle Agreement
-is 0.72.</p>
+<p>5 sources in ten seconds. Their Features emit 2,560 events a second: 1,152 from the band levels, 765
+from the Features of place, 643 from the rest. The sources own 100% of the recording's power and 100% of its
+audible cells (the units alone held 100%). A Pitch is present in 25% of the readings. The middle Agreement
+is 0.63.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 1.675, "duration": 0.02, "channels": {"level": 69.0}}
-{"time": 1.695, "duration": 0.02, "channels": {"level": {"from": 69.6, "to": 73.6}}}
-{"time": 1.715, "duration": 0.02, "channels": {"level": 73.6}}
-{"time": 1.735, "duration": 0.02, "channels": {"level": {"from": 73.9, "to": 72.8}}}
-{"time": 1.755, "duration": 0.02, "channels": {"level": {"from": 72.8, "to": 70.2}}}</pre>
+{"time": 0.0, "duration": 0.02, "channels": {"level": {"from": 70.8, "to": 73.5}}}
+{"time": 0.02, "duration": 0.02, "channels": {"level": {"from": 73.5, "to": 77.8}}}
+{"time": 0.04, "duration": 0.02, "channels": {"level": {"from": 77.8, "to": 76.5}}}
+{"time": 0.06, "duration": 0.04, "channels": {"level": 76.5}}
+{"time": 0.1, "duration": 0.04, "channels": {"level": {"from": 76.9, "to": 73.6}}}</pre>
 <h3 id="real-office">An office</h3>
 <p>A quiet office recorded in 1981 for the Dutch sound archive: electric typewriters, a telephone now and then, a
 murmur of voices. The microphones are not stated. <span style="color:#555">"Algemene sfeer van een kantoor" by Beeld en Geluid, CC BY-SA 3.0 (<a href="https://commons.wikimedia.org/wiki/File:Algemene_sfeer_van_een_kantoor_-_SoundCloud_-_Beeld_en_Geluid.ogg">source</a>).</span></p>
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-office.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-office-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-office-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-office-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-office-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-office-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>15 sources in ten seconds. Their Features emit 1,276 events a second: 370 from the band levels, 658
-from the Features of place, 248 from the rest. The sources own 84% of the recording's power and 77% of its
-audible cells (the units alone held 72%). A Pitch is present in 4% of the readings. The middle Agreement
-is 0.53.</p>
+<p>13 sources in ten seconds. Their Features emit 2,874 events a second: 1,584 from the band levels, 959
+from the Features of place, 331 from the rest. The sources own 99% of the recording's power and 100% of its
+audible cells (the units alone held 100%). A Pitch is present in 2% of the readings. The middle Agreement
+is 0.4.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 0.695, "duration": 0.06, "channels": {"level": {"from": 64.5, "to": 78.1}}}
-{"time": 0.755, "duration": 0.02, "channels": {"level": {"from": 78.1, "to": 80.5}}}
-{"time": 0.775, "duration": 0.02, "channels": {"level": {"from": 80.5, "to": 78.8}}}
-{"time": 0.795, "duration": 0.04, "channels": {"level": {"from": 78.8, "to": 71.6}}}
-{"time": 0.835, "duration": 0.02, "channels": {"level": {"from": 71.6, "to": 70.1}}}</pre>
+{"time": 0.425, "duration": 0.02, "channels": {"level": {"from": 61.9, "to": 60.6}}}
+{"time": 0.445, "duration": 0.02, "channels": {"level": {"from": 60.6, "to": 63.5}}}
+{"time": 0.465, "duration": 0.02, "channels": {"level": {"from": 63.5, "to": 72.5}}}
+{"time": 0.485, "duration": 0.04, "channels": {"level": {"from": 72.5, "to": 75.2}}}
+{"time": 0.525, "duration": 0.02, "channels": {"level": {"from": 75.2, "to": 78.0}}}</pre>
 <h3 id="real-cafe">A cafe full of talk</h3>
 <p>A small cafe in Rome: customers and staff talking, coffee being made, dishes washed, a television running.
 Recorded with microphones worn in the ears. The only published copy is a compressed one. <span style="color:#555">"Rome, Viale di Trastevere 22 - 'Caffe' Arabo' bar" by maciej janasik, Public Domain Mark 1.0 (<a href="https://archive.org/details/aporee_24843_28824">source</a>).</span></p>
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-cafe.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-cafe-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-cafe-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-cafe-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-cafe-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-cafe-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>25 sources in ten seconds. Their Features emit 2,054 events a second: 427 from the band levels, 845
-from the Features of place, 782 from the rest. The sources own 88% of the recording's power and 68% of its
-audible cells (the units alone held 58%). A Pitch is present in 36% of the readings. The middle Agreement
+<p>26 sources in ten seconds. Their Features emit 3,442 events a second: 1,298 from the band levels, 1,059
+from the Features of place, 1,085 from the rest. The sources own 98% of the recording's power and 98% of its
+audible cells (the units alone held 97%). A Pitch is present in 28% of the readings. The middle Agreement
 is 0.53.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 1.785, "duration": 0.02, "channels": {"level": {"from": 65.3, "to": 88.5}}}
+{"time": 1.785, "duration": 0.02, "channels": {"level": {"from": 65.1, "to": 88.5}}}
 {"time": 1.805, "duration": 0.02, "channels": {"level": {"from": 88.5, "to": 87.4}}}
 {"time": 1.825, "duration": 0.02, "channels": {"level": 87.4}}
 {"time": 1.845, "duration": 0.02, "channels": {"level": {"from": 87.7, "to": 90.4}}}
@@ -2824,73 +2963,73 @@ is 0.53.</p>
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-birds.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-birds-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-birds-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-birds-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-birds-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-birds-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>18 sources in ten seconds. Their Features emit 555 events a second: 120 from the band levels, 271
-from the Features of place, 164 from the rest. The sources own 17% of the recording's power and 11% of its
-audible cells (the units alone held 8%). A Pitch is present in 4% of the readings. The middle Agreement
-is 0.29.</p>
+<p>18 sources in ten seconds. Their Features emit 2,614 events a second: 1,374 from the band levels, 978
+from the Features of place, 262 from the rest. The sources own 99% of the recording's power and 100% of its
+audible cells (the units alone held 100%). A Pitch is present in 1% of the readings. The middle Agreement
+is 0.46.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 8.445, "duration": 0.02, "channels": {"level": {"from": 85.0, "to": 82.9}}}
-{"time": 8.465, "duration": 0.02, "channels": {"level": {"from": 82.9, "to": 75.3}}}
-{"time": 8.485, "duration": 0.02, "channels": {"level": 75.3}}
-{"time": 8.505, "duration": 0.02, "channels": {"level": {"from": 75.0, "to": 76.0}}}
-{"time": 8.525, "duration": 0.02, "channels": {"level": {"from": 76.0, "to": 73.8}}}</pre>
+{"time": -0.005, "duration": 0.02, "channels": {"level": {"from": 79.6, "to": 81.4}}}
+{"time": 0.015, "duration": 0.02, "channels": {"level": {"from": 81.4, "to": 80.3}}}
+{"time": 0.035, "duration": 0.02, "channels": {"level": {"from": 80.3, "to": 83.8}}}
+{"time": 0.055, "duration": 0.02, "channels": {"level": {"from": 83.8, "to": 81.3}}}
+{"time": 0.075, "duration": 0.04, "channels": {"level": {"from": 81.3, "to": 82.8}}}</pre>
 <h3 id="real-rain">Steady rain</h3>
 <p>Rain heard from under the roof of a house in the woods in Italy. Recorded with microphones worn in the ears. <span style="color:#555">"Prascorsano - Rain under the roof" by collettivocromocinque, Public Domain Mark 1.0 (<a href="https://archive.org/details/aporee_68550_79418">source</a>).</span></p>
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-rain.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-rain-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-rain-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-rain-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-rain-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-rain-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>1 sources in ten seconds. Their Features emit 23 events a second: 6 from the band levels, 11
-from the Features of place, 6 from the rest. The sources own 0% of the recording's power and 0% of its
-audible cells (the units alone held 0%). A Pitch is present in 12% of the readings. The middle Agreement
-is 0.57.</p>
+<p>4 sources in ten seconds. Their Features emit 2,444 events a second: 1,295 from the band levels, 976
+from the Features of place, 173 from the rest. The sources own 100% of the recording's power and 100% of its
+audible cells (the units alone held 100%). A Pitch is present in 11% of the readings. The middle Agreement
+is 0.2.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 6.62, "duration": 0.02, "channels": {"level": {"from": 72.5, "to": 75.9}}}
-{"time": 6.64, "duration": 0.02, "channels": {"level": 75.9}}
-{"time": 6.66, "duration": 0.02, "channels": {"level": {"from": 76.0, "to": 74.6}}}
-{"time": 6.68, "duration": 0.02, "channels": {"level": 74.6}}
-{"time": 6.7, "duration": 0.02, "channels": {"level": {"from": 74.4, "to": 71.7}}}</pre>
+{"time": -0.005, "duration": 0.02, "channels": {"level": {"from": 78.4, "to": 80.5}}}
+{"time": 0.015, "duration": 0.06, "channels": {"level": 80.5}}
+{"time": 0.075, "duration": 0.02, "channels": {"level": {"from": 81.0, "to": 82.0}}}
+{"time": 0.095, "duration": 1.62, "channels": {"level": 82.0}}
+{"time": 1.715, "duration": 0.02, "channels": {"level": {"from": 81.7, "to": 82.7}}}</pre>
 <h3 id="real-station">A railway platform</h3>
 <p>The platform of a city railway station in Berlin: trains, announcements and door signals. Recorded with
 microphones worn in the ears. <span style="color:#555">"S-Bahn station Landsberger Allee, Berlin - Trains and announcements" by Peter Stets, Public Domain Mark 1.0 (<a href="https://archive.org/details/aporee_67578_78229">source</a>).</span></p>
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-station.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-station-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-station-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-station-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-station-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-station-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>7 sources in ten seconds. Their Features emit 299 events a second: 61 from the band levels, 129
-from the Features of place, 109 from the rest. The sources own 5% of the recording's power and 5% of its
-audible cells (the units alone held 3%). A Pitch is present in 53% of the readings. The middle Agreement
-is 0.53.</p>
+<p>9 sources in ten seconds. Their Features emit 2,966 events a second: 1,122 from the band levels, 953
+from the Features of place, 891 from the rest. The sources own 100% of the recording's power and 100% of its
+audible cells (the units alone held 100%). A Pitch is present in 37% of the readings. The middle Agreement
+is 0.59.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 5.68, "duration": 0.02, "channels": {"level": {"from": 72.2, "to": 75.0}}}
-{"time": 5.7, "duration": 0.02, "channels": {"level": {"from": 75.0, "to": 80.4}}}
-{"time": 5.72, "duration": 0.02, "channels": {"level": 80.4}}
-{"time": 5.74, "duration": 0.02, "channels": {"level": {"from": 79.7, "to": 72.1}}}
-{"time": 5.76, "duration": 0.02, "channels": {"level": 72.1}}</pre>
+{"time": 7.72, "duration": 0.02, "channels": {"level": {"from": 65.4, "to": 72.5}}}
+{"time": 7.74, "duration": 0.02, "channels": {"level": {"from": 72.5, "to": 77.2}}}
+{"time": 7.76, "duration": 0.02, "channels": {"level": {"from": 77.2, "to": 73.7}}}
+{"time": 7.78, "duration": 0.02, "channels": {"level": 73.7}}
+{"time": 7.8, "duration": 0.02, "channels": {"level": {"from": 74.0, "to": 78.0}}}</pre>
 <h3 id="real-workshop">A workshop</h3>
 <p>A workshop recorded in 1979 for the Dutch sound archive: electric planing, sawing, drilling, sanding and
 hammering. It may be several takes joined. The microphones are not stated. <span style="color:#555">"Werkplaatsgeluiden" by Beeld en Geluid, CC BY-SA 3.0 (<a href="https://commons.wikimedia.org/wiki/File:Werkplaatsgeluiden_-_SoundCloud_-_Beeld_en_Geluid.ogg">source</a>).</span></p>
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-workshop.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-workshop-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-workshop-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-workshop-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-workshop-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-workshop-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>8 sources in ten seconds. Their Features emit 624 events a second: 189 from the band levels, 309
-from the Features of place, 126 from the rest. The sources own 43% of the recording's power and 25% of its
-audible cells (the units alone held 16%). A Pitch is present in 7% of the readings. The middle Agreement
+<p>8 sources in ten seconds. Their Features emit 2,774 events a second: 1,312 from the band levels, 924
+from the Features of place, 538 from the rest. The sources own 99% of the recording's power and 100% of its
+audible cells (the units alone held 100%). A Pitch is present in 17% of the readings. The middle Agreement
 is 0.69.</p>
 <pre class="json">// the Level of its loudest source: its first records
-{"time": 1.205, "duration": 0.02, "channels": {"level": {"from": 89.0, "to": 90.4}}}
-{"time": 1.225, "duration": 0.02, "channels": {"level": 90.4}}
-{"time": 1.245, "duration": 0.02, "channels": {"level": {"from": 89.5, "to": 85.6}}}
-{"time": 1.265, "duration": 0.02, "channels": {"level": {"from": 85.6, "to": 84.6}}}
-{"time": 1.285, "duration": 0.02, "channels": {"level": {"from": 84.6, "to": 81.8}}}</pre>
+{"time": 1.205, "duration": 0.02, "channels": {"level": {"from": 88.9, "to": 90.3}}}
+{"time": 1.225, "duration": 0.02, "channels": {"level": 90.3}}
+{"time": 1.245, "duration": 0.02, "channels": {"level": {"from": 89.5, "to": 85.5}}}
+{"time": 1.265, "duration": 0.02, "channels": {"level": {"from": 85.5, "to": 84.2}}}
+{"time": 1.285, "duration": 0.02, "channels": {"level": {"from": 84.2, "to": 81.6}}}</pre>
 <h3 id="real-hallway">A stairwell</h3>
 <p>Walking into a staircase in a museum in Bucharest, with doors. Recorded with microphones worn in the ears, which
 move with the walker. <span style="color:#555">"MNAC museum, Bucharest - 996 staircase" by Piotrek Zyla, Public Domain Mark 1.0 (<a href="https://archive.org/details/aporee_63555_73149">source</a>).</span></p>
 <p class="listen">Listen: <span>the recording <audio controls preload="none" src="snd/ev-real-hallway.wav"></audio></span> <span>cut out: everything the sources own <audio controls preload="none" src="snd/ev-real-hallway-owned.wav"></audio></span> <span>what no source owns <audio controls preload="none" src="snd/ev-real-hallway-left-over.wav"></audio></span> <span>generated from the Features' own events <audio controls preload="none" src="snd/ev-real-hallway-gen.wav"></audio></span></p>
 <div class="pics" style="grid-template-columns:1fr"><figure><img src="img/ev-real-hallway-ear.png" alt=""><figcaption>The ear's picture of the ten seconds.</figcaption></figure>
 <figure><img src="img/ev-real-hallway-events.png" alt=""><figcaption>The sources found, each in its color. Gray cells belong to none.</figcaption></figure></div>
-<p>31 sources in ten seconds. Their Features emit 1,248 events a second: 307 from the band levels, 587
-from the Features of place, 354 from the rest. The sources own 47% of the recording's power and 40% of its
-audible cells (the units alone held 34%). A Pitch is present in 10% of the readings. The middle Agreement
-is 0.36.</p>
+<p>29 sources in ten seconds. Their Features emit 2,760 events a second: 1,366 from the band levels, 938
+from the Features of place, 456 from the rest. The sources own 99% of the recording's power and 94% of its
+audible cells (the units alone held 93%). A Pitch is present in 29% of the readings. The middle Agreement
+is 0.45.</p>
 <pre class="json">// the Level of its loudest source: its first records
 {"time": 9.785, "duration": 0.04, "channels": {"level": {"from": 87.3, "to": 94.1}}}
 {"time": 9.825, "duration": 0.04, "channels": {"level": 94.1}}
@@ -2904,7 +3043,7 @@ details that higher-level processes would need in order to come to tell the soun
 FeatureGroups to Concepts, Transforms and Deltas, prediction and abstraction. It has to be asked at the extractors,
 because detail that an extractor drops cannot be put back by anything that comes after it. What a listener needs from
 the sound is set out in this project's review, <code>research/egocentric-perception/speech-survey/00-synthesis.md</code>.</p>
-<p><b>The short answer.</b> For one talker, yes, once each Feature emits its own events: a speech recognizer gets 95% and 97%
+<p><b>The short answer.</b> For one talker, yes, once each Feature emits its own events: a speech recognizer gets 97% and 98%
 of the words of speech generated from them alone, against 98% and 98% from the recording
 (<a href="#generate-words">the generators</a>). With ticks and three numbers for the whole pattern across frequency,
 most of it was not passed on. What is still missing is named at the end of this check.</p>
@@ -2917,7 +3056,7 @@ values the detail is; the last three rows of the table are new.</p>
 <tr><th>Detail</th><th>In humans and animals (from the reviews)</th><th>What the extractors emit for it</th><th>Passed on?</th></tr>
 <tr><td>Where the energy sits in frequency</td><td>Adult listeners rely mainly on where spectral energy sits and on how fast the sound starts.</td><td>Center, and the band levels</td><td class="yes">Passed on</td></tr>
 <tr><td>How fast a sound starts</td><td>As above.</td><td>Rise time, at every start of a sound: about 4.9 to 5.1 a second, near one a syllable</td><td class="yes">Passed on</td></tr>
-<tr><td>The pattern across frequency that a mouth shape makes, which tells one vowel from another</td><td>Used across changes of pitch, level and talker by trained chinchillas, dogs and ferrets and by 6-month-old infants. Four or five bands carry sentences in quiet for practiced adults; children and noise need more.</td><td>The level in 18 bands, each band emitting its own moves. The resonance peaks themselves are not extracted (section 31)</td><td class="later">Passed on, coarsely</td></tr>
+<tr><td>The pattern across frequency that a mouth shape makes, which tells one vowel from another</td><td>Used across changes of pitch, level and talker by trained chinchillas, dogs and ferrets and by 6-month-old infants. Four or five bands carry sentences in quiet for practiced adults; children and noise need more.</td><td>The level in 18 bands, each band emitting its own moves. The resonance peaks themselves are not extracted (section 32)</td><td class="later">Passed on, coarsely</td></tr>
 <tr><td>Voiced or noisy: a vowel against an "s"</td><td>The hearing nerve marks the start of voicing; cortex sites group speech sounds by how they are made.</td><td>Harmonicity, and the start and stop of the Pitch</td><td class="yes">Passed on</td></tr>
 <tr><td>Timing inside a syllable, such as the delay between a consonant's release and the start of voicing, which separates "da" from "ta"</td><td>Boundaries lie between about -4 and +42 ms by language and sound; listeners detect a change of 8 to 11 ms (one study).</td><td>The times and durations of the records. The start of a sound is placed to 5 ms, the start of the Pitch to 20 ms</td><td class="later">Passed on down to about 20 ms</td></tr>
 <tr><td>Rhythm and melody: when syllables start, how long they last, how the pitch moves</td><td>Length is the most consistent cue to stress; pitch is judged against the talker's own range.</td><td>The starts of sounds, the durations of the records, and the Pitch with its own moves</td><td class="yes">Passed on</td></tr>
@@ -2950,8 +3089,8 @@ each of the 61 events of the first build; the labels above mark where each speec
 <tr><td>Which kind, with Harmonicity, Pitch or none, and length added</td><td>52%</td><td>54%</td></tr>
 <tr><td>Which kind, with the stretches before and after and their lengths added</td><td>56%</td><td>59%</td></tr>
 <tr><td>For comparison, with ticks: from five values over 0.1 s</td><td>35%</td><td>36%</td></tr>
-<tr><td><b>With each Feature emitting its own events.</b> Events a second, all Features</td><td>1,022</td><td>1,118</td></tr>
-<tr><td>Words a speech recognizer gets from speech generated out of those events (from the recording: 98% and 98%)</td><td>95%</td><td>97%</td></tr>
+<tr><td><b>With each Feature emitting its own events.</b> Events a second, all Features</td><td>1,632</td><td>1,810</td></tr>
+<tr><td>Words a speech recognizer gets from speech generated out of those events (from the recording: 98% and 98%)</td><td>97%</td><td>98%</td></tr>
 <tr><td>The same for the first build</td><td>75%</td><td>86%</td></tr>
 </table>
 <p>How to read the rows on vowels and kinds. They ask whether a set of emitted numbers differs between speech sounds
@@ -2963,7 +3102,7 @@ where a vowel's middle is; the stretch found there is the extractor's own. The s
 hiss, voiced hiss, stop and glide.</p>
 <h3>What the check shows</h3>
 <ul>
-<li><b>With each Feature emitting its own events, the words come through:</b> 95% and 97% for a speech recognizer, where
+<li><b>With each Feature emitting its own events, the words come through:</b> 97% and 98% for a speech recognizer, where
 the first build gave 75% and 86%.</li>
 <li><b>Across frequency, the detail is passed on</b> (this and the next four points: first build)<b>.</b> The band levels of the one stretch at a vowel's middle name
 the vowel correctly 48% and 51% of the time. With ticks, Center, Spread and Peak managed 11% and 14%. It is about what 8
@@ -2981,9 +3120,10 @@ second. Stringing them together is left to tracking and matching.</li>
 </ul>
 <h3>What is still missing</h3>
 <ul>
-<li><b>The resonance peaks themselves</b> (section 31): band levels a third of an octave wide blur them.</li>
+<li><b>The resonance peaks themselves</b> (section 32): band levels a third of an octave wide blur them.</li>
 <li><b>Delays under about 20 ms</b> between a burst and voicing (section 22).</li>
-<li><b>A Pitch under 100 Hz,</b> which a 20 ms reading cannot give (section 29).</li>
+<li><b>A creaky voice,</b> whose pulses come 7 to 16 ms apart with no steady period: it gets no Pitch
+(section 29). A Pitch under 100 Hz, which a 20 ms reading could not give, is read now.</li>
 <li><b>Sound above 6,500 Hz,</b> which "s" from women and children needs.</li>
 <li><b>Readings against the talker and the rate.</b> Listeners judge pitch against a talker's own range and lengths
 against the speech rate. The extractors give bare values; the comparison is left to the higher levels.</li>
@@ -3002,8 +3142,8 @@ emitted value must come from one talker, because nothing after the extractors ca
 <p><b>This check was made on the first build</b> of this part, in which one event cut every Feature of a sound at the
 same moment. A <b>stretch</b> is that build's word for the span of a source between two such events; each Feature got
 one value for a stretch. The check has not been repeated with each Feature emitting its own events. One part carries
-over: the rows "read every 20 ms" in the table of words below are the readings that each Feature's own events are made
-from, so they are the most such events could give here.</p>
+over: the rows "read every 20 ms" in the table of words below use a reading of every Feature every 20 ms, which is
+close to the most that each Feature's own events could give here.</p>
 <p><b>The short answer.</b> Better than with the start rule alone, and still short. Joining by place makes a stretch
 come from one talker more often, and the direction of each band, which every stretch now carries, holds most of the
 difference between talkers who stand apart. For talkers in the same place only Pitch is left, and it does part of the
@@ -3130,16 +3270,17 @@ from talkers who do not move.</p>
 into the sound, and into speech? This section tries it. The generators use nothing but the records: the time and
 duration of each hold and each move of each Feature, and its values. No recorded sound goes in.</p>
 <p><b>The short answer.</b> Yes for the sounds of the example. For one talker's speech, yes: a speech recognizer used
-as a stand-in listener gets 98% and 98% of the words of the recorded sentences and 95% and 97% from speech generated out of
+as a stand-in listener gets 98% and 98% of the words of the recorded sentences and 97% and 98% from speech generated out of
 each Feature's own events. With every Feature of a sound cut at the same events, as in the first build, it got
 75% and 86%. For two talkers at once the answer is still no (<a href="#talkers-words">check 3</a>).</p>
 <h3>The generators</h3>
 <table>
 <tr><th>Value</th><th>Its generator</th></tr>
-<tr><td>Start, stop, Rise time</td><td>Switches the source on at its start, over its Rise time, and off at its stop</td></tr>
+<tr><td>Start, stop, Rise time</td><td>Switches the source on at its start and off at its stop. Rise time is used only when the band levels are left out: read at every 5 ms step, they carry the rise</td></tr>
 <tr><td>The time and duration of each record</td><td>Each Feature follows its own holds and moves; the durations need no generator of their own</td></tr>
 <tr><td>Level in each band</td><td>Turns each of the ear's channels in that band up or down until the band has the level called for at that moment</td></tr>
-<tr><td>Pitch</td><td>A stack of overtones at that rate, in place of noise</td></tr>
+<tr><td>Pitch</td><td>A stack of overtones at that rate, in place of noise. The rate follows the Pitch at every 5 ms step, so a move is a slide. The stack is kept running, unheard, for 30 ms on either side of a stretch with a Pitch</td></tr>
+<tr><td>Tone of each band, and its share</td><td>A tone at that frequency, given that share of the band's power; the rest of the band stays noise. Used only where the source has no Pitch</td></tr>
 <tr><td>Harmonicity, and the bands that follow the Pitch</td><td>The share of each band that is given to the overtones; the rest is noise</td></tr>
 <tr><td>Center, Spread, Peak</td><td>Used only when the band levels are left out: a hump of that middle and width, with a bump at the Peak</td></tr>
 <tr><td>Glide and Flutter</td><td>Not used when the band levels are: each band's own moves already carry the sliding and the swelling</td></tr>
@@ -3147,8 +3288,10 @@ each Feature's own events. With every Feature of a sound cut at the same events,
 <tr><td>Agreement</td><td>No generator: it says how far the place can be trusted, not what the sound is</td></tr>
 </table>
 <p>The generators are fitted by listening to their own result: the generated sound is passed through the same ear, the
-level that came out in each band is compared with the level called for, and the difference is corrected once. Nothing
-else is tuned.</p>
+level that came out in each band is compared with the level called for, and the difference is corrected once. The mix
+of tone and noise in each band of a voice is set the same way. A band made wholly from the tone is heard again first:
+a tone whose pitch and level move as a voice's do reads as following the Pitch less than wholly, so the share called
+for is taken as a part of what that band reads. Nothing else is tuned.</p>
 <h3>Generated speech</h3>
 <p>The 40 sentences of each of the two voices of <a href="#speech">the speech check</a> were extracted and
 generated again in several ways. Seven of them can be heard. The yardstick beside them is not generated from what the
@@ -3173,10 +3316,10 @@ listener, and it says nothing about effort. It serves to compare one way of emit
 <tr><th>Sound given to the recognizer</th><th>Emitted a second</th><th>Words it gets</th></tr>
 <tr><td>The recorded sentences</td><td></td><td>98%, 98%</td></tr>
 <tr><td>Yardstick, not made by the generators: noise in the 18 bands, each band's loudness contour followed up to 16 times a second</td><td></td><td>97%, 96%</td></tr>
-<tr><td><b>Generated from each Feature's own events</b></td><td>1,022, 1,118 events</td><td><b>95%, 97%</b></td></tr>
-<tr><td>The same with holds only: a new value in place of each move</td><td>918, 1,016 events</td><td>95%, 97%</td></tr>
-<tr><td>The same at half the tolerances</td><td>1,197, 1,309 events</td><td>96%, 97%</td></tr>
-<tr><td>For comparison, no events: every Feature emitted at every 20 ms reading</td><td>2,218, 2,245 events</td><td>95%, 97%</td></tr>
+<tr><td><b>Generated from each Feature's own events</b></td><td>1,632, 1,810 events</td><td><b>97%, 98%</b></td></tr>
+<tr><td>The same with holds only: a new value in place of each move</td><td>1,330, 1,516 events</td><td>95%, 97%</td></tr>
+<tr><td>The same at half the tolerances</td><td>1,889, 2,084 events</td><td>95%, 97%</td></tr>
+<tr><td>For comparison, no events: every Feature emitted at every 20 ms reading, the Pitch and the band levels at every 5 ms step</td><td>4,440, 4,458 events</td><td>96%, 97%</td></tr>
 <tr><td>First build: every Feature cut at the same events</td><td>18.3, 19.0 FeatureGroups</td><td>75%, 86%</td></tr>
 <tr><td>First build, a change needing 4 dB only, not also 2.5 times the sound's own movement</td><td>22.3, 22.9 FeatureGroups</td><td>88%, 90%</td></tr>
 <tr><td>First build at half the tolerance (2 dB)</td><td>19.3, 19.9 FeatureGroups</td><td>80%, 86%</td></tr>
@@ -3189,19 +3332,19 @@ listener, and it says nothing about effort. It serves to compare one way of emit
 <p>How to read the table. Each cell gives the woman's voice, then the man's. The middle column counts what was emitted,
 in two units. An event is one Feature emitting one value. A FeatureGroup of the first build, or of a fixed slice,
 emits every Feature of the sound again, which for a voice is about 48 values. So the first build's
-FeatureGroups come to about 870 and 920 values a second: each Feature's own events emit somewhat more than the
-first build did, and about half of what a fixed 20 ms slice does. The yardstick is the kind of sound the review of speech found people understand: it is
+FeatureGroups come to about 880 and 910 values a second. Each Feature's own events now emit about twice that,
+and 37% and 41% of what is emitted with no events at all. The yardstick is the kind of sound the review of speech found people understand: it is
 made from the recording with ordinary filters, not from what the extractors emit, and it shows that the recognizer
 copes with speech carried by noise.</p>
 <ul>
-<li><b>Each Feature's own events carry the words:</b> 95% and 97%, against 98% and 98% for the recorded sentences and
-95% and 97% when every reading is emitted with no events at all.</li>
+<li><b>Each Feature's own events carry the words:</b> 97% and 98%, against 98% and 98% for the recorded sentences and
+96% and 97% when every reading is emitted with no events at all.</li>
 <li><b>One event for the whole sound does not:</b> 75% and 86%. The first build cut every Feature at the same moments and
 gave each one value for the span between.</li>
 <li><b>Moves and holds do equally well:</b> 95% and 97% with holds only. In speech a move seldom lasts more than one or
 two readings (the middle one lasts 20 and 20 ms), so saying "from x to y" in place of two values saves no events
 here. What the moves add is the time a change took, which the Delta needs.</li>
-<li><b>Tighter tolerances add events and hardly any words:</b> 96% and 97% at half the tolerances.</li>
+<li><b>Tighter tolerances add events and hardly any words:</b> 95% and 97% at half the tolerances.</li>
 <li><b>The first build's loss was mostly one condition.</b> Its change event asked that the pattern move by
 4 dB and by 2.5 times the sound's own recent movement. With the second condition taken out it got 88% and 90%.
 Halving the 4 dB with the condition left in changed little (80% and 86%). Fixed slices show the same thing from the
@@ -3215,31 +3358,32 @@ other side: every 40 ms 84% and 91%, every 55 ms 58% and 76%, every 80 ms 19% an
 A start counts as an event and so does a stop.</p>
 <table>
 <tr><th>Kind of Feature</th><th>Woman's voice</th><th>Man's voice</th></tr>
-<tr><td>The level in each band (18 Features)</td><td>416</td><td>446</td></tr>
-<tr><td>How far each band follows the Pitch (18 Features)</td><td>261</td><td>273</td></tr>
-<tr><td>Direction and the direction each band gives (19 Features)</td><td>128</td><td>152</td></tr>
-<tr><td>Time difference, level difference, Agreement</td><td>9</td><td>10</td></tr>
-<tr><td>Level, Center, Spread, Peak</td><td>120</td><td>143</td></tr>
-<tr><td>Harmonicity and Pitch</td><td>41</td><td>50</td></tr>
-<tr><td>Glide and Flutter</td><td>46</td><td>45</td></tr>
-<tr><td><b>All Features</b></td><td><b>1,022</b></td><td><b>1,118</b></td></tr>
+<tr><td>The level in each band (18 Features)</td><td>715</td><td>831</td></tr>
+<tr><td>How far each band follows the Pitch (18 Features)</td><td>387</td><td>432</td></tr>
+<tr><td>The Tone of each band and its share (36 Features)</td><td>165</td><td>130</td></tr>
+<tr><td>Direction and the direction each band gives (19 Features)</td><td>131</td><td>155</td></tr>
+<tr><td>Time difference, level difference, Agreement</td><td>10</td><td>11</td></tr>
+<tr><td>Level, Center, Spread, Peak</td><td>125</td><td>148</td></tr>
+<tr><td>Harmonicity and Pitch</td><td>52</td><td>56</td></tr>
+<tr><td>Glide and Flutter</td><td>47</td><td>46</td></tr>
+<tr><td><b>All Features</b></td><td><b>1,632</b></td><td><b>1,810</b></td></tr>
 </table>
 <ul>
 <li><b>It is not sparse.</b> A voice begins a new source after every silence, and every Feature of the new source
 starts, and later stops.</li>
-<li><b>The band levels give 41% and 40% of the events and the repeating share of each band 26% and 24%.</b> Those two
+<li><b>The band levels give 44% and 46% of the events and the repeating share of each band 24% and 24%.</b> Those two
 are what the generators use to make the speech.</li>
-<li><b>The Features of place give 13% and 14%, for a talker who does not move.</b> A 20 ms reading of place
-wanders by more than its tolerance. Place needs a longer reading (section 34).</li>
+<li><b>The Features of place give 9% and 9%, for a talker who does not move.</b> A 20 ms reading of place
+wanders by more than its tolerance. Place needs a longer reading (section 35).</li>
 </ul>
 
 <h3>Other measures of the same sentences</h3>
 <table>
 <tr><th>Generated from</th><th>Emitted a second</th><th>Loudness contours against the recording</th><th>Vowels that keep their name</th><th>Kinds of speech sound that keep their name</th></tr>
-<tr><td><b>Each Feature's own events</b></td><td>1,022, 1,118 events</td><td>0.93, 0.89</td><td>45%, 51%</td><td>53%, 48%</td></tr>
-<tr><td>Each Feature's own events, holds only: a new value in place of each move</td><td>918, 1,016 events</td><td>0.92, 0.89</td><td>44%, 50%</td><td>52%, 47%</td></tr>
-<tr><td>Each Feature's own events, at half the tolerances</td><td>1,197, 1,309 events</td><td>0.93, 0.9</td><td>45%, 52%</td><td>53%, 48%</td></tr>
-<tr><td>Not events: every Feature read every 20 ms</td><td>46.7, 46.3 FeatureGroups</td><td>0.92, 0.88</td><td>44%, 51%</td><td>52%, 46%</td></tr>
+<tr><td><b>Each Feature's own events</b></td><td>1,632, 1,810 events</td><td>0.95, 0.92</td><td>44%, 51%</td><td>54%, 47%</td></tr>
+<tr><td>Each Feature's own events, holds only: a new value in place of each move</td><td>1,330, 1,516 events</td><td>0.94, 0.91</td><td>44%, 51%</td><td>53%, 48%</td></tr>
+<tr><td>Each Feature's own events, at half the tolerances</td><td>1,889, 2,084 events</td><td>0.95, 0.92</td><td>45%, 52%</td><td>54%, 48%</td></tr>
+<tr><td>Not events, with the first build's Features: every Feature read every 20 ms</td><td>46.7, 46.3 FeatureGroups</td><td>0.92, 0.88</td><td>44%, 51%</td><td>52%, 46%</td></tr>
 <tr><td>First build: every Feature cut at the same events</td><td>18.3, 19.0 FeatureGroups</td><td>0.86, 0.82</td><td>42%, 47%</td><td>49%, 43%</td></tr>
 <tr><td>First build, with twice the tolerance (8 dB)</td><td>15.1, 16.5 FeatureGroups</td><td>0.84, 0.81</td><td>39%, 47%</td><td>47%, 43%</td></tr>
 <tr><td>First build, without Pitch, Harmonicity or the bands that follow: noise only</td><td>18.3, 19.0 FeatureGroups</td><td>0.79, 0.78</td><td>37%, 45%</td><td>49%, 44%</td></tr>
@@ -3257,7 +3401,7 @@ spoken at least 15 times are counted (11 and 12 of them). These are measurements
 <h3>What these show</h3>
 <ul>
 <li><b>These measures do not see what the recognizer sees.</b> By vowel names the first build lost little (42% and 47% of
-vowels keep their name, against 45% and 53% for the recorded sentences and 45% and 51% from each Feature's own events); by
+vowels keep their name, against 45% and 53% for the recorded sentences and 44% and 51% from each Feature's own events); by
 the words a recognizer gets it lost a good deal. The vowel measure reads each vowel as one average over its span, so
 it cannot see detail inside the span.</li>
 <li><b>The band levels are what makes it speech.</b> Without them, with Center, Spread and Peak in their place,
@@ -3266,34 +3410,45 @@ it cannot see detail inside the span.</li>
 their name. With Pitch, the Pitch heard again in the first build's generated sound is within 0.07 and 0.14 of a semitone
 of the Pitch that went in, at the middle of the range.</li>
 </ul>
-<h3>What a listener will probably notice</h3>
+<h3>What is still lost</h3>
+<p>The author listened to generated clips of the twelve sounds as the extractors were changed, and each loss named was
+traced by measurement before anything was changed. What is still lost, by where the loss is:</p>
 <ul>
-<li><b>A buzz.</b> The overtones in a band all get one level and a fixed phase, which is what a band level a third of
-an octave wide can say and no more.</li>
-<li><b>Blunt consonants.</b> Everything is read 20 ms at a time, so a burst shorter than that is blurred into
-what follows it.</li>
-<li><b>Small steps.</b> A band that drifts by less than its tolerance is held flat, and jumps when it has gone a
-tolerance.</li>
-<li><b>No voice above 6,500 Hz.</b></li>
+<li><b>In the extractors: several tones in one band, and two notes at once.</b> A source has one Pitch and a band has
+one Tone. In the recording of a street a two-tone horn has 20 to 29 separate lines between 700 and 5,200 Hz; the
+generated horn holds 3 or 4. A band with five lines has none that holds half its power, so it gets no Tone.</li>
+<li><b>In the extractors: a tone that moves fast.</b> A siren that warbles keeps its energy and loses its tone, because
+the Tone of a band is read over a stretch longer than the warble.</li>
+<li><b>In the extractors: sound whose place cannot be read.</b> Sound that no start claimed goes to the source at its
+place. Where the two microphones do not agree on a place, it goes to none: the highest band of the street is chopped
+into pieces 40 ms long.</li>
+<li><b>In the extractors: a creaky voice.</b> Voice pulses 7 to 16 ms apart with no steady period get no Pitch and are
+made from noise.</li>
+<li><b>In the simulated ear: everything under 100 Hz and over 6,500 Hz.</b> In six of the ten recordings of real places
+a third or more of the power lies under 100 Hz.</li>
+<li><b>In the generators: noise beside a loud band.</b> Noise for a band is made through the ear's own channels, which
+are wider than a band, so about a tenth of it falls into the bands beside it. In the band above a siren that made
+the generated sound 8 dB too loud.</li>
+<li><b>In all of them: small steps.</b> A Feature that drifts by less than its tolerance is held flat, and moves when it
+has gone a tolerance.</li>
 </ul>
 <p>What the review of speech leads one to expect: practiced adults understand sentences from the loudness contours of
 4 or 5 bands carried by noise, in quiet, when the contours are followed up to about 16 times a second (ESTABLISHED);
 children and unpracticed listeners need more. A contour that moves 16 times a second takes at least 32 values a
-second to draw. Read every 20 ms there are 50 readings a second to draw from, and each band emits when it has
-moved. The first build gave about 18.3 and 19.0 values a second in each band, too few by that count.</p>
+second to draw. Read every 20 ms there are 50 readings a second to draw from, and at every 5 ms step 200; each
+band emits when it has moved. The first build gave about 18.3 and 19.0 values a second in each band, too few by that count.</p>
 <h3>Other sounds</h3>
 <p>The example sound generated from its Features' own events is under "Hearing what an extractor extracted" above,
 each feature's own generator is in that feature's section, and every one of the ten real recordings has a generated
-version in <a href="#real">check 1</a>. Sound that no source owns has no Features and so is not generated: the
-generated street is nearly empty.</p>
+version in <a href="#real">check 1</a>. Sound that no source owns has no Features and so is not generated.</p>
 
 <h2 id="notlisted">What hearing extracts that is not on this list</h2>
 <p>The survey listed what the hearing system extracts and compared it with the sections above. These are the features it found that this page does not compute, strongest evidence first.</p>
 <table>
 <tr><th>Feature</th><th>In humans and animals</th><th>What the robot would need</th><th>Recommendation</th></tr>
-<tr><td>Pitch from the pattern of separated overtones</td><td>People take the pitch of a sound mainly from its low overtones (components at whole multiples of the repetition rate), which the ear separates by place, ESTABLISHED. In marmoset monkeys, cells in the hearing cortex (auditory cortex) respond more to an overtone pattern than to the sum of its parts, SUPPORTED: one laboratory, cell responses only.</td><td>The peaks of section 23 and a search for the spacing they share.</td><td class="later">Add</td></tr>
+<tr><td>Pitch from the pattern of separated overtones</td><td>People take the pitch of a sound mainly from its low overtones (components at whole multiples of the repetition rate), which the ear separates by place, ESTABLISHED. In marmoset monkeys, cells in the hearing cortex (auditory cortex) respond more to an overtone pattern than to the sum of its parts, SUPPORTED: one laboratory, cell responses only.</td><td>The peaks of the section on Spread and Peak and a search for the spacing they share.</td><td class="later">Add</td></tr>
 <tr><td>Channels that keep rising and falling together</td><td>Noise whose frequency bands swell and fade in step masks a tone 12 to 20 dB less than noise without it, in people, starlings, dolphins and gerbils, ESTABLISHED; comparing bands gives starlings 4 to 8 dB of this. People, and 2 macaques in one study, detect tones recurring together among random tones, ESTABLISHED; ferrets gave cell responses only.</td><td>The rise and fall of level within each channel, and the correlation between channel levels over 100 to 400 ms.</td><td class="later">Add; a second joining rule</td></tr>
-<tr><td>Statistics of steady noise-like sound</td><td>For rain, wind or a crowd, adult listeners keep averages over one to several seconds (the spread of level in each band, how bands vary together, how fast loudness varies) and lose the moment-to-moment detail, ESTABLISHED (one laboratory line, one outside replication). The midbrain (inferior colliculus) carries them in anesthetized rats and awake rabbits, ESTABLISHED, cell responses only.</td><td>Running averages over a few seconds per channel and between channels. The start rule of section 20 has no place for sound that never starts.</td><td class="later">Add</td></tr>
+<tr><td>Statistics of steady noise-like sound</td><td>For rain, wind or a crowd, adult listeners keep averages over one to several seconds (the spread of level in each band, how bands vary together, how fast loudness varies) and lose the moment-to-moment detail, ESTABLISHED (one laboratory line, one outside replication). The midbrain (inferior colliculus) carries them in anesthetized rats and awake rabbits, ESTABLISHED, cell responses only.</td><td>Running averages over a few seconds per channel and between channels. Section 20 gives sound that never starts to a source only if one is already sounding at its place.</td><td class="later">Add</td></tr>
 <tr><td>Roughness</td><td>Loudness fluttering 30 to 150 times a second, as when two components beat inside one channel. In one study of 18 sounds at equal level it predicted which sounds adults judged to stand out; loudness did not. Two other groups found rough sounds easier to detect and more distracting, ESTABLISHED. Its pull on infant or animal attention is, UNTESTED.</td><td>Channel levels in steps of 1 to 2 ms; the 5 ms steps used here stop at 100 per second.</td><td class="later">Add into saliency</td></tr>
 <tr><td>Loud abrupt start as an alarm</td><td>In rats, sounds above about 80 dB trigger a whole-body startle through a short path of three connections in the brainstem, ESTABLISHED; its cells favor abrupt starts, and its first cell type rests on one lesion study, SUPPORTED. Startle appears from about the start of hearing in rats, mice, zebrafish and human fetuses, ESTABLISHED. Silent rearing, UNTESTED.</td><td>A gate on Level and Attack that raises saliency.</td><td class="later">Add into saliency</td></tr>
 <tr><td>Coloring of the spectrum by an outer ear</td><td>The outer ear adds peaks and narrow dips (notches) to the spectrum that depend on direction. People, cats and chinchillas use them for up and down and for front and back, ESTABLISHED. Chinchillas did much worse at both without outer ears (one study); people lost both when two octaves of the spectrum were flattened (one study).</td><td>A shaped shell around each microphone, channels above the 6,500 Hz used here, and a learned pairing of notch and direction.</td><td class="later">Depends on the robot's microphones</td></tr>
@@ -3317,7 +3472,7 @@ set of numbers: a step size, a window size, a minimum length.</p>
 <!--audio-sum-start-->
 <p><b>For hearing, build first:</b> the ear's split into channels; units by start and sources by place; each Feature
 emitting its own events (start, hold, move, stop); and as Features the level in each band, Level, Harmonicity, Pitch,
-and the locus: Direction, worked out from the time difference by a fixed rule, with the time difference, the level
+the Tone of each band, and the locus: Direction, worked out from the time difference by a fixed rule, with the time difference, the level
 difference and Agreement beside it. Durations need no extractor: every record carries one, and a Delta carries the
 time its change took. Starts, loudness, rarity and the robot's own movement go into saliency.</p>
 <p><b>Keep or add after that:</b> Center, Spread and Peak as summaries; Glide and Flutter; which bands follow the Pitch;
@@ -3325,13 +3480,14 @@ and the rows marked Add in the table of what is not on the list.</p>
 <p><b>Open, for the author:</b> what a FeatureGroup is when each Feature has its own events, and what a tick is
 (<a href="#hearing">Part 2</a>, "Events in place of ticks").</p>
 <p><b>Wanted and not solved:</b> binding before measuring, cell by cell, so that two talkers at once come through as
-two (<a href="#talkers-words">check 3</a>); steady noise, which keeps every band emitting
-(<a href="#real">check 1</a>); a longer reading for place, and for a low Pitch; emitting a record before its hold or
-move has ended; the resonance peaks of the mouth; a rule that gives steady sound with no start a source of its own; a
-voice kept as one thing across its silences.</p>
+two (<a href="#talkers-words">check 3</a>); several tones in one band, two notes at once, and a tone that moves
+fast (<a href="#generate">the other way round</a>, "What is still lost"); sound whose place cannot be read; steady
+noise, which keeps every band emitting (<a href="#real">check 1</a>); a longer reading for place; emitting a record
+before its hold or move has ended; the resonance peaks of the mouth; a voice kept as one thing across its
+silences.</p>
 <p><b>Depends on the simulation or the robot:</b> echoes and distance need room acoustics, which the example sound
 does not have. Up and down need shaped shells around the microphones. Sound above 6,500 Hz needs the microphones read
-faster than 16,000 samples a second.</p>
+faster than 16,000 samples a second, and sound under 100 Hz needs the ear's lowest channel set lower.</p>
 <!--audio-sum-end-->
 </body>
 </html>

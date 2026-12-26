@@ -118,7 +118,7 @@
   {
    "feature": "Pitch from the pattern of separated overtones",
    "evidence": "People take the pitch of a sound mainly from its low overtones (components at whole multiples of the repetition rate), which the ear separates by place, ESTABLISHED. In marmoset monkeys, cells in the hearing cortex (auditory cortex) respond more to an overtone pattern than to the sum of its parts, SUPPORTED: one laboratory, cell responses only.",
-   "needs": "The peaks of section 23 and a search for the spacing they share.",
+   "needs": "The peaks of the section on Spread and Peak and a search for the spacing they share.",
    "class": "later",
    "verdict": "Add"
   },
@@ -132,7 +132,7 @@
   {
    "feature": "Statistics of steady noise-like sound",
    "evidence": "For rain, wind or a crowd, adult listeners keep averages over one to several seconds (the spread of level in each band, how bands vary together, how fast loudness varies) and lose the moment-to-moment detail, ESTABLISHED (one laboratory line, one outside replication). The midbrain (inferior colliculus) carries them in anesthetized rats and awake rabbits, ESTABLISHED, cell responses only.",
-   "needs": "Running averages over a few seconds per channel and between channels. The start rule of section 20 has no place for sound that never starts.",
+   "needs": "Running averages over a few seconds per channel and between channels. Section 20 gives sound that never starts to a source only if one is already sounding at its place.",
    "class": "later",
    "verdict": "Add"
   },
