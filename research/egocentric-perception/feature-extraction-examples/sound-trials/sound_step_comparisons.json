@@ -1,0 +1,1173 @@
+[
+ {
+  "name": "made-up-hum",
+  "kind": "simple",
+  "title": "A made-up hum: 200 Hz with overtones, steady for 1.9 s",
+  "seconds": 2.0,
+  "sources": 1,
+  "share_of_power_sources_hold": 1.0,
+  "share_of_time_some_source_sounds": 0.94,
+  "readings": 95,
+  "readings_with_pitch": 94,
+  "pitch_range_hz": [
+   200,
+   200
+  ],
+  "events": 143,
+  "events_a_second": 72,
+  "common_gain": 1.0,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 0.13
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.2,
+    "level_db": -0.1,
+    "peak": 0.13
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 0.2,
+    "level_db": -0.2,
+    "peak": 0.13
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 1.9,
+    "level_db": -0.0,
+    "peak": 0.23
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 2.2,
+    "level_db": 0.2,
+    "peak": 0.23
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 2.5,
+    "level_db": -0.2,
+    "peak": 0.24
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 2.5,
+    "level_db": -0.2,
+    "peak": 0.24
+   }
+  ],
+  "same_as": {
+   "6b-with-each-pitch-move-played-as-a-slide": "6-each-features-events"
+  }
+ },
+ {
+  "name": "made-up-whistle",
+  "kind": "simple",
+  "title": "A made-up whistle: one pure tone sliding up from 1,500 to 3,000 Hz in a quarter of a second",
+  "seconds": 2.0,
+  "sources": 1,
+  "share_of_power_sources_hold": 1.0,
+  "share_of_time_some_source_sounds": 0.13,
+  "readings": 13,
+  "readings_with_pitch": 0,
+  "pitch_range_hz": null,
+  "events": 68,
+  "events_a_second": 34,
+  "common_gain": 1.0,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 0.14
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.1,
+    "level_db": 0.0,
+    "peak": 0.14
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 0.1,
+    "level_db": 0.0,
+    "peak": 0.14
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 5.9,
+    "level_db": 0.3,
+    "peak": 0.33
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 8.4,
+    "level_db": 0.6,
+    "peak": 0.34
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 8.2,
+    "level_db": 0.3,
+    "peak": 0.33
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 8.2,
+    "level_db": 0.3,
+    "peak": 0.33
+   }
+  ],
+  "same_as": {
+   "6b-with-each-pitch-move-played-as-a-slide": "6-each-features-events"
+  }
+ },
+ {
+  "name": "made-up-hiss",
+  "kind": "simple",
+  "title": "A made-up hiss: noise between 3,000 and 6,000 Hz that swells four times a second",
+  "seconds": 2.0,
+  "sources": 1,
+  "share_of_power_sources_hold": 1.0,
+  "share_of_time_some_source_sounds": 0.4,
+  "readings": 40,
+  "readings_with_pitch": 0,
+  "pitch_range_hz": null,
+  "events": 307,
+  "events_a_second": 154,
+  "common_gain": 1.0,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 0.13
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.1,
+    "level_db": -0.0,
+    "peak": 0.13
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 0.8,
+    "level_db": -0.0,
+    "peak": 0.13
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 1.8,
+    "level_db": 0.0,
+    "peak": 0.12
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 3.7,
+    "level_db": 0.3,
+    "peak": 0.13
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 3.7,
+    "level_db": 0.4,
+    "peak": 0.13
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 3.7,
+    "level_db": 0.4,
+    "peak": 0.13
+   }
+  ],
+  "same_as": {
+   "6b-with-each-pitch-move-played-as-a-slide": "6-each-features-events"
+  }
+ },
+ {
+  "name": "made-up-knocks",
+  "kind": "simple",
+  "title": "Four made-up knocks: 0.4 s apart",
+  "seconds": 2.0,
+  "sources": 4,
+  "share_of_power_sources_hold": 0.99,
+  "share_of_time_some_source_sounds": 0.1,
+  "readings": 12,
+  "readings_with_pitch": 0,
+  "pitch_range_hz": null,
+  "events": 510,
+  "events_a_second": 255,
+  "common_gain": 1.0,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 0.33
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.3,
+    "level_db": -0.2,
+    "peak": 0.32
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 1.0,
+    "level_db": -0.3,
+    "peak": 0.32
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 3.8,
+    "level_db": -0.4,
+    "peak": 0.27
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 4.0,
+    "level_db": -0.4,
+    "peak": 0.28
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 4.0,
+    "level_db": -0.4,
+    "peak": 0.28
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 4.0,
+    "level_db": -0.4,
+    "peak": 0.28
+   }
+  ],
+  "same_as": {
+   "6b-with-each-pitch-move-played-as-a-slide": "6-each-features-events"
+  }
+ },
+ {
+  "name": "forest-with-birds",
+  "kind": "real",
+  "title": "A forest: birds, distant dogs",
+  "seconds": 10.0,
+  "sources": 18,
+  "share_of_power_sources_hold": 0.17,
+  "share_of_time_some_source_sounds": 0.52,
+  "readings": 398,
+  "readings_with_pitch": 20,
+  "pitch_range_hz": [
+   100,
+   602
+  ],
+  "events": 5552,
+  "events_a_second": 555,
+  "common_gain": 0.347,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 2.88
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.8,
+    "level_db": -8.0,
+    "peak": 1.58
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 26.8,
+    "level_db": -16.0,
+    "peak": 1.8
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 26.3,
+    "level_db": -12.3,
+    "peak": 1.41
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 26.1,
+    "level_db": -12.2,
+    "peak": 1.49
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 26.1,
+    "level_db": -12.3,
+    "peak": 1.49
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 26.1,
+    "level_db": -12.3,
+    "peak": 1.49
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "rain-on-a-roof",
+  "kind": "real",
+  "title": "Rain on a roof: a house in the woods",
+  "seconds": 10.0,
+  "sources": 1,
+  "share_of_power_sources_hold": 0.0,
+  "share_of_time_some_source_sounds": 0.01,
+  "readings": 8,
+  "readings_with_pitch": 1,
+  "pitch_range_hz": [
+   888,
+   888
+  ],
+  "events": 228,
+  "events_a_second": 23,
+  "common_gain": 0.784,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 1.28
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.6,
+    "level_db": -0.2,
+    "peak": 1.25
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 37.3,
+    "level_db": -27.1,
+    "peak": 0.27
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 37.3,
+    "level_db": -22.7,
+    "peak": 0.42
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 37.2,
+    "level_db": -22.8,
+    "peak": 0.41
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 37.2,
+    "level_db": -22.8,
+    "peak": 0.42
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 37.2,
+    "level_db": -22.8,
+    "peak": 0.42
+   }
+  ],
+  "same_as": {
+   "6b-with-each-pitch-move-played-as-a-slide": "6-each-features-events"
+  }
+ },
+ {
+  "name": "workshop",
+  "kind": "real",
+  "title": "A workshop: electric planing, sawing, drilling, sanding, hammering",
+  "seconds": 10.0,
+  "sources": 8,
+  "share_of_power_sources_hold": 0.43,
+  "share_of_time_some_source_sounds": 0.4,
+  "readings": 201,
+  "readings_with_pitch": 15,
+  "pitch_range_hz": [
+   100,
+   314
+  ],
+  "events": 6240,
+  "events_a_second": 624,
+  "common_gain": 0.33,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 2.81
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.6,
+    "level_db": -1.6,
+    "peak": 2.6
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 20.9,
+    "level_db": -5.7,
+    "peak": 2.36
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 20.4,
+    "level_db": -3.9,
+    "peak": 3.03
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 20.4,
+    "level_db": -3.8,
+    "peak": 2.87
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 20.4,
+    "level_db": -3.9,
+    "peak": 2.85
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 20.4,
+    "level_db": -3.9,
+    "peak": 2.85
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "stairwell",
+  "kind": "real",
+  "title": "A stairwell: walking in, footsteps and doors",
+  "seconds": 10.0,
+  "sources": 31,
+  "share_of_power_sources_hold": 0.47,
+  "share_of_time_some_source_sounds": 0.83,
+  "readings": 915,
+  "readings_with_pitch": 125,
+  "pitch_range_hz": [
+   100,
+   888
+  ],
+  "events": 12482,
+  "events_a_second": 1248,
+  "common_gain": 0.313,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 3.05
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 1.1,
+    "level_db": -3.3,
+    "peak": 3.16
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 15.3,
+    "level_db": -7.9,
+    "peak": 3.13
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 14.8,
+    "level_db": -4.0,
+    "peak": 2.95
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 14.3,
+    "level_db": -4.0,
+    "peak": 3.19
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 16.4,
+    "level_db": -4.7,
+    "peak": 3.19
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 16.4,
+    "level_db": -4.7,
+    "peak": 3.19
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "kitchen-dishes",
+  "kind": "real",
+  "title": "A kitchen: dishes being sorted and cleaned",
+  "seconds": 10.0,
+  "sources": 8,
+  "share_of_power_sources_hold": 1.0,
+  "share_of_time_some_source_sounds": 0.97,
+  "readings": 606,
+  "readings_with_pitch": 104,
+  "pitch_range_hz": [
+   103,
+   886
+  ],
+  "events": 14219,
+  "events_a_second": 1422,
+  "common_gain": 0.057,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 14.41
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 1.0,
+    "level_db": -0.1,
+    "peak": 14.1
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 1.0,
+    "level_db": -0.1,
+    "peak": 14.1
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 1.6,
+    "level_db": 0.8,
+    "peak": 17.3
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 2.5,
+    "level_db": 0.7,
+    "peak": 17.39
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 3.5,
+    "level_db": 0.8,
+    "peak": 17.33
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 3.5,
+    "level_db": 0.8,
+    "peak": 17.33
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "city-street",
+  "kind": "real",
+  "title": "A city street at night: traffic jam, music from cars, a siren",
+  "seconds": 10.0,
+  "sources": 5,
+  "share_of_power_sources_hold": 0.12,
+  "share_of_time_some_source_sounds": 0.28,
+  "readings": 159,
+  "readings_with_pitch": 3,
+  "pitch_range_hz": [
+   811,
+   1024
+  ],
+  "events": 2743,
+  "events_a_second": 274,
+  "common_gain": 1.0,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 0.8
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 1.0,
+    "level_db": -0.4,
+    "peak": 0.78
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 26.6,
+    "level_db": -10.3,
+    "peak": 0.61
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 26.3,
+    "level_db": -7.2,
+    "peak": 0.79
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 26.2,
+    "level_db": -7.1,
+    "peak": 0.89
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 26.2,
+    "level_db": -7.0,
+    "peak": 0.93
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 26.2,
+    "level_db": -7.0,
+    "peak": 0.93
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "forest-with-birds-from-switch-on",
+  "kind": "real-on",
+  "title": "A forest",
+  "seconds": 10.0,
+  "sources": 18,
+  "share_of_power_sources_hold": 0.99,
+  "share_of_time_some_source_sounds": 0.98,
+  "readings": 830,
+  "readings_with_pitch": 5,
+  "pitch_range_hz": [
+   153,
+   478
+  ],
+  "events": 9886,
+  "events_a_second": 989,
+  "common_gain": 0.347,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 2.88
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.8,
+    "level_db": -8.0,
+    "peak": 1.58
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 0.9,
+    "level_db": -8.0,
+    "peak": 1.57
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 1.8,
+    "level_db": -4.9,
+    "peak": 1.61
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 2.1,
+    "level_db": -4.9,
+    "peak": 1.6
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 2.9,
+    "level_db": -4.7,
+    "peak": 1.58
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 2.9,
+    "level_db": -4.7,
+    "peak": 1.58
+   }
+  ],
+  "same_as": {
+   "6b-with-each-pitch-move-played-as-a-slide": "6-each-features-events"
+  }
+ },
+ {
+  "name": "rain-on-a-roof-from-switch-on",
+  "kind": "real-on",
+  "title": "Rain on a roof",
+  "seconds": 10.0,
+  "sources": 4,
+  "share_of_power_sources_hold": 1.0,
+  "share_of_time_some_source_sounds": 0.98,
+  "readings": 570,
+  "readings_with_pitch": 59,
+  "pitch_range_hz": [
+   100,
+   850
+  ],
+  "events": 13299,
+  "events_a_second": 1330,
+  "common_gain": 0.784,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 1.28
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.6,
+    "level_db": -0.2,
+    "peak": 1.25
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 0.6,
+    "level_db": -0.2,
+    "peak": 1.25
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 1.7,
+    "level_db": 2.7,
+    "peak": 1.11
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 1.7,
+    "level_db": 2.7,
+    "peak": 1.12
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 2.0,
+    "level_db": 2.7,
+    "peak": 1.14
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 2.0,
+    "level_db": 2.8,
+    "peak": 1.14
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "workshop-from-switch-on",
+  "kind": "real-on",
+  "title": "A workshop",
+  "seconds": 10.0,
+  "sources": 8,
+  "share_of_power_sources_hold": 0.99,
+  "share_of_time_some_source_sounds": 0.98,
+  "readings": 678,
+  "readings_with_pitch": 103,
+  "pitch_range_hz": [
+   100,
+   918
+  ],
+  "events": 14480,
+  "events_a_second": 1448,
+  "common_gain": 0.356,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 2.81
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.6,
+    "level_db": -1.6,
+    "peak": 2.6
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 0.7,
+    "level_db": -1.6,
+    "peak": 2.59
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 2.1,
+    "level_db": -0.1,
+    "peak": 2.32
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 2.4,
+    "level_db": -0.0,
+    "peak": 2.6
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 2.8,
+    "level_db": -0.3,
+    "peak": 2.51
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 2.8,
+    "level_db": -0.3,
+    "peak": 2.51
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "stairwell-from-switch-on",
+  "kind": "real-on",
+  "title": "A stairwell",
+  "seconds": 10.0,
+  "sources": 29,
+  "share_of_power_sources_hold": 0.99,
+  "share_of_time_some_source_sounds": 0.98,
+  "readings": 1209,
+  "readings_with_pitch": 183,
+  "pitch_range_hz": [
+   100,
+   1090
+  ],
+  "events": 11034,
+  "events_a_second": 1103,
+  "common_gain": 0.274,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 3.05
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 1.1,
+    "level_db": -3.3,
+    "peak": 3.16
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 1.1,
+    "level_db": -3.4,
+    "peak": 3.15
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 2.0,
+    "level_db": -1.1,
+    "peak": 3.52
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 2.2,
+    "level_db": -1.0,
+    "peak": 3.65
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 8.8,
+    "level_db": -3.8,
+    "peak": 3.64
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 8.8,
+    "level_db": -3.8,
+    "peak": 3.64
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "kitchen-dishes-from-switch-on",
+  "kind": "real-on",
+  "title": "A kitchen",
+  "seconds": 10.0,
+  "sources": 8,
+  "share_of_power_sources_hold": 1.0,
+  "share_of_time_some_source_sounds": 0.98,
+  "readings": 706,
+  "readings_with_pitch": 139,
+  "pitch_range_hz": [
+   100,
+   1015
+  ],
+  "events": 14370,
+  "events_a_second": 1437,
+  "common_gain": 0.052,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 14.41
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 1.0,
+    "level_db": -0.1,
+    "peak": 14.1
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 1.0,
+    "level_db": -0.1,
+    "peak": 14.1
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 1.6,
+    "level_db": 0.9,
+    "peak": 17.85
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 2.5,
+    "level_db": 0.8,
+    "peak": 19.27
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 3.7,
+    "level_db": 0.8,
+    "peak": 19.08
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 3.7,
+    "level_db": 0.8,
+    "peak": 19.08
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "city-street-from-switch-on",
+  "kind": "real-on",
+  "title": "A city street at night",
+  "seconds": 10.0,
+  "sources": 7,
+  "share_of_power_sources_hold": 0.99,
+  "share_of_time_some_source_sounds": 0.98,
+  "readings": 900,
+  "readings_with_pitch": 231,
+  "pitch_range_hz": [
+   100,
+   1072
+  ],
+  "events": 11424,
+  "events_a_second": 1142,
+  "common_gain": 0.935,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 0.8
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 1.0,
+    "level_db": -0.4,
+    "peak": 0.78
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 1.0,
+    "level_db": -0.4,
+    "peak": 0.8
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 2.3,
+    "level_db": 2.1,
+    "peak": 1.06
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 2.9,
+    "level_db": 2.1,
+    "peak": 1.07
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 3.8,
+    "level_db": 2.2,
+    "peak": 0.91
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 3.8,
+    "level_db": 2.2,
+    "peak": 0.91
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "woman-sentence-1",
+  "kind": "voice",
+  "title": "The woman's first sentence",
+  "seconds": 3.3,
+  "sources": 6,
+  "share_of_power_sources_hold": 1.0,
+  "share_of_time_some_source_sounds": 0.83,
+  "readings": 141,
+  "readings_with_pitch": 104,
+  "pitch_range_hz": [
+   155,
+   308
+  ],
+  "events": 3110,
+  "events_a_second": 942,
+  "readings_with_pitch_followed_closely": 110,
+  "pitch_followed_closely_range_hz": [
+   156,
+   299
+  ],
+  "common_gain": 1.0,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 0.32
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.3,
+    "level_db": 0.0,
+    "peak": 0.31
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 0.3,
+    "level_db": -0.0,
+    "peak": 0.31
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 1.7,
+    "level_db": 0.1,
+    "peak": 0.51
+   },
+   {
+    "step": "4b-with-the-pitch-followed-closely",
+    "from_recording_db": 1.6,
+    "level_db": 0.0,
+    "peak": 0.51
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 2.0,
+    "level_db": 0.1,
+    "peak": 0.54
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 2.1,
+    "level_db": -0.1,
+    "peak": 0.54
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 2.1,
+    "level_db": -0.1,
+    "peak": 0.53
+   },
+   {
+    "step": "6c-with-the-pitch-followed-closely",
+    "from_recording_db": 2.2,
+    "level_db": -0.1,
+    "peak": 0.51
+   }
+  ],
+  "same_as": {}
+ },
+ {
+  "name": "man-sentence-3",
+  "kind": "voice",
+  "title": "The man's third sentence",
+  "seconds": 3.3,
+  "sources": 6,
+  "share_of_power_sources_hold": 0.95,
+  "share_of_time_some_source_sounds": 0.9,
+  "readings": 152,
+  "readings_with_pitch": 89,
+  "pitch_range_hz": [
+   100,
+   159
+  ],
+  "events": 3860,
+  "events_a_second": 1170,
+  "readings_with_pitch_followed_closely": 102,
+  "pitch_followed_closely_range_hz": [
+   69,
+   158
+  ],
+  "common_gain": 1.0,
+  "clips": [
+   {
+    "step": "1-recorded",
+    "from_recording_db": 0.0,
+    "level_db": 0.0,
+    "peak": 0.41
+   },
+   {
+    "step": "2-through-the-ear-and-back",
+    "from_recording_db": 0.4,
+    "level_db": -0.1,
+    "peak": 0.4
+   },
+   {
+    "step": "3-only-what-sources-hold",
+    "from_recording_db": 4.4,
+    "level_db": -0.4,
+    "peak": 0.4
+   },
+   {
+    "step": "4-tone-or-noise",
+    "from_recording_db": 5.3,
+    "level_db": -0.2,
+    "peak": 0.6
+   },
+   {
+    "step": "4b-with-the-pitch-followed-closely",
+    "from_recording_db": 5.2,
+    "level_db": -0.2,
+    "peak": 0.6
+   },
+   {
+    "step": "5-levels-in-18-bands",
+    "from_recording_db": 5.4,
+    "level_db": -0.2,
+    "peak": 0.64
+   },
+   {
+    "step": "6-each-features-events",
+    "from_recording_db": 5.4,
+    "level_db": -0.2,
+    "peak": 0.68
+   },
+   {
+    "step": "6b-with-each-pitch-move-played-as-a-slide",
+    "from_recording_db": 5.4,
+    "level_db": -0.2,
+    "peak": 0.7
+   },
+   {
+    "step": "6c-with-the-pitch-followed-closely",
+    "from_recording_db": 5.4,
+    "level_db": -0.2,
+    "peak": 0.64
+   }
+  ],
+  "same_as": {}
+ }
+]
